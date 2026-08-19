@@ -65,3 +65,18 @@ body {
     --cui-footer-bg: var(--cui-body-bg);
   }
 }
+
+
+// Estilos personalizados para los submenús del Sidebar (CNavGroup items)
+.sidebar .nav-group-items .nav-link {
+  font-size: 0.85rem;                // Letra ligeramente más pequeña para jerarquía
+  padding-left: 4.25rem !important;  // Indentación más pronunciada hacia la derecha
+  opacity: 0.8;                      // Tono más suave para diferenciar de los títulos
+  transition: all 0.2s ease;         // Transición suave para las animaciones
+
+  &:hover {
+    opacity: 1;
+    padding-left: 4.45rem !important; // Micro-animación: se desplaza sutilmente a la derecha en hover
+    background-color: rgba(255, 255, 255, 0.03); // Fondo ligeramente iluminado
+  }
+}

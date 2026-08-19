@@ -120,3 +120,43 @@ Permitir al rol administrador (`ADMIN`) modificar dinámicamente el tiempo de in
 ### C. Conceptos React Aprendidos
 *   **Renderizado Condicional Avanzado**: Filtrar dinámicamente arrays de navegación y renderizar componentes bajo condiciones lógicas basadas en roles de usuario.
 *   **Eventos personalizados en el navegador**: Uso de `dispatchEvent` y `addEventListener` para intercomunicar componentes que no comparten una relación directa de padre-hijo (comunicación desacoplada).
+
+---
+
+## 7. Fase 7: Sidebar Dinámico desde la Base de Datos
+
+### A. Contexto y Requerimiento
+Reemplazar la barra de navegación lateral estática (`_nav.jsx`) por una estructura dinámica cargada desde la base de datos de Supabase basada en el rol del usuario conectado mediante el token de sesión.
+
+### B. Implementación Técnica
+1.  **Conexión con Supabase (`authService.js`)**:
+    - Se implementó la llamada RPC `getMenuPorToken(token)` que invoca la función Postgres `fn_menu_por_token(p_token)` en Supabase.
+2.  **Carga del menú lateral en el Sidebar (`AppSidebar.jsx`)**:
+    - Se añadieron estados locales `menuItems` (para los ítems) y `loading` (para transiciones).
+    - Un hook `useEffect` solicita y carga los elementos autorizados asíncronamente tan pronto como el `token` de sesión esté presente.
+    - Se implementó un mapeador de iconos `iconMap` para transformar las cadenas de texto devueltas por la base de datos (por ejemplo, `LayoutDashboard`, `Building2`, `Users`, etc.) a componentes reales de CoreUI (`cilSpeedometer`, `cilBuilding`, `cilUser`, etc.).
+    - Se reestructuró la función `getNavItems` para inyectar dinámicamente la opción especial de "Configuración" (sólo para `ADMIN`) al final de la colección cargada de la base de datos.
+
+### C. Conceptos React Aprendidos
+*   **Consumo de API con useEffect**: Cargar datos del servidor asíncronamente tras montar el componente.
+*   **Mapeo de datos dinámicos**: Transformar arreglos de datos puros en colecciones de componentes reactivos JSX mediante `.map()`.
+*   **Estados de carga**: Controlar la UX del usuario durante procesos asíncronos mediante banderas booleanas (`loading`).
+
+### Corrección Adicional (Hotfix: Logout en Header)
+Se solucionó un problema en [AppHeaderDropdown.jsx](file:///d:/Proys/coreui-admin-template-antigravity/src/components/header/AppHeaderDropdown.jsx) donde el cierre de sesión manual fallaba al intentar consumir credenciales obsoletas de `localStorage` y omitir la actualización del estado de React. Se corrigió para:
+- Leer el `token` reactivo desde `session.token`.
+- Invocar `session.logoutSession()` para limpiar `sessionStorage` y actualizar simultáneamente el estado del Hook de sesión para notificar instantáneamente a toda la interfaz.
+
+### Corrección Adicional (Hotfix: Referencia de CNavItem en Sidebar)
+Se corrigió un error de consola (`<CNavItem /> is using incorrect casing`) provocado por pasar el componente de navegación como una cadena de texto (`'CNavItem'`).
+- Se importó `CNavItem` directamente desde `@coreui/react` en `AppSidebar.jsx`.
+- Se actualizó el mapeador para que `component` reciba la referencia de la función/componente `CNavItem` de React, previniendo que el framework intente renderizar una etiqueta HTML nativa inválida en minúsculas.
+
+### Agrupación Jerárquica del Sidebar (Submenús)
+Se implementó soporte para submenús y grupos colapsables en la barra lateral de forma dinámica:
+- **Base de Datos**: Se alteró la tabla `menu_opciones` para añadir `id_padre` autoreferenciado, clasificando las opciones bajo las cabeceras "Administración" y "Operaciones". Se actualizaron las funciones RPC `fn_menu_por_rol` y `fn_menu_por_token` para entregar los IDs jerárquicos.
+- **React (`AppSidebar.jsx`)**: Se importó `CNavGroup` de `@coreui/react` y se diseñó la función auxiliar `buildMenuTree(flatList, iconMap)` que estructura la lista plana de la base de datos en un árbol en memoria, asignando automáticamente el componente `CNavGroup` a aquellos nodos cabecera con sub-ítems.
+
+
+
+

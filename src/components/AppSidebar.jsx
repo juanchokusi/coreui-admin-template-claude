@@ -16,9 +16,23 @@ import {
   CButton,
   CFormInput,
   CFormLabel,
+  CNavItem,
+  CNavGroup,
 } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
-import { cilSettings } from '@coreui/icons'
+import {
+  cilSettings,
+  cilSpeedometer,
+  cilBuilding,
+  cilHome,
+  cilUser,
+  cilFingerprint,
+  cilCalendar,
+  cilWallet,
+  cilChartPie,
+  cilShieldAlt,
+  cilPuzzle,
+} from '@coreui/icons'
 
 import { AppSidebarNav } from './AppSidebarNav'
 
@@ -28,6 +42,7 @@ import { sygnet } from 'src/assets/brand/sygnet'
 // sidebar nav config
 import navigation from '../_nav'
 import { useSession } from '../hooks/useSession'
+import { authService } from '../services/authService'
 
 /**
  * AppSidebar functional component
@@ -46,11 +61,56 @@ const AppSidebar = () => {
   const unfoldable = useSelector((state) => state.sidebarUnfoldable)
   const sidebarShow = useSelector((state) => state.sidebarShow)
 
-  const { empresa, sucursal, rol } = useSession()
+  const { token, empresa, sucursal, rol } = useSession()
+
+  // Estados para controlar el menú dinámico de la base de datos
+  // menuItems: Estado donde guardaremos el array del menú formateado para CoreUI.
+  // Inicia vacío ([]) hasta que la BD responda.
+  const [menuItems, setMenuItems] = useState([])
+  // loading: Estado booleano para controlar si estamos cargando los datos.
+  const [loading, setLoading] = useState(true)
 
   // Estados para controlar el modal de configuración de inactividad
   const [modalVisible, setModalVisible] = useState(false)
   const [timeoutInput, setTimeoutInput] = useState('10')
+
+  // Mapeador de iconos de BD a CoreUI
+  const iconMap = {
+    LayoutDashboard: cilSpeedometer,
+    Building2: cilBuilding,
+    Store: cilHome,
+    Users: cilUser,
+    Fingerprint: cilFingerprint,
+    CalendarOff: cilCalendar,
+    Wallet: cilWallet,
+    BarChart3: cilChartPie,
+    ShieldCheck: cilShieldAlt,
+    Settings: cilSettings,
+  }
+
+  // Cargar el menú desde la base de datos al montar o cambiar el token
+  useEffect(() => {
+    const fetchMenu = async () => {
+      if (!token) return // Si no hay token de sesión, no hacemos nada.
+      try {
+        setLoading(true) // iniciamos indicando que se esta cargando
+        // 1. Llamamos a nuestra función de authService para traer los datos planos de la BD
+        const dbMenu = await authService.getMenuPorToken(token)
+
+        // 2. Reestructuramos la lista plana a una estructura jerárquica con buildMenuTree
+        const formattedItems = buildMenuTree(dbMenu, iconMap)
+
+        // 3. Guardamos el menú estructurado en el estado
+        setMenuItems(formattedItems)
+      } catch (error) {
+        console.error('Error al cargar el menú dinámico:', error)
+      } finally {
+        setLoading(false) // Finalizamos la carga
+      }
+    }
+
+    fetchMenu()
+  }, [token]) // Dependencia: el efecto se ejecuta cuando cambia el token.
 
   // Cargar el valor guardado de inactividad al abrir el modal o montar
   useEffect(() => {
@@ -80,42 +140,20 @@ const AppSidebar = () => {
 
   // Modificamos dinámicamente los items de navegación según el rol del usuario
   const getNavItems = () => {
-    // Función auxiliar para filtrar un elemento individual o sus hijos
-    const filterByRole = (item) => {
-      // 1. Si el ítem tiene un array de roles y el rol actual NO está incluido, lo excluimos
-      if (item.roles && !item.roles.includes(rol)) {
-        return false
-      }
+    // 1. Hacemos una copia del estado de los ítems traídos de la base de datos.
+    let items = [...menuItems]
 
-      // 2. Si el ítem es un grupo (CNavGroup) y tiene sub-items, filtramos recursivamente sus hijos
-      if (item.items) {
-        // Clonamos el ítem para no modificar el objeto original en _nav.jsx
-        const filteredItems = item.items.filter(filterByRole)
-
-        // Escribe aquí la lógica para que si el grupo queda vacío después del filtrado, no lo mostremos,
-        // o si tiene elementos, le asignes la nueva lista filtrada:
-        // PISTA:
-        // item.items = filteredItems
-        // return filteredItems.length > 0
-      }
-
-      return true
-    }
-
-    // Filtramos la navegación base
-    let filteredNav = navigation.filter(filterByRole)
-
-    // Agregamos la opción de Configuración si es ADMIN
+    // 2. Si el rol es administrador, inyectamos el ítem interactivo para abrir la modal de inactividad
     if (rol === 'ADMIN') {
-      const hasConfig = filteredNav.some((item) => item.name === 'Configuración')
+      const hasConfig = items.some((item) => item.name === 'Configuración')
       if (!hasConfig) {
-        filteredNav = [
-          ...filteredNav,
+        items = [
+          ...items,
           {
-            component: 'div',
-            name: 'Configuración',
+            component: 'div', // Renderizado como div para admitir eventos personalizados
+            name: 'Temporizador',
             icon: <CIcon icon={cilSettings} customClassName="nav-icon" />,
-            onClick: () => setModalVisible(true),
+            onClick: () => setModalVisible(true), // Abre el modal de configuración de inactividad
             style: { cursor: 'pointer' },
             className: 'nav-item nav-link',
           },
@@ -123,7 +161,7 @@ const AppSidebar = () => {
       }
     }
 
-    return filteredNav
+    return items
   }
 
   return (
@@ -206,6 +244,64 @@ const AppSidebar = () => {
       </CModal>
     </>
   )
+}
+
+// Función auxiliar para transformar el menú plano de la base de datos en una estructura de árbol
+const buildMenuTree = (flatList, iconMap) => {
+  const itemMap = {}
+
+  // 1. Crear objetos formateados e indexarlos por su ID
+  flatList.forEach((item) => {
+    itemMap[item.id_opcion] = {
+      id_opcion: item.id_opcion,
+      id_padre: item.id_padre,
+      name: item.nombre,
+      to: item.ruta,
+      icon: <CIcon icon={iconMap[item.icono] || cilPuzzle} customClassName="nav-icon" />,
+      items: [], // Lista temporal para los sub-ítems
+      component: CNavItem, // Por defecto asumimos que es una opción simple
+    }
+  })
+
+  const roots = []
+
+  // 2. Establecer la relación jerárquica padre-hijo
+  flatList.forEach((item) => {
+    const current = itemMap[item.id_opcion]
+    if (item.id_padre && itemMap[item.id_padre]) {
+      // Si tiene padre y este existe en la lista del usuario
+      itemMap[item.id_padre].items.push(current)
+      // Como el elemento padre ahora tiene hijos, cambia a tipo CNavGroup
+      itemMap[item.id_padre].component = CNavGroup
+    } else {
+      // Si es un ítem raíz
+      roots.push(current)
+    }
+  })
+
+  // 3. Formatear la estructura final para que CoreUI la reciba correctamente
+  return roots.map((root) => {
+    if (root.component === CNavGroup) {
+      return {
+        component: root.component,
+        name: root.name,
+        icon: root.icon,
+        // Limpiamos los hijos eliminando variables temporales de árbol
+        items: root.items.map((child) => ({
+          component: child.component,
+          name: child.name,
+          to: child.to,
+          icon: child.icon,
+        })),
+      }
+    }
+    return {
+      component: root.component,
+      name: root.name,
+      to: root.to,
+      icon: root.icon,
+    }
+  })
 }
 
 export default React.memo(AppSidebar)

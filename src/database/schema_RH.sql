@@ -1292,3 +1292,88 @@ grant execute on function sp_guardar_empleado(uuid, uuid, varchar, varchar, tipo
 grant execute on function sp_desactivar_empleado(uuid, uuid) to anon;
 grant execute on function sp_asignar_sucursales_empleado(uuid, uuid, uuid[]) to anon;
 grant execute on function fn_listar_sucursales_empleado(uuid, uuid) to anon;
+
+-- Agrupamiento de Opciones en el Sidebar
+-- Para organizar el menú en grupos, necesitamos agregar una relación de parentesco (Padre-Hijo). 
+-- 
+-- 1. Agregar columna id_padre
+ALTER TABLE menu_opciones ADD COLUMN id_padre UUID REFERENCES menu_opciones(id_opcion) ON DELETE SET NULL;
+
+-- 2. Insertar grupos cabecera (orden 10 y 20 respectivamente)
+INSERT INTO menu_opciones (id_opcion, codigo, nombre, ruta, icono, orden) VALUES
+('90000000-0000-0000-0000-000000000001', 'GRUPO_ADMIN', 'Administración', '', 'Building2', 10),
+('90000000-0000-0000-0000-000000000002', 'GRUPO_OPER',  'Operaciones',    '', 'Fingerprint', 20);
+
+-- 3. Asignar los hijos a sus respectivos grupos
+-- Hijos de Administración: Empresas, Sucursales, Empleados, Usuarios y Roles
+UPDATE menu_opciones SET id_padre = '90000000-0000-0000-0000-000000000001' 
+WHERE codigo IN ('EMPRESAS', 'SUCURSALES', 'EMPLEADOS', 'USUARIOS_ROLES');
+
+-- Hijos de Operaciones: Asistencia, Permisos, Pagos, Reportes
+UPDATE menu_opciones SET id_padre = '90000000-0000-0000-0000-000000000002' 
+WHERE codigo IN ('ASISTENCIA', 'PERMISOS', 'PAGOS', 'REPORTES');
+
+-- 4. Dar permisos a los roles sobre los grupos cabecera
+-- ADMIN ve ambos grupos
+INSERT INTO rol_menu_opcion (rol, id_opcion, puede_editar) VALUES
+('ADMIN', '90000000-0000-0000-0000-000000000001', false),
+('ADMIN', '90000000-0000-0000-0000-000000000002', false);
+
+-- SUPERVISOR ve el grupo Operaciones y el grupo Administración (ya que tiene empleados)
+INSERT INTO rol_menu_opcion (rol, id_opcion, puede_editar) VALUES
+('SUPERVISOR', '90000000-0000-0000-0000-000000000001', false),
+('SUPERVISOR', '90000000-0000-0000-0000-000000000002', false);
+
+-- OPERADOR ve el grupo Operaciones (donde tiene asistencia y permisos)
+INSERT INTO rol_menu_opcion (rol, id_opcion, puede_editar) VALUES
+('OPERADOR', '90000000-0000-0000-0000-000000000002', false);
+
+
+-- 5. Actualizar funciones RPC para retornar id_opcion e id_padre
+DROP FUNCTION IF EXISTS fn_menu_por_rol(rol_empleado);
+CREATE OR REPLACE FUNCTION fn_menu_por_rol(p_rol rol_empleado)
+RETURNS TABLE (
+    id_opcion UUID,
+    id_padre UUID,
+    codigo VARCHAR,
+    nombre VARCHAR,
+    ruta VARCHAR,
+    icono VARCHAR,
+    orden INT,
+    puede_editar BOOLEAN
+) AS $$
+BEGIN
+    RETURN QUERY
+    SELECT mo.id_opcion, mo.id_padre, mo.codigo, mo.nombre, mo.ruta, mo.icono, mo.orden, rmo.puede_editar
+    FROM rol_menu_opcion rmo
+    JOIN menu_opciones mo ON mo.id_opcion = rmo.id_opcion
+    WHERE rmo.rol = p_rol
+      AND mo.activo = true
+    ORDER BY mo.orden;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP FUNCTION IF EXISTS fn_menu_por_token(uuid);
+CREATE OR REPLACE FUNCTION fn_menu_por_token(p_token uuid)
+RETURNS TABLE (
+    id_opcion UUID,
+    id_padre UUID,
+    codigo VARCHAR,
+    nombre VARCHAR,
+    ruta VARCHAR,
+    icono VARCHAR,
+    orden INT,
+    puede_editar BOOLEAN
+) AS $$
+DECLARE
+    v_empleado UUID;
+    v_rol      rol_empleado;
+BEGIN
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    SELECT rol INTO v_rol FROM empleados WHERE id_empleado = v_empleado;
+
+    RETURN QUERY SELECT * FROM fn_menu_por_rol(v_rol);
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION fn_menu_por_token(uuid) TO anon;

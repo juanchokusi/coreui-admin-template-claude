@@ -32,16 +32,17 @@ const AppHeaderDropdown = () => {
 
   const handleLogout = async (e) => {
     e.preventDefault()
-    const token = localStorage.getItem('session_token')
+    // 1. Obtenemos el token directamente desde el Custom Hook
+    const token = session.token
     if (token) {
       try {
         await authService.logout(token)
       } catch (err) {
-        console.error('Error during logout simulation:', err)
+        console.error('Error during logout:', err)
       }
     }
-    // Limpiar localStorage
-    localStorage.clear()
+    // 2. Limpiamos sessionStorage y el estado interno mediante el Hook
+    session.logoutSession()
     // Redirigir a login
     navigate('/login')
   }

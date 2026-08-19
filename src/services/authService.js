@@ -92,6 +92,21 @@ export const authService = {
       console.error('Error al ejecutar logout en base de datos:', error.message)
     }
   },
+  
+  /**
+   * fn_menu_por_token: Retorna el menú de opciones asignadas al rol del empleado según su token
+   */
+  getMenuPorToken: async (token) => {
+    const { data, error } = await supabase.rpc('fn_menu_por_token', {
+      p_token: token
+    })
+
+    if (error) {
+      throw new Error(error.message || 'Error al obtener el menú.')
+    }
+
+    return data || []
+  },
 
   /**
    * Forzar liberación de sesión (Método administrativo).

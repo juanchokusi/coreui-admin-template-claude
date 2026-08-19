@@ -17,6 +17,40 @@ import {
 import CIcon from '@coreui/icons-react'
 import { cilLockLocked, cilUser, cilFingerprint, cilShieldAlt, cilCreditCard } from '@coreui/icons'
 import { authService } from '../../../services/authService'
+import { useSession } from '../../../hooks/useSession'
+import { isValidDNI, isValidEmployeeCode } from '../../../utils/validaciones'
+
+const EyeIcon = () => (
+  <svg
+    viewBox="0 0 24 24"
+    width="18"
+    height="18"
+    stroke="currentColor"
+    strokeWidth="2"
+    fill="none"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+    <circle cx="12" cy="12" r="3" />
+  </svg>
+)
+
+const EyeOffIcon = () => (
+  <svg
+    viewBox="0 0 24 24"
+    width="18"
+    height="18"
+    stroke="currentColor"
+    strokeWidth="2"
+    fill="none"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+    <line x1="1" y1="1" x2="23" y2="23" />
+  </svg>
+)
 
 const Login = () => {
   const navigate = useNavigate()
@@ -28,15 +62,35 @@ const Login = () => {
   const [loading, setLoading] = useState(false)
   const [scanning, setScanning] = useState(false)
   const [showLiberar, setShowLiberar] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
+  const { loginSession } = useSession()
 
-  // Limpiar mensajes al cambiar de método
-  useEffect(() => {
+  // Nueva función para cambiar el método de login y limpiar campos
+  const handleMetodoChange = (nuevoMetodo) => {
+    setMetodo(nuevoMetodo)
     setIdentificador('')
     setPassword('')
     setError('')
     setSuccess('')
     setShowLiberar(false)
-  }, [metodo])
+    setShowPassword(false)
+  }
+
+  // Controla y filtra los caracteres permitidos según el método de login en tiempo real
+  const handleIdentificadorChange = (valor) => {
+    let valorFiltrado = valor
+
+    if (metodo === 'DNI') {
+      // 1. Solo permite dígitos numéricos
+      // 2. Limita la longitud a exactamente 8 caracteres
+      valorFiltrado = valor.replace(/[^0-9]/g, '').slice(0, 8)
+    } else if (metodo === 'CODIGO') {
+      // Solo permite letras (mayúsculas/minúsculas) y números (sin espacios ni símbolos)
+      valorFiltrado = valor.replace(/[^a-zA-Z0-9]/g, '')
+    }
+
+    setIdentificador(valorFiltrado)
+  }
 
   const handleLogin = async (e) => {
     if (e) e.preventDefault()
@@ -48,6 +102,16 @@ const Login = () => {
       if (!identificador.trim()) {
         throw new Error('Por favor, ingrese el identificador de acceso.')
       }
+      // Validar DNI (8 dígitos numéricos)
+      if (metodo === 'DNI' && !isValidDNI(identificador.trim())) {
+        throw new Error('El DNI debe tener exactamente 8 caracteres y ser únicamente numérico.')
+      }
+      // Validar Código de Empleado (Alfanumérico sin espacios ni caracteres especiales)
+      if (metodo === 'CODIGO' && !isValidEmployeeCode(identificador.trim())) {
+        throw new Error(
+          'El código de empleado debe contener solo letras y números, sin espacios ni caracteres especiales.',
+        )
+      }
       if (metodo !== 'HUELLA' && !password) {
         throw new Error('Por favor, ingrese la contraseña.')
       }
@@ -55,12 +119,7 @@ const Login = () => {
       const res = await authService.login(identificador, metodo, password)
 
       // Guardar datos iniciales en localStorage
-      localStorage.setItem('session_token', res.token)
-      localStorage.setItem('session_id_empleado', res.id_empleado)
-      localStorage.setItem('session_nombres', res.nombres)
-      localStorage.setItem('session_apellidos', res.apellidos)
-      localStorage.setItem('session_rol', res.rol)
-      localStorage.setItem('session_nombre_empresa', res.nombre_empresa)
+      loginSession(res)
 
       // Redirigir a selección de sucursal
       navigate('/select-branch')
@@ -145,7 +204,7 @@ const Login = () => {
                   >
                     <CIcon icon={cilShieldAlt} size="xxl" className="text-white" />
                   </div>
-                  <h2 className="fw-bold">Control de Personal</h2>
+                  <h2 className="fw-bold">Bienvenido</h2>
                   <p className="text-white-50">Seleccione su método de autenticación</p>
                 </div>
 
@@ -159,7 +218,7 @@ const Login = () => {
                     <button
                       key={m.id}
                       type="button"
-                      onClick={() => setMetodo(m.id)}
+                      onClick={() => handleMetodoChange(m.id)}
                       className={`flex-fill d-flex flex-column align-items-center py-2 px-3 border-0 rounded-3 transition-all ${
                         metodo === m.id
                           ? 'bg-primary text-white shadow'
@@ -221,13 +280,13 @@ const Login = () => {
                     <CFormInput
                       placeholder={
                         metodo === 'CODIGO'
-                          ? 'Código de empleado (Ej. ADM001)'
+                          ? 'Código de empleado (Ej. SBACA)'
                           : metodo === 'DNI'
                             ? 'Número de DNI (Ej. 10000001)'
                             : 'ID de Huella (Ej. HUELLA_ADM001)'
                       }
                       value={identificador}
-                      onChange={(e) => setIdentificador(e.target.value)}
+                      onChange={(e) => handleIdentificadorChange(e.target.value)} // <-- Cambiado aquí
                       disabled={loading || scanning}
                       className="bg-dark border-0 text-white placeholder-white-50"
                       style={{
@@ -244,13 +303,23 @@ const Login = () => {
                         <CIcon icon={cilLockLocked} />
                       </CInputGroupText>
                       <CFormInput
-                        type="password"
+                        type={showPassword ? 'text' : 'password'}
                         placeholder="Contraseña (Ej. Password123)"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         disabled={loading || scanning}
                         className="bg-dark border-0 text-white placeholder-white-50"
                       />
+                      {/* Botón para alternar visibilidad */}
+                      <CButton
+                        type="button"
+                        color="dark"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="border-0 text-white-50"
+                        style={{ backgroundColor: 'rgba(15, 23, 42, 0.4)' }}
+                      >
+                        {showPassword ? <EyeOffIcon /> : <EyeIcon />}
+                      </CButton>
                     </CInputGroup>
                   )}
 

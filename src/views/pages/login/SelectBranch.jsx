@@ -1,33 +1,52 @@
 import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import {
-  CButton,
-  CCard,
-  CCardBody,
-  CCol,
-  CContainer,
-  CRow,
-  CSpinner,
-  CAlert,
-} from '@coreui/react'
+import { CButton, CCard, CCardBody, CCol, CContainer, CRow, CSpinner, CAlert } from '@coreui/react'
 import { authService } from '../../../services/authService'
+import { useSession } from '../../../hooks/useSession'
 
 const StoreIcon = () => (
-  <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round">
+  <svg
+    viewBox="0 0 24 24"
+    width="24"
+    height="24"
+    stroke="currentColor"
+    strokeWidth="2"
+    fill="none"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
     <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
     <polyline points="9 22 9 12 15 12 15 22" />
   </svg>
 )
 
 const LocationIcon = () => (
-  <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round">
+  <svg
+    viewBox="0 0 24 24"
+    width="14"
+    height="14"
+    stroke="currentColor"
+    strokeWidth="2"
+    fill="none"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
     <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
     <circle cx="12" cy="10" r="3" />
   </svg>
 )
 
 const ArrowLeftIcon = () => (
-  <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round">
+  <svg
+    viewBox="0 0 24 24"
+    width="16"
+    height="16"
+    stroke="currentColor"
+    strokeWidth="2"
+    fill="none"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
     <line x1="19" y1="12" x2="5" y2="12" />
     <polyline points="12 19 5 12 12 5" />
   </svg>
@@ -39,11 +58,15 @@ const SelectBranch = () => {
   const [loading, setLoading] = useState(true)
   const [selecting, setSelecting] = useState(null) // ID of branch being selected
   const [error, setError] = useState('')
-  
-  const token = localStorage.getItem('session_token')
+  // Instanciamos nuestro Hook aquí:
+  /*   const { setSucursalSession } = useSession() */
+  /*   const token = localStorage.getItem('session_token')
   const nombreEmpresa = localStorage.getItem('session_nombre_empresa') || 'Empresa'
   const nombres = localStorage.getItem('session_nombres') || 'Usuario'
-  const apellidos = localStorage.getItem('session_apellidos') || ''
+  const apellidos = localStorage.getItem('session_apellidos') || '' */
+
+  // Reemplazamos los localStorage.getItem por desestructuración de useSession()
+  const { token, empresa: nombreEmpresa, nombres, apellidos, setSucursalSession } = useSession()
 
   useEffect(() => {
     if (!token) {
@@ -54,9 +77,11 @@ const SelectBranch = () => {
     const loadBranches = async () => {
       try {
         const branches = await authService.getSucursalesPorToken(token)
-        
+
         if (branches.length === 0) {
-          throw new Error('No tiene sucursales asignadas. Póngase en contacto con el administrador.')
+          throw new Error(
+            'No tiene sucursales asignadas. Póngase en contacto con el administrador.',
+          )
         }
 
         // Si solo tiene una sucursal, seleccionarla automáticamente
@@ -81,12 +106,13 @@ const SelectBranch = () => {
     setSelecting(id_sucursal)
     try {
       const res = await authService.seleccionarSucursal(token, id_sucursal)
-      
+
       // Guardar información de la sucursal seleccionada
-      localStorage.setItem('session_id_sucursal', res.id_sucursal)
+      setSucursalSession(res.id_sucursal, res.nombre_sucursal)
+      /* localStorage.setItem('session_id_sucursal', res.id_sucursal)
       localStorage.setItem('session_nombre_sucursal', res.nombre_sucursal)
       localStorage.setItem('user_logged', 'true') // Para compatibilidad con otras vistas de CoreUI si es necesario
-      
+       */
       navigate('/dashboard')
     } catch (err) {
       setError(err.message || 'Error al seleccionar la sucursal.')
@@ -104,9 +130,13 @@ const SelectBranch = () => {
 
   if (loading) {
     return (
-      <div className="min-vh-100 d-flex align-items-center justify-content-center" style={{
-        background: 'radial-gradient(circle at center, rgba(30, 41, 59, 0.9) 0%, rgba(15, 23, 42, 1) 100%)',
-      }}>
+      <div
+        className="min-vh-100 d-flex align-items-center justify-content-center"
+        style={{
+          background:
+            'radial-gradient(circle at center, rgba(30, 41, 59, 0.9) 0%, rgba(15, 23, 42, 1) 100%)',
+        }}
+      >
         <div className="text-center text-white">
           <CSpinner color="primary" size="lg" className="mb-3" />
           <h5>Cargando sucursales asignadas...</h5>
@@ -116,23 +146,33 @@ const SelectBranch = () => {
   }
 
   return (
-    <div className="bg-body-tertiary min-vh-100 d-flex flex-row align-items-center" style={{
-      background: 'radial-gradient(circle at center, rgba(30, 41, 59, 0.9) 0%, rgba(15, 23, 42, 1) 100%)',
-    }}>
+    <div
+      className="bg-body-tertiary min-vh-100 d-flex flex-row align-items-center"
+      style={{
+        background:
+          'radial-gradient(circle at center, rgba(30, 41, 59, 0.9) 0%, rgba(15, 23, 42, 1) 100%)',
+      }}
+    >
       <CContainer>
         <CRow className="justify-content-center">
           <CCol md={8} lg={6}>
             <div className="text-center mb-4 text-white">
               <h4 className="text-primary fw-bold mb-1">{nombreEmpresa}</h4>
-              <h2 className="fw-bold">Bienvenido, {nombres} {apellidos}</h2>
+              <h2 className="fw-bold">
+                Bienvenido, {nombres} {apellidos}
+              </h2>
               <p className="text-white-50">Por favor, elija la sucursal en la que trabajará hoy</p>
             </div>
 
             {error && (
-              <CAlert color="danger" className="mb-4 py-2 border-0 rounded-3 text-white" style={{
-                backgroundColor: 'rgba(239, 68, 68, 0.2)',
-                borderLeft: '4px solid #ef4444'
-              }}>
+              <CAlert
+                color="danger"
+                className="mb-4 py-2 border-0 rounded-3 text-white"
+                style={{
+                  backgroundColor: 'rgba(239, 68, 68, 0.2)',
+                  borderLeft: '4px solid #ef4444',
+                }}
+              >
                 {error}
               </CAlert>
             )}
@@ -142,14 +182,18 @@ const SelectBranch = () => {
                 const isSelected = selecting === suc.id_sucursal
                 return (
                   <CCol key={suc.id_sucursal} xs={12}>
-                    <CCard 
+                    <CCard
                       onClick={() => !selecting && handleSelect(suc.id_sucursal)}
                       className="border-0 shadow-lg"
                       style={{
                         borderRadius: '12px',
-                        backgroundColor: isSelected ? 'rgba(37, 99, 235, 0.2)' : 'rgba(255, 255, 255, 0.08)',
+                        backgroundColor: isSelected
+                          ? 'rgba(37, 99, 235, 0.2)'
+                          : 'rgba(255, 255, 255, 0.08)',
                         backdropFilter: 'blur(12px)',
-                        border: isSelected ? '1px solid #2563eb' : '1px solid rgba(255, 255, 255, 0.1)',
+                        border: isSelected
+                          ? '1px solid #2563eb'
+                          : '1px solid rgba(255, 255, 255, 0.1)',
                         color: '#f8fafc',
                         cursor: selecting ? 'not-allowed' : 'pointer',
                         transition: 'all 0.2s ease-in-out',
@@ -163,20 +207,25 @@ const SelectBranch = () => {
                       }}
                       onMouseLeave={(e) => {
                         if (!selecting) {
-                          e.currentTarget.style.backgroundColor = isSelected ? 'rgba(37, 99, 235, 0.2)' : 'rgba(255, 255, 255, 0.08)'
+                          e.currentTarget.style.backgroundColor = isSelected
+                            ? 'rgba(37, 99, 235, 0.2)'
+                            : 'rgba(255, 255, 255, 0.08)'
                           e.currentTarget.style.transform = isSelected ? 'scale(1.02)' : 'scale(1)'
                         }
                       }}
                     >
                       <CCardBody className="d-flex align-items-center p-4">
-                        <div className="p-3 rounded-circle me-3 text-white" style={{
-                          background: isSelected ? '#2563eb' : 'rgba(15, 23, 42, 0.6)',
-                          width: '48px',
-                          height: '48px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center'
-                        }}>
+                        <div
+                          className="p-3 rounded-circle me-3 text-white"
+                          style={{
+                            background: isSelected ? '#2563eb' : 'rgba(15, 23, 42, 0.6)',
+                            width: '48px',
+                            height: '48px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
                           <StoreIcon />
                         </div>
                         <div className="flex-grow-1">
@@ -186,9 +235,7 @@ const SelectBranch = () => {
                             <span>{suc.direccion || 'Sin dirección registrada'}</span>
                           </div>
                         </div>
-                        {isSelected && (
-                          <CSpinner color="primary" size="sm" />
-                        )}
+                        {isSelected && <CSpinner color="primary" size="sm" />}
                       </CCardBody>
                     </CCard>
                   </CCol>
@@ -197,8 +244,8 @@ const SelectBranch = () => {
             </CRow>
 
             <div className="text-center mt-4">
-              <CButton 
-                variant="link" 
+              <CButton
+                variant="link"
                 onClick={handleGoBack}
                 className="text-white-50 text-decoration-none d-inline-flex align-items-center gap-1 hover-white"
                 style={{ cursor: 'pointer' }}
@@ -210,7 +257,7 @@ const SelectBranch = () => {
           </CCol>
         </CRow>
       </CContainer>
-      
+
       <style>{`
         .hover-white:hover {
           color: #ffffff !important;

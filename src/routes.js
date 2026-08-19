@@ -18,7 +18,7 @@ export const protectedRoutes = [
   { path: '/dashboard', name: 'Dashboard', element: Dashboard },
   { path: '/base/tables', name: 'Tablas', element: Tables },
   { path: '/forms/form-control', name: 'Controles de Formulario', element: FormControl },
-  { path: '/blank', name: 'Página en Blanco', element: Blank },
+  { path: '/blank', name: 'Perfil de Usuario', element: Blank },
 ]
 
 // 2. Componentes de página completa (Públicas)

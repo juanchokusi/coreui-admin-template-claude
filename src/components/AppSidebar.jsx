@@ -39,6 +39,7 @@ import { sygnet } from 'src/assets/brand/sygnet'
 
 // sidebar nav config
 import navigation from '../_nav'
+import { useSession } from '../hooks/useSession'
 
 /**
  * AppSidebar functional component
@@ -57,6 +58,8 @@ const AppSidebar = () => {
   const unfoldable = useSelector((state) => state.sidebarUnfoldable)
   const sidebarShow = useSelector((state) => state.sidebarShow)
 
+  const { empresa, sucursal } = useSession()
+
   return (
     <CSidebar
       className="border-end"
@@ -70,9 +73,20 @@ const AppSidebar = () => {
     >
       <CSidebarHeader className="border-bottom">
         <CSidebarBrand to="/">
-          <CIcon customClassName="sidebar-brand-full" icon={logo} height={32} />
+          {/* <CIcon customClassName="sidebar-brand-full" icon={logo} height={32} /> */}
           <CIcon customClassName="sidebar-brand-narrow" icon={sygnet} height={32} />
+          {empresa && sucursal && (
+            <div className="sidebar-brand-full px-3 pb-2 text-center text-white">
+              <div className="small fw-semibold text-truncate" title={empresa}>
+                {empresa}
+              </div>
+              <div className="small text-white-50 text-truncate" title={sucursal}>
+                Sucursal: {sucursal}
+              </div>
+            </div>
+          )}
         </CSidebarBrand>
+
         <CCloseButton
           className="d-lg-none"
           dark

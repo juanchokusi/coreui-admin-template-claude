@@ -48,6 +48,8 @@ import {
 import { AppBreadcrumb } from './index'
 import { AppHeaderDropdown } from './header/index'
 
+import { useSession } from '../hooks/useSession'
+
 /**
  * AppHeader functional component
  *
@@ -65,6 +67,8 @@ const AppHeader = () => {
 
   const dispatch = useDispatch()
   const sidebarShow = useSelector((state) => state.sidebarShow)
+
+  const { sucursal } = useSession()
 
   useEffect(() => {
     const handleScroll = () => {
@@ -91,10 +95,10 @@ const AppHeader = () => {
               Dashboard
             </CNavLink>
           </CNavItem>
-          {localStorage.getItem('session_nombre_empresa') && (
+          {sucursal && (
             <CNavItem className="ms-3 d-none d-lg-block">
               <span className="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle py-2 px-3">
-                <strong>Empresa:</strong> {localStorage.getItem('session_nombre_empresa')} | <strong>Sucursal:</strong> {localStorage.getItem('session_nombre_sucursal')}
+                <strong>Sucursal:</strong> {sucursal}
               </span>
             </CNavItem>
           )}

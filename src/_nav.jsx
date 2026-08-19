@@ -1,12 +1,6 @@
 import React from 'react'
 import CIcon from '@coreui/icons-react'
-import {
-  cilSpeedometer,
-  cilPuzzle,
-  cilNotes,
-  cilStar,
-  cilDescription
-} from '@coreui/icons'
+import { cilSpeedometer, cilPuzzle, cilNotes, cilStar, cilUser } from '@coreui/icons'
 import { CNavGroup, CNavItem, CNavTitle } from '@coreui/react'
 
 const _nav = [
@@ -64,9 +58,9 @@ const _nav = [
       },
       {
         component: CNavItem,
-        name: 'Pagina en Blanco',
+        name: 'Perfil de Usuario',
         to: '/blank',
-        icon: <CIcon icon={cilDescription} customClassName="nav-icon" />,
+        icon: <CIcon icon={cilUser} customClassName="nav-icon" />,
       },
     ],
   },

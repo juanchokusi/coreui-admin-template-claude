@@ -9,13 +9,13 @@ const Blank = () => {
       <CCol xs={12}>
         <CCard className="mb-4">
           <CCardHeader>
-            <strong>Página en Blanco</strong>
+            <strong>Perfil de Usuario</strong>
           </CCardHeader>
           <CCardBody>
-            <UserProfile name="Juancho Kusi" role="Desarrollador React duque"/>
-            <UserProfile name="Juancho Kusi" role="Desarrollador React duque2"/>
+            <UserProfile />
             <p className="text-body-secondary">
-              Esta es una página limpia y lista para que construyas tus propios componentes de React.
+              Esta es una página limpia y lista para que construyas tus propios componentes de
+              React.
             </p>
           </CCardBody>
         </CCard>

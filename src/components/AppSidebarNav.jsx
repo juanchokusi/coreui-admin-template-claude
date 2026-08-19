@@ -33,7 +33,7 @@ export const AppSidebarNav = ({ items }) => {
     const Component = component
     return (
       <Component as="div" key={index}>
-        {rest.to || rest.href ? (
+        {rest.to || rest.href || rest.onClick ? (
           <CNavLink
             {...(rest.to && { as: NavLink })}
             {...(rest.href && { target: '_blank', rel: 'noopener noreferrer' })}

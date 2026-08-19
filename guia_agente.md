@@ -253,3 +253,6 @@ Si uso Gemini, enséñame a revisar y comprender su código.
 El resultado debe ser un proyecto funcional y, al mismo tiempo, que yo pueda explicar cómo funciona.
 
 siempre comenta codigo que considres importante, explicando que hace.
+
+cuando te pida guardar la conversacion, deberar guardar en: "bitacora_desarrollo.md" el avance que llevamos.
+guardar los "Implementation Plan" en: bitacora_PlanImplementation.md, en orden cronologico

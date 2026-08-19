@@ -1,0 +1,122 @@
+# Bitácora Histórica y Completa de Desarrollo (Proyecto RRHH)
+
+Este documento registra cronológica e integralmente todas las conversaciones, requerimientos, planes de trabajo, conceptos de React aprendidos y resoluciones técnicas aplicadas al proyecto desde su inicio.
+
+---
+
+## ÍNDICE CRONOLÓGICO DE DESARROLLO
+
+1.  **Fase 1: Diseño de Base de Datos y Creación de Sesión Única (Supabase/SQL)**
+2.  **Fase 2: Interfaz de Login Premium con Filtros y Biometría Simulada (`Login.jsx`)**
+3.  **Fase 3: Contexto de Perfil y Sucursal en Header/Sidebar (`useSession.js`)**
+4.  **Fase 4: Enrutamiento Seguro y Guardia de Rutas Públicas (`PublicRoute.jsx`)**
+5.  **Fase 5: Persistencia Segura y Control de Inactividad (sessionStorage & Keepalive)**
+6.  **Fase 6: Configuración del Tiempo de Inactividad (ADMIN)**
+
+---
+
+## 1. Fase 1: Diseño de Base de Datos y Creación de Sesión Única (Supabase/SQL)
+
+### A. Contexto y Requerimiento
+Establecer un backend serverless altamente seguro en Supabase que gestione la autenticación de empleados y controle que un mismo empleado **no pueda tener dos sesiones iniciadas al mismo tiempo** (sesión única).
+
+### B. Implementación Técnica (Base de Datos)
+*   **Esquema SQL (`schema_RH.sql`)**:
+    *   Definición de tabla `empleados` con campos críticos como `sesion_activa` (boolean), `sucursal_actual_id` (UUID), `codigo_empleado` y `numero_documento`.
+    *   Definición de tabla `sesiones` que actúa como bitácora de auditoría (registra token UUID, id_empleado, id_sucursal, dirección IP, nombre de PC, fecha de ingreso y fecha de logout).
+*   **Triggers de Seguridad**:
+    *   `trg_02_validar_sesion_unica`: Se ejecuta antes de insertar en `sesiones`. Si el empleado ya tiene `sesion_activa = true`, aborta la transacción y lanza el error: *"El empleado ya tiene una sesión activa en otra sucursal. Debe cerrar sesión primero"*.
+    *   `trg_03_marcar_sesion_activa`: Marca automáticamente al empleado como activo al iniciar sesión.
+    *   `trg_marcar_sesion_inactiva`: Restablece los campos a `false`/`null` al marcar la sesión como inactiva (`activa = false`).
+*   **Funciones RPC**:
+    *   `sp_login_empleado`: Valida credenciales según el método y genera un token único.
+    *   `sp_logout_empleado`: Cierra la sesión activa liberando al empleado.
+
+---
+
+## 2. Fase 2: Interfaz de Login Premium con Filtros y Biometría Simulada (`Login.jsx`)
+
+### A. Contexto y Requerimiento
+Construir una pantalla de autenticación amigable para el usuario que soporte los 3 métodos del backend (Código de empleado, DNI y Huella) con diseño moderno y validaciones estrictas.
+
+### B. Implementación Técnica (Frontend)
+1.  **Diseño Visual con Glassmorphism**: Tarjeta de login semitransparente (`backdrop-filter: blur`, borde blanco translúcido y sombras) sobre un fondo degradado profundo.
+2.  **Validaciones estrictas en tiempo real**:
+    *   El input de DNI solo admite números y un límite estricto de 8 caracteres.
+    *   El input de Código de Empleado solo admite caracteres alfanuméricos sin espacios.
+3.  **Simulación Biométrica (Huella)**: Se simuló la respuesta de un lector de huellas USB mediante un retardo controlado de 2 segundos usando `setTimeout`, deshabilitando el botón y mostrando un spinner.
+4.  **Desbloqueo Manual de Sesión**: Se añadió soporte para capturar el error de sesión activa y mostrar el botón *"Liberar Sesión Activa"*, que permite al usuario forzar la desactivación en base de datos.
+
+### C. Conceptos React Aprendidos
+*   **Manejo de Formularios Controlados**: Sincronizar inputs usando el hook `useState`.
+*   **Filtros de Entrada**: Limpiar e impedir la escritura de caracteres inválidos en el evento `onChange`.
+
+---
+
+## 3. Fase 3: Contexto de Perfil y Sucursal en Header/Sidebar (`useSession.js`)
+
+### A. Contexto y Requerimiento
+Al ingresar, el usuario debe ver el nombre de su empresa y sucursal activa en la barra superior (Header) y en la barra lateral (Sidebar), y sus datos personales en el perfil de usuario.
+
+### B. Implementación Técnica
+1.  **Creación del Hook `useSession.js`**: Abstrae y centraliza la persistencia del perfil de usuario y tokens, haciendo que los datos sean reactivos.
+2.  **Pantalla de Selección de Sucursal (`SelectBranch.jsx`)**: Si el empleado tiene más de una sucursal permitida en la base de datos, se le presenta un listado visual para elegir una. Si solo tiene una, el sistema lo selecciona y redirige al dashboard de forma automática.
+3.  **Modificación del Layout**:
+    *   `AppSidebar.jsx`: Se añadió el nombre de la empresa y la sucursal seleccionada arriba de los menús de navegación.
+    *   `AppHeader.jsx`: Se integró la visualización de la sucursal activa en la barra superior.
+    *   `UserProfile.jsx`: Componente dinámico de perfil que lee la sesión del usuario directamente desde el Hook.
+
+---
+
+## 4. Fase 4: Enrutamiento Seguro y Guardia de Rutas Públicas (`PublicRoute.jsx`)
+
+### A. Contexto y Requerimiento
+Impedir accesos no autorizados a áreas administrativas y restringir la vista de Login/Registro a usuarios con sesión ya establecida.
+
+### B. Implementación Técnica
+1.  **Wrapper `PublicRoute.jsx`**: Evalúa si el cliente posee un token y una sucursal seleccionada para redirigirlo a `/dashboard`.
+2.  **Resolución de bucles infinitos (useLocation)**:
+    *   *Desafío*: Como `/select-branch` es técnicamente un paso intermedio donde se tiene token pero no sucursal, el componente de ruta pública intentaba redirigir infinitamente.
+    *   *Solución*: Se usó el hook `useLocation` para verificar que si el usuario ya se encuentra en `/select-branch`, se suspenda la redirección y se permita la carga del componente hijo.
+3.  **Mapeo en `App.jsx`**: Organización limpia del enrutador envolviendo los listados con `<PublicRoute>` y `<ProtectedRoute>`.
+
+---
+
+## 5. Fase 5: Persistencia Segura y Control de Inactividad (sessionStorage & Keepalive)
+
+### A. Contexto y Requerimiento
+Garantizar la seguridad de la cuenta al cerrar el navegador y evitar sesiones abiertas indefinidas por abandono de equipo.
+
+### B. Implementación Técnica
+1.  **Migración a `sessionStorage`**: Reemplazo de `localStorage` en todo el proyecto. Al cerrarse la pestaña del navegador, la sesión en el cliente es destruida de inmediato.
+2.  **Cierre de sesión asíncrono en BD (`beforeunload`)**:
+    *   Implementación de un listener del ciclo de vida del navegador en `App.jsx`.
+    *   Llamada HTTP directa al RPC `sp_logout_empleado` usando `fetch` nativo con `{ keepalive: true }`. Esto garantiza el envío de la petición a Supabase aunque el proceso del navegador se esté destruyendo instantáneamente.
+3.  **Temporizador de Inactividad (`InactivityTimeout.jsx`)**:
+    *   Componente que escucha eventos de interacción física (`mousemove`, `keydown`, etc.).
+    *   Mantenimiento de una referencia persistente a un timer de 10 minutos usando `useRef`. Si no se detecta interacción, ejecuta un logout forzado.
+
+### C. Conceptos React Aprendidos
+*   **Fugas de Memoria**: La importancia de retornar callbacks de desmontaje en `useEffect` para limpiar los `window.removeEventListener`.
+*   **useRef**: Guardar referencias mutables de temporizadores que no gatillan renderizados adicionales en React.
+
+---
+
+## 6. Fase 6: Configuración del Tiempo de Inactividad (ADMIN)
+
+### A. Contexto y Requerimiento
+Permitir al rol administrador (`ADMIN`) modificar dinámicamente el tiempo de inactividad de la sesión de la aplicación mediante una ventana modal interactiva accesible directamente desde el Sidebar, aplicando los cambios inmediatamente.
+
+### B. Implementación Técnica
+1.  **Detección de Rol y Renderizado Condicional**:
+    *   Se utilizó el rol expuesto por `useSession.js` para renderizar el ítem de Configuración en el menú lateral (`AppSidebar.jsx`) exclusivamente cuando `rol === 'ADMIN'`.
+2.  **Integración de Ventana Modal (`CModal`)**:
+    *   Se integraron componentes de CoreUI (`CModal`, `CModalHeader`, `CModalTitle`, `CModalBody`, `CFormInput`, etc.) en `AppSidebar.jsx` para recolectar el nuevo valor en minutos de forma amigable.
+3.  **Sincronización Inmediata y Eventos Personalizados**:
+    *   El nuevo tiempo límite se persiste en `localStorage` (para que permanezca configurable de forma global).
+    *   Se emite un evento personalizado `inactivity-timeout-changed` utilizando el objeto global `window` (`window.dispatchEvent`).
+    *   El componente global `InactivityTimeout.jsx` se suscribe a este evento y actualiza inmediatamente su estado interno y temporizador (`useEffect` y `TIMEOUT_IN_MS` recalculado).
+
+### C. Conceptos React Aprendidos
+*   **Renderizado Condicional Avanzado**: Filtrar dinámicamente arrays de navegación y renderizar componentes bajo condiciones lógicas basadas en roles de usuario.
+*   **Eventos personalizados en el navegador**: Uso de `dispatchEvent` y `addEventListener` para intercomunicar componentes que no comparten una relación directa de padre-hijo (comunicación desacoplada).

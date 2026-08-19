@@ -1,24 +1,20 @@
 import React from 'react'
 import { Navigate } from 'react-router-dom'
+import { useSession } from '../hooks/useSession' // Importamos el Hook
 
 const ProtectedRoute = ({ children }) => {
-  // Comprobamos si hay un token de sesión en el localStorage
-  const token = localStorage.getItem('session_token')
-  const sucursalId = localStorage.getItem('session_id_sucursal')
+  // Usamos las variables reactivas de sesión
+  const { token, id_sucursal: sucursalId } = useSession()
 
   if (!token) {
-    // Si no hay token, lo redirigimos al Login
     return <Navigate to="/login" replace />
   }
 
   if (!sucursalId) {
-    // Si tiene token pero no ha seleccionado sucursal, redirigir a la selección de sucursal
     return <Navigate to="/select-branch" replace />
   }
 
-  // Si está completamente autenticado y con sucursal, renderizamos los componentes hijos
   return children
 }
 
 export default ProtectedRoute
-

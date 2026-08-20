@@ -290,14 +290,19 @@ create trigger trg_validar_acceso_marcacion
 create or replace function fn_validar_sesion_unica()
 returns trigger as $$
 declare
-    v_activa boolean;
+    v_sesiones_otra_ip int;
 begin
-    select sesion_activa into v_activa
-    from empleados
-    where id_empleado = new.id_empleado;
+    -- Contar si hay sesiones activas para este empleado con una IP diferente
+    select count(*)
+    into v_sesiones_otra_ip
+    from sesiones
+    where id_empleado = new.id_empleado
+      and activa = true
+      and ip_address != new.ip_address;
 
-    if v_activa then
-        raise exception 'El empleado ya tiene una sesion activa en otra sucursal. Debe cerrar sesion primero.';
+    -- Si hay alguna sesión activa con otra IP, lanzamos el error
+    if v_sesiones_otra_ip > 0 then
+        raise exception 'El empleado ya tiene una sesion activa en otra PC. Debe cerrar sesion primero.';
     end if;
 
     return new;
@@ -334,12 +339,25 @@ create trigger trg_03_marcar_sesion_activa
 -- ----------------------------------------------------------------------------
 create or replace function fn_marcar_sesion_inactiva()
 returns trigger as $$
+declare
+    v_otras_sesiones_activas int;
 begin
     if new.activa = false and old.activa = true then
-        update empleados
-        set sesion_activa = false,
-            sucursal_actual_id = null
-        where id_empleado = new.id_empleado;
+        -- Contar si quedan otras sesiones activas para este empleado
+        select count(*)
+        into v_otras_sesiones_activas
+        from sesiones
+        where id_empleado = new.id_empleado
+          and activa = true
+          and id_sesion != new.id_sesion;
+
+        -- Si no quedan otras sesiones activas, marcamos al empleado como inactivo
+        if v_otras_sesiones_activas = 0 then
+            update empleados
+            set sesion_activa = false,
+                sucursal_actual_id = null
+            where id_empleado = new.id_empleado;
+        end if;
     end if;
     return new;
 end;
@@ -1377,3 +1395,183 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
 GRANT EXECUTE ON FUNCTION fn_menu_por_token(uuid) TO anon;
+
+
+-- ============================================================================
+-- 9) FUNCIONES PARA EL CRUD DE MENUS Y SUBMENUS (ADMIN ONLY)
+-- ============================================================================
+
+-- 9.1) Listar todos los menús y submenús (incluyendo roles asignados)
+CREATE OR REPLACE FUNCTION fn_listar_todas_opciones_menu(p_token UUID)
+RETURNS TABLE (
+    id_opcion UUID,
+    id_padre UUID,
+    codigo VARCHAR,
+    nombre VARCHAR,
+    ruta VARCHAR,
+    icono VARCHAR,
+    orden INT,
+    activo BOOLEAN,
+    roles TEXT[]
+) AS $$
+DECLARE
+    v_empleado UUID;
+    v_rol      rol_empleado;
+BEGIN
+    -- Validamos token y obtenemos el rol del usuario que llama
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    SELECT rol INTO v_rol FROM empleados WHERE id_empleado = v_empleado;
+    
+    -- Validamos que el rol sea ADMIN
+    IF v_rol != 'ADMIN' THEN
+        RAISE EXCEPTION 'No autorizado. Solo los administradores pueden gestionar el menú.';
+    END IF;
+
+    RETURN QUERY
+    SELECT 
+        mo.id_opcion, 
+        mo.id_padre, 
+        mo.codigo, 
+        mo.nombre, 
+        mo.ruta, 
+        mo.icono, 
+        mo.orden, 
+        mo.activo,
+        COALESCE(ARRAY_AGG(rmo.rol::TEXT) FILTER (WHERE rmo.rol IS NOT NULL), '{}'::TEXT[]) AS roles
+    FROM menu_opciones mo
+    LEFT JOIN rol_menu_opcion rmo ON mo.id_opcion = rmo.id_opcion
+    GROUP BY mo.id_opcion, mo.id_padre, mo.codigo, mo.nombre, mo.ruta, mo.icono, mo.orden, mo.activo
+    ORDER BY mo.orden;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION fn_listar_todas_opciones_menu(UUID) TO anon;
+
+-- 9.2) Guardar (Insert/Update) opción de menú y sincronizar roles
+CREATE OR REPLACE FUNCTION sp_guardar_opcion_menu(
+    p_token         UUID,
+    p_id_opcion     UUID, -- Si es NULL crea una nueva opción
+    p_codigo        VARCHAR,
+    p_nombre        VARCHAR,
+    p_ruta          VARCHAR,
+    p_icono         VARCHAR,
+    p_orden         INT,
+    p_activo        BOOLEAN,
+    p_id_padre      UUID,
+    p_roles         TEXT[] -- Array de roles a asociar
+) RETURNS UUID AS $$
+DECLARE
+    v_empleado    UUID;
+    v_rol         rol_empleado;
+    v_id_retorno  UUID;
+    r_rol_str     TEXT;
+BEGIN
+    -- 1. Validar sesión del llamante y rol ADMIN
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    SELECT rol INTO v_rol FROM empleados WHERE id_empleado = v_empleado;
+    
+    IF v_rol != 'ADMIN' THEN
+        RAISE EXCEPTION 'No autorizado. Solo los administradores pueden gestionar el menú.';
+    END IF;
+
+    -- 2. Insertar o actualizar en menu_opciones (UPSERT)
+    IF p_id_opcion IS NULL THEN
+        -- Crear nueva opción de menú
+        INSERT INTO menu_opciones (codigo, nombre, ruta, icono, orden, activo, id_padre)
+        VALUES (p_codigo, p_nombre, p_ruta, p_icono, p_orden, p_activo, p_id_padre)
+        RETURNING id_opcion INTO v_id_retorno;
+    ELSE
+        -- Actualizar opción existente
+        -- COMPLETA AQUÍ: Escribe la sentencia UPDATE para menu_opciones filtrando por id_opcion = p_id_opcion
+        update menu_opciones 
+        set codigo = p_codigo,
+            nombre = p_nombre,
+            ruta = p_ruta,
+            icono = p_icono,
+            orden = p_orden,
+            activo = p_activo,
+            id_padre = p_id_padre
+        where id_opcion = p_id_opcion;
+
+        v_id_retorno := p_id_opcion;
+    END IF;
+
+    -- 3. Sincronizar roles autorizados en rol_menu_opcion
+    -- Primero eliminamos las relaciones anteriores para este menú
+    DELETE FROM rol_menu_opcion WHERE id_opcion = v_id_retorno;
+
+    -- Insertamos las nuevas relaciones recibidas en el array
+    IF p_roles IS NOT NULL THEN
+        FOREACH r_rol_str IN ARRAY p_roles LOOP
+            INSERT INTO rol_menu_opcion (rol, id_opcion, puede_editar)
+            VALUES (r_rol_str::rol_empleado, v_id_retorno, false);
+        END LOOP;
+    END IF;
+
+    RETURN v_id_retorno;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION sp_guardar_opcion_menu(UUID, UUID, VARCHAR, VARCHAR, VARCHAR, VARCHAR, INT, BOOLEAN, UUID, TEXT[]) TO anon;
+
+
+-- 9.3) Eliminar opción de menú de forma segura
+CREATE OR REPLACE FUNCTION sp_eliminar_opcion_menu(
+    p_token     UUID,
+    p_id_opcion UUID
+) RETURNS BOOLEAN AS $$
+DECLARE
+    v_empleado UUID;
+    v_rol      rol_empleado;
+BEGIN
+    -- 1. Validar sesión del llamante y rol ADMIN
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    SELECT rol INTO v_rol FROM empleados WHERE id_empleado = v_empleado;
+    
+    IF v_rol != 'ADMIN' THEN
+        RAISE EXCEPTION 'No autorizado. Solo los administradores pueden gestionar el menú.';
+    END IF;
+
+    -- 2. Eliminar de la tabla menu_opciones (la tabla rol_menu_opcion se elimina por CASCADE)
+    -- COMPLETA AQUÍ: Escribe el DELETE de menu_opciones para p_id_opcion
+    delete from menu_opciones where id_opcion = p_id_opcion;
+
+    RETURN TRUE;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION sp_eliminar_opcion_menu(UUID, UUID) TO anon;
+
+
+-- ----------------------------------------------------------------------------
+-- 10) LISTAR TODAS LAS SUCURSALES DE LA EMPRESA (ADMIN / SUPERVISOR)
+-- ----------------------------------------------------------------------------
+-- Devuelve todas las sucursales pertenecientes a la empresa del usuario que
+-- posee el token, siempre que estén activas.
+CREATE OR REPLACE FUNCTION fn_listar_todas_sucursales_por_token(p_token UUID)
+RETURNS TABLE (
+    id_sucursal UUID,
+    nombre VARCHAR,
+    direccion VARCHAR
+) AS $$
+DECLARE
+    v_empleado UUID;
+    v_empresa  UUID;
+BEGIN
+    -- Validamos token
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    -- Obtenemos la empresa a la que pertenece el usuario llamante
+    SELECT e.id_empresa INTO v_empresa FROM empleados e WHERE e.id_empleado = v_empleado;
+
+    RETURN QUERY
+    SELECT su.id_sucursal, su.nombre, su.direccion
+    from sucursales su
+    where su.id_empresa = v_empresa
+      and su.activo = true
+    order by su.nombre;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+GRANT EXECUTE ON FUNCTION fn_listar_todas_sucursales_por_token(UUID) TO anon;
+
+

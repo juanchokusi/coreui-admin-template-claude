@@ -157,6 +157,55 @@ Se implementó soporte para submenús y grupos colapsables en la barra lateral d
 - **Base de Datos**: Se alteró la tabla `menu_opciones` para añadir `id_padre` autoreferenciado, clasificando las opciones bajo las cabeceras "Administración" y "Operaciones". Se actualizaron las funciones RPC `fn_menu_por_rol` y `fn_menu_por_token` para entregar los IDs jerárquicos.
 - **React (`AppSidebar.jsx`)**: Se importó `CNavGroup` de `@coreui/react` y se diseñó la función auxiliar `buildMenuTree(flatList, iconMap)` que estructura la lista plana de la base de datos en un árbol en memoria, asignando automáticamente el componente `CNavGroup` a aquellos nodos cabecera con sub-ítems.
 
+---
+
+## 8. Fase 8: CRUD para opciones de menú y submenú (ADMIN)
+
+### A. Contexto y Requerimiento
+Implementar un módulo de administración completo que permita a los usuarios con rol `ADMIN` crear, editar, listar y eliminar opciones de menú y submenú. Debido a las políticas RLS y restricciones de seguridad de base de datos activas en el proyecto, las peticiones deben realizarse de manera segura a través de procedimientos almacenados con privilegios elevados.
+
+### B. Implementación Técnica
+1. **Base de Datos (Supabase/PostgreSQL)**:
+   - Se crearon 3 funciones `SECURITY DEFINER` expuestas para ser consumidas a través de RPC:
+     - `fn_listar_todas_opciones_menu(p_token)`: Recupera todas las opciones ordenadas jerárquicamente, asociando cada registro con un arreglo agregado de roles (`TEXT[]`) autorizados.
+     - `sp_guardar_opcion_menu(...)`: Realiza la creación (inserción) o actualización de una opción de menú e inserta o elimina de forma transaccional sus asociaciones en `rol_menu_opcion`.
+     - `sp_eliminar_opcion_menu(p_token, id)`: Elimina de forma segura la opción de menú.
+2. **Servicio Frontend (`menuService.js`)**:
+   - Se implementó un servicio de React para realizar las peticiones RPC a Supabase de manera desacoplada del UI.
+3. **Enrutamiento y Sidebar (`AppSidebar.jsx` & `routes.js`)**:
+   - Registro de la ruta en la dirección `/admin/menus`.
+   - Inyección dinámica en el Sidebar para mostrar el acceso directo "Administrar Menú" al final de la barra lateral si el usuario es `ADMIN`.
+4. **Vista de Interfaz (`MenuAdmin.jsx`)**:
+   - Tabla interactiva que indenta los submenús agregando el prefijo visual `↳ ` y el estilo `ps-4 text-muted`.
+   - Formulario modal que permite definir el código, nombre, ruta de navegación, orden, estado activo, menú padre (filtrado para evitar referencias circulares), icono visual y checkboxes para asociar múltiples roles autorizados.
+
+5. **Corrección de Persistencia (Cierre Involuntario en Recargas)**:
+   - Se removió el listener del evento `beforeunload` de `App.jsx` que desencadenaba llamadas HTTP de logout (`sp_logout_empleado`) al recargar/refrescar la página. De esta forma, la sesión en el cliente y la base de datos se mantienen reactivas tras actualizar la página web.
+
+### C. Conceptos React Aprendidos
+- **Formularios Controlados y Checkboxes Dinámicos**: Sincronizar un array de valores seleccionados en el estado local de React.
+- **Relaciones de Datos y Evitación de Referencias Circulares**: Filtrado dinámico de arreglos para evitar que una opción se elija a sí misma como nodo padre.
+- **Manejo de Eventos Globales y Ciclo de vida del Navegador**: El comportamiento y limitaciones del evento `beforeunload` en escenarios de recarga de página vs. cierre definitivo de pestaña/ventana.
+
+---
+
+## 9. Fase 9: Control de Sesión Única por PC (Validación de IP)
+
+### A. Contexto y Requerimiento
+Permitir a un empleado abrir múltiples sesiones en diferentes navegadores en la misma máquina física (misma dirección IP), pero impedir estrictamente que inicie sesión desde una PC diferente (dirección IP distinta) si ya posee una sesión activa.
+
+### B. Implementación Técnica
+Se modificaron los triggers de base de datos en [schema_RH.sql](file:///d:/Proys/coreui-admin-template-antigravity/src/database/schema_RH.sql#L290-L360):
+1. **Trigger `fn_validar_sesion_unica`**:
+   - En lugar de evaluar simplemente si `sesion_activa = true`, ahora realiza un conteo de las sesiones activas del empleado en la tabla `sesiones` que provengan de una IP diferente (`ip_address != new.ip_address`).
+   - Lanza la excepción y bloquea el login únicamente si se detecta actividad desde otra IP diferente.
+2. **Trigger `fn_marcar_sesion_inactiva`**:
+   - Al cerrar sesión en un navegador, el trigger verifica si quedan otras sesiones activas del mismo empleado en la tabla `sesiones`.
+   - Solo desactiva la bandera `sesion_activa` a `false` en la tabla `empleados` cuando se cierra la última sesión activa del usuario (conteo = 0).
+
+
+
+
 
 
 

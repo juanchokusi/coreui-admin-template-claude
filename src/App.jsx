@@ -51,6 +51,7 @@ const App = () => {
   const { isColorModeSet, setColorMode } = useColorModes('coreui-free-react-admin-template-theme')
   const storedTheme = useSelector((state) => state.theme)
 
+  // Tema del sitio web inicializado en el primer renderizado
   useEffect(() => {
     const urlParams = new URLSearchParams(window.location.href.split('?')[1])
     const theme = urlParams.get('theme') && urlParams.get('theme').match(/^[A-Za-z0-9\s]+/)[0]
@@ -64,37 +65,6 @@ const App = () => {
 
     setColorMode(storedTheme)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    const handleBeforeUnload = () => {
-      const token = sessionStorage.getItem('session_token')
-      if (token) {
-        const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
-        const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
-
-        if (supabaseUrl && supabaseAnonKey) {
-          const url = `${supabaseUrl}/rest/v1/rpc/sp_logout_empleado`
-          // keepalive: true asegura que la petición se envíe y complete
-          // aunque el navegador se cierre en el mismo instante.
-          fetch(url, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              apikey: supabaseAnonKey,
-              Authorization: `Bearer ${supabaseAnonKey}`,
-            },
-            body: JSON.stringify({ p_token: token }),
-            keepalive: true,
-          }).catch((err) => console.error('Error en keepalive logout:', err))
-        }
-      }
-    }
-
-    window.addEventListener('beforeunload', handleBeforeUnload)
-    return () => {
-      window.removeEventListener('beforeunload', handleBeforeUnload)
-    }
-  }, [])
 
   return (
     <HashRouter>

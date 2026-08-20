@@ -5,6 +5,7 @@ const Dashboard = React.lazy(() => import('./views/dashboard/Dashboard'))
 const Tables = React.lazy(() => import('./views/base/tables/Tables'))
 const FormControl = React.lazy(() => import('./views/forms/form-control/FormControl'))
 const Blank = React.lazy(() => import('./views/pages/blank/Blank'))
+const MenuAdmin = React.lazy(() => import('./views/admin/MenuAdmin'))
 
 // Componentes de Página Completa (Rutas Públicas)
 const Login = React.lazy(() => import('./views/pages/login/Login'))
@@ -19,6 +20,7 @@ export const protectedRoutes = [
   { path: '/base/tables', name: 'Tablas', element: Tables },
   { path: '/forms/form-control', name: 'Controles de Formulario', element: FormControl },
   { path: '/blank', name: 'Perfil de Usuario', element: Blank },
+  { path: '/admin/menus', name: 'Administración de Menú', element: MenuAdmin },
 ]
 
 // 2. Componentes de página completa (Públicas)

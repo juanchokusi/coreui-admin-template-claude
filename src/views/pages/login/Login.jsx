@@ -311,12 +311,20 @@ const Login = () => {
                         className="bg-dark border-0 text-white placeholder-white-50"
                       />
                       {/* Botón para alternar visibilidad */}
+                      {/* Botón para ver contraseña al mantener pulsado */}
                       <CButton
                         type="button"
                         color="dark"
-                        onClick={() => setShowPassword(!showPassword)}
+                        onMouseDown={() => setShowPassword(true)}
+                        onMouseUp={() => setShowPassword(false)}
+                        onMouseLeave={() => setShowPassword(false)}
+                        onTouchStart={() => setShowPassword(true)}
+                        onTouchEnd={() => setShowPassword(false)}
                         className="border-0 text-white-50"
-                        style={{ backgroundColor: 'rgba(15, 23, 42, 0.4)' }}
+                        style={{
+                          backgroundColor: 'rgba(15, 23, 42, 0.4)',
+                          userSelect: 'none', // Evita que se seleccione texto o icono al mantener presionado
+                        }}
                       >
                         {showPassword ? <EyeOffIcon /> : <EyeIcon />}
                       </CButton>

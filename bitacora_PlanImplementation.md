@@ -60,4 +60,62 @@ El objetivo es personalizar visualmente los ítems anidados del sidebar (submen�
 - **Archivo:** [style.scss](file:///d:/Proys/coreui-admin-template-antigravity/src/scss/style.scss)
 - **Modificación:** Se agregaron reglas específicas para `.sidebar .nav-group-items .nav-link`. Se redujo la tipografía a `0.85rem`, se aumentó la indentación por defecto a `4.25rem` para denotar claramente la anidación y se configuró una micro-animación al hacer hover para incrementar el padding a `4.45rem` e iluminar ligeramente el fondo.
 
+---
+
+## 4. Plan de Implementación: CRUD de Administración de Menús y Submenús
+
+El objetivo es implementar un CRUD que permita crear, leer, actualizar y eliminar opciones de menú y submenú en el sistema. Dado que el proyecto cuenta con seguridad RLS activada, utilizaremos funciones seguras `SECURITY DEFINER` en Supabase (PostgreSQL) para realizar las operaciones.
+
+### Conceptos de React a aprender/aplicar:
+- **Estructuración jerárquica de componentes y datos**: Trabajar con estructuras de árbol en React para representar menús y submenús.
+- **Formularios con relaciones uno-a-muchos (roles)**: Manejar múltiples opciones (checkboxes) y sincronizar su estado con la base de datos de manera limpia.
+- **Modularización de Servicios**: Separar la lógica de negocio y las consultas de la interfaz de usuario en archivos de servicio dedicados.
+
+### Cambios Propuestos
+
+#### Base de Datos (Supabase)
+- **Archivo:** [schema_RH.sql](file:///d:/Proys/coreui-admin-template-antigravity/src/database/schema_RH.sql)
+- **Modificación:** Registrar las 3 nuevas funciones RPC con `SECURITY DEFINER` y sus permisos.
+
+#### Servicio de Menú
+- **Archivo:** [menuService.js](file:///d:/Proys/coreui-admin-template-antigravity/src/services/menuService.js)
+- **Modificación:** Creación de funciones `getTodasLasOpciones`, `guardarOpcion` y `eliminarOpcion`.
+
+#### Componente MenuAdmin
+- **Archivo:** [MenuAdmin.jsx](file:///d:/Proys/coreui-admin-template-antigravity/src/views/admin/MenuAdmin.jsx)
+- **Modificación:** Creación del componente de administración y su interfaz con tablas y modales.
+
+#### Rutas
+- **Archivo:** [routes.js](file:///d:/Proys/coreui-admin-template-antigravity/src/routes.js)
+- **Modificación:** Registro de la ruta `/admin/menus`.
+
+---
+
+## 5. Plan de Implementación: CRUD de Empleados (ADMIN / SUPERVISOR)
+
+El objetivo es implementar un módulo de administración completo (CRUD) para gestionar los empleados de la empresa, permitiendo listar, registrar, editar, desactivar y asignar sucursales a los trabajadores.
+
+### Conceptos de React/SQL a aprender/aplicar:
+- **Efectos y peticiones asíncronas (`useEffect`)**: Cargar datos del servidor al montar.
+- **Formularios dinámicos controlados**: Capturar y validar campos como DNI y Código.
+- **Asociaciones muchos-a-muchos (Sucursales)**: Manejar asignación múltiple de sucursales con checkboxes.
+- **Seguridad RLS con RPC**: Exponer e invocar funciones seguras `SECURITY DEFINER` en PostgreSQL.
+
+### Cambios Propuestos
+
+#### Base de Datos (Supabase)
+- **Archivo:** [schema_RH.sql](file:///d:/Proys/coreui-admin-template-antigravity/src/database/schema_RH.sql)
+- **Modificación:** Agregar la función RPC `fn_listar_todas_sucursales_por_token` para obtener todas las sucursales de la empresa asociadas al token.
+
+#### Servicio de Empleados
+- **Archivo:** [employeeService.js](file:///d:/Proys/coreui-admin-template-antigravity/src/services/employeeService.js)
+- **Modificación:** Creación de las funciones del servicio CRUD (`listarEmpleados`, `guardarEmpleado`, `desactivarEmpleado`, `listarSucursalesEmpleado`, `asignarSucursales`, `listarTodasLasSucursales`).
+
+#### Rutas
+- **Archivo:** [routes.js](file:///d:/Proys/coreui-admin-template-antigravity/src/routes.js)
+- **Modificación:** Registrar la ruta `/empleados`.
+
+#### Vista de Administración
+- **Archivo:** [EmployeeAdmin.jsx](file:///d:/Proys/coreui-admin-template-antigravity/src/views/admin/EmployeeAdmin.jsx)
+- **Modificación:** Crear el componente de gestión de empleados usando tablas, modales y checkboxes de CoreUI.
 

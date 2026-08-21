@@ -241,3 +241,22 @@ Implementar la posibilidad de cargar una foto de perfil (avatar) para cada emple
    - Modificación de las funciones PostgreSQL `sp_login_empleado` y `fn_sesion_actual` en `schema_RH.sql` para que retornen el campo `foto_url` desde la base de datos al autenticar o recargar la sesión.
    - Sincronización del hook React `useSession.js` para capturar y almacenar `foto_url` en `sessionStorage` y en el estado global.
    - Actualización de la imagen del avatar del usuario logueado en la esquina superior derecha (`AppHeaderDropdown.jsx`) para renderizar de manera dinámica la foto del empleado logueado con fallback a la ilustración local estándar.
+
+---
+
+## 12. Fase 12: CRUD de Sucursales con Validaciones en Tiempo Real (ADMIN)
+
+### A. Contexto y Requerimiento
+Implementar un módulo de administración (CRUD) completo para gestionar las sucursales de la empresa. Se requiere el nuevo campo `codigo VARCHAR(10)`, control visual de validaciones en tiempo real para todos los campos de entrada mediante CoreUI y restricción de caracteres/longitud no válidos durante la escritura (como limitar el teléfono a solo dígitos y longitud máxima de 12).
+
+### B. Implementación Técnica
+1. **Base de Datos**:
+   - Modificada la tabla `sucursales` para soportar la columna `codigo VARCHAR(10)`.
+   - Implementadas las funciones RPC: `fn_listar_sucursales_crud`, `sp_guardar_sucursal` y `sp_desactivar_sucursal` en [`schema_RH.sql`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/database/schema_RH.sql).
+2. **Servicio (`branchService.js`)**: Creado el servicio frontend para interactuar con las RPC.
+3. **Rutas**: Registrada la ruta `/sucursales` en [`routes.js`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/routes.js).
+4. **Validaciones en Tiempo Real e Interrupción**:
+   - Agregadas las utilidades `isPartial*` en [`validaciones.js`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/utils/validaciones.js) para controlar el código, nombre, dirección y número de teléfono (limitado a dígitos, entre 9 y 12).
+   - Configurados los eventos `onChange` en [`BranchAdmin.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/admin/BranchAdmin.jsx) para bloquear la entrada de caracteres que violen estas reglas sintácticas parciales en tiempo real.
+   - Propiedades `invalid` y `feedbackInvalid` del componente `CFormInput` de CoreUI integradas para alertas visuales.
+

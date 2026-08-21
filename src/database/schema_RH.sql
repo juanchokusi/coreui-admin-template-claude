@@ -619,6 +619,7 @@ drop function if exists sp_login_empleado(varchar, metodo_marcacion, uuid, varch
 -- una sola versión para evitar que React llame a la equivocada.
 drop function if exists sp_login_empleado(varchar, metodo_marcacion, uuid, varchar, varchar, varchar);
 
+drop function if exists sp_login_empleado(varchar, metodo_marcacion, varchar, varchar, varchar);
 create or replace function sp_login_empleado(
     p_identificador   varchar,          -- codigo_empleado, numero_documento o huella_id
     p_metodo          metodo_marcacion, -- 'CODIGO' | 'DNI' | 'HUELLA'
@@ -632,7 +633,8 @@ create or replace function sp_login_empleado(
     nombres       varchar,
     apellidos     varchar,
     rol           rol_empleado,
-    nombre_empresa varchar             -- <-- Agregado para el Sidebar
+    nombre_empresa varchar,
+    foto_url       text
 ) as $$
 declare
     v_empleado   empleados%rowtype;
@@ -679,7 +681,7 @@ begin
 
     return query
         select v_id_sesion, v_token, v_empleado.id_empleado, v_empleado.nombres,
-               v_empleado.apellidos, v_empleado.rol, v_empresa;
+               v_empleado.apellidos, v_empleado.rol, v_empresa, v_empleado.foto_url;
 end;
 $$ language plpgsql security definer;
 
@@ -693,6 +695,7 @@ alter table sesiones alter column id_sucursal drop not null;
 
 -- Esta función es la puerta segura que usa React al recargar la página.
 -- Devuelve solo datos necesarios para la interfaz; nunca datos sensibles.
+drop function if exists fn_sesion_actual(uuid);
 create or replace function fn_sesion_actual(p_token uuid)
 returns table (
     id_sesion bigint,
@@ -702,12 +705,13 @@ returns table (
     rol rol_empleado,
     id_sucursal uuid,
     nombre_sucursal varchar,
-    nombre_empresa varchar             -- <-- Agregado para el Sidebar
+    nombre_empresa varchar,
+    foto_url text
 ) as $$
 begin
     return query
     select s.id_sesion, e.id_empleado, e.nombres, e.apellidos, e.rol,
-           s.id_sucursal, su.nombre, em.razon_social
+           s.id_sucursal, su.nombre, em.razon_social, e.foto_url
     from sesiones s
     join empleados e on e.id_empleado = s.id_empleado
     join empresas em on em.id_empresa = e.id_empresa -- <-- Join con empresas
@@ -1117,7 +1121,8 @@ grant execute on function sp_aprobar_permiso(uuid, uuid, estado_permiso) to anon
 -- 8) FUNCIONES PARA EL MÓDULO CRUD DE EMPLEADOS (Seguridad RLS activa)
 -- ============================================================================
 
--- 8.1) Listar empleados de la empresa del llamante
+-- 8.1) Listar empleados de la empresa del llamante (con todos sus campos)
+drop function if exists fn_listar_empleados_por_token(uuid);
 create or replace function fn_listar_empleados_por_token(p_token uuid)
 returns table (
     id_empleado       uuid,
@@ -1128,7 +1133,18 @@ returns table (
     codigo_empleado   varchar,
     rol               rol_empleado,
     activo            boolean,
-    sesion_activa     boolean
+    sesion_activa     boolean,
+    fecha_nacimiento  date,
+    genero            char(1),
+    direccion         varchar,
+    telefono          varchar,
+    email             varchar,
+    cargo             varchar,
+    fecha_ingreso     date,
+    fecha_cese        date,
+    salario           numeric,
+    foto_url          text,
+    huella_id         varchar
 ) as $$
 declare
     v_empleado_caller uuid;
@@ -1146,25 +1162,38 @@ begin
 
     return query
     select e.id_empleado, e.nombres, e.apellidos, e.tipo_documento,
-           e.numero_documento, e.codigo_empleado, e.rol, e.activo, e.sesion_activa
+           e.numero_documento, e.codigo_empleado, e.rol, e.activo, e.sesion_activa,
+           e.fecha_nacimiento, e.genero, e.direccion, e.telefono, e.email,
+           e.cargo, e.fecha_ingreso, e.fecha_cese, e.salario, e.foto_url, e.huella_id
     from empleados e
     where e.id_empresa = v_empresa_caller
     order by e.apellidos, e.nombres;
 end;
 $$ language plpgsql security definer set search_path = public;
 
--- 8.2) Guardar (Insert/Update) empleado seguro
+-- 8.2) Guardar (Insert/Update) empleado seguro (con todos sus campos)
+drop function if exists sp_guardar_empleado(uuid, uuid, varchar, varchar, tipo_documento, varchar, varchar, rol_empleado, boolean, varchar);
 create or replace function sp_guardar_empleado(
-    p_token         uuid,
-    p_id_empleado   uuid, -- Si es NULL, se genera uno nuevo (INSERT)
-    p_nombres       varchar,
-    p_apellidos     varchar,
-    p_tipo_doc      tipo_documento,
-    p_num_doc       varchar,
-    p_codigo        varchar,
-    p_rol           rol_empleado,
-    p_activo        boolean,
-    p_huella_id     varchar default null
+    p_token             uuid,
+    p_id_empleado       uuid, -- Si es NULL, se genera uno nuevo (INSERT)
+    p_nombres           varchar,
+    p_apellidos         varchar,
+    p_tipo_doc          tipo_documento,
+    p_num_doc           varchar,
+    p_codigo            varchar,
+    p_rol               rol_empleado,
+    p_activo            boolean,
+    p_huella_id         varchar default null,
+    p_fecha_nacimiento  date default null,
+    p_genero            char(1) default null,
+    p_direccion         varchar default null,
+    p_telefono          varchar default null,
+    p_email             varchar default null,
+    p_cargo             varchar default null,
+    p_fecha_ingreso     date default current_date,
+    p_fecha_cese        date default null,
+    p_salario           numeric default 0,
+    p_foto_url          text default null
 ) returns uuid as $$
 declare
     v_empleado_caller uuid;
@@ -1183,8 +1212,14 @@ begin
 
     if p_id_empleado is null then
         -- INSERT
-        insert into empleados (id_empresa, nombres, apellidos, tipo_documento, numero_documento, codigo_empleado, rol, activo, huella_id)
-        values (v_empresa_caller, p_nombres, p_apellidos, p_tipo_doc, p_num_doc, p_codigo, p_rol, p_activo, p_huella_id)
+        insert into empleados (
+            id_empresa, nombres, apellidos, tipo_documento, numero_documento, codigo_empleado, rol, activo, huella_id,
+            fecha_nacimiento, genero, direccion, telefono, email, cargo, fecha_ingreso, fecha_cese, salario, foto_url
+        )
+        values (
+            v_empresa_caller, p_nombres, p_apellidos, p_tipo_doc, p_num_doc, p_codigo, p_rol, p_activo, p_huella_id,
+            p_fecha_nacimiento, p_genero, p_direccion, p_telefono, p_email, p_cargo, p_fecha_ingreso, p_fecha_cese, p_salario, p_foto_url
+        )
         returning empleados.id_empleado into v_id_retorno;
     else
         -- UPDATE
@@ -1197,6 +1232,16 @@ begin
             rol = p_rol,
             activo = p_activo,
             huella_id = p_huella_id,
+            fecha_nacimiento = p_fecha_nacimiento,
+            genero = p_genero,
+            direccion = p_direccion,
+            telefono = p_telefono,
+            email = p_email,
+            cargo = p_cargo,
+            fecha_ingreso = p_fecha_ingreso,
+            fecha_cese = p_fecha_cese,
+            salario = p_salario,
+            foto_url = p_foto_url,
             updated_at = now()
         where id_empleado = p_id_empleado
           and id_empresa = v_empresa_caller;
@@ -1211,6 +1256,7 @@ begin
     return v_id_retorno;
 end;
 $$ language plpgsql security definer set search_path = public;
+
 
 -- 8.3) Desactivar empleado
 create or replace function sp_desactivar_empleado(
@@ -1575,3 +1621,35 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 GRANT EXECUTE ON FUNCTION fn_listar_todas_sucursales_por_token(UUID) TO anon;
 
 
+-- ============================================================================
+-- 11) CONFIGURACIÓN PARA BUCKET DE AVATARES (SUPABASE STORAGE)
+-- ============================================================================
+-- Nota: Si tu editor de consultas no tiene permisos administrativos directos
+-- para manipular el esquema 'storage', crea un bucket público llamado 'avatars'
+-- desde el dashboard gráfico de Supabase en la sección "Storage".
+--
+-- 1. Crear el bucket 'avatars' de forma pública (si no existe)
+INSERT INTO storage.buckets (id, name, public) 
+VALUES ('avatars', 'avatars', true)
+ON CONFLICT (id) DO NOTHING;
+
+-- 2. Limpiar políticas previas para evitar conflictos
+DROP POLICY IF EXISTS "Acceso publico de lectura para avatares" ON storage.objects;
+DROP POLICY IF EXISTS "Permitir subida de avatares" ON storage.objects;
+DROP POLICY IF EXISTS "Permitir actualizacion de avatares" ON storage.objects;
+
+-- 3. Crear políticas para lectura pública y subida/edición desde el cliente
+CREATE POLICY "Acceso publico de lectura para avatares" 
+ON storage.objects FOR SELECT 
+TO public 
+USING (bucket_id = 'avatars');
+
+CREATE POLICY "Permitir subida de avatares" 
+ON storage.objects FOR INSERT 
+TO public 
+WITH CHECK (bucket_id = 'avatars');
+
+CREATE POLICY "Permitir actualizacion de avatares" 
+ON storage.objects FOR UPDATE 
+TO public 
+USING (bucket_id = 'avatars');

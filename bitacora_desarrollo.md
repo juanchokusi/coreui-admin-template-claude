@@ -203,9 +203,41 @@ Se modificaron los triggers de base de datos en [schema_RH.sql](file:///d:/Proys
    - Al cerrar sesión en un navegador, el trigger verifica si quedan otras sesiones activas del mismo empleado en la tabla `sesiones`.
    - Solo desactiva la bandera `sesion_activa` a `false` en la tabla `empleados` cuando se cierra la última sesión activa del usuario (conteo = 0).
 
+---
 
+## 10. Fase 10: CRUD de Empleados Completo con Validaciones y Alertas de CoreUI
 
+### A. Contexto y Requerimiento
+Implementar un módulo de administración de empleados completo que gestione todos los campos de la tabla `empleados` (fecha de nacimiento, género, dirección, teléfono, email, cargo, fecha de ingreso, fecha de cese y salario) en el flujo de creación, edición y visualización. Las validaciones de campos (DNI, Código, Email, Salarios y Coherencia de Fechas) deben consumir utilidades del proyecto, y la retroalimentación de éxito/error se debe realizar a través de `CAlert` de CoreUI de forma interactiva.
 
+### B. Implementación Técnica
+1. **Base de Datos**: 
+   - Recreación de `fn_listar_empleados_por_token` y `sp_guardar_empleado` para soportar y retornar la totalidad de columnas de datos generales.
+   - Creación de la función `fn_listar_todas_sucursales_por_token` que devuelve las sucursales asignadas a la empresa del token, manteniendo el aislamiento multiempresa.
+2. **Servicio (`employeeService.js`)**: Modificación de `guardarEmpleado` para mapear los 16 parámetros en la llamada RPC a Supabase.
+3. **Validaciones**: Integración de validaciones centralizadas `isValidDNI`, `isValidEmployeeCode` e `isValidEmail` en `validaciones.js`. Validación adicional en frontend de coherencia de fechas (cese >= ingreso) y salario no negativo.
+4. **Vista e Interfaz (`EmployeeAdmin.jsx`)**:
+   - Rediseño del modal de edición de empleados en tres secciones claras: Información Personal, Información de Contacto e Información Laboral y Credenciales.
+   - Integración de `CAlert` para mostrar mensajes de error y éxito dismissibles directamente dentro del componente y modales.
 
+---
 
+## 11. Fase 11: Carga de Avatar con Redimensionamiento Canvas y Supabase Storage
 
+### A. Contexto y Requerimiento
+Implementar la posibilidad de cargar una foto de perfil (avatar) para cada empleado. La imagen debe seleccionarse desde la PC, redimensionarse y recortarse en el cliente a un formato cuadrado de 128x128 píxeles (optimizando ancho de banda y almacenamiento), subirse a un bucket de Supabase Storage (`avatars`), persistir su URL en la base de datos y mostrarse tanto en el formulario como en el listado principal de la tabla de empleados.
+
+### B. Implementación Técnica
+1. **Almacenamiento (Supabase Storage)**: Configuración documentada del bucket `avatars` público con políticas RLS de lectura y escritura.
+2. **Servicio (`storageService.js`)**: Implementación de la subida a Supabase Storage mediante el SDK y retorno de la URL pública.
+3. **Componente (`AvatarUpload.jsx`)**:
+   - Selector de archivos oculto con activador visual de cámara flotante.
+   - Algoritmo de redimensionamiento con canvas y **recorte centrado** (center crop) a un cuadrado de 128x128 píxeles en formato JPEG (calidad 85%).
+   - Spinner de carga integrado y manejo de errores.
+4. **Integración (`EmployeeAdmin.jsx`)**:
+   - Sustitución del campo de texto de URL de foto por el componente `<AvatarUpload />`.
+   - Incorporación del avatar en miniatura en la tabla principal mediante `<CAvatar size="sm" />` al lado del nombre del empleado.
+5. **Integración en Cabecera (`AppHeaderDropdown.jsx` y Auth)**:
+   - Modificación de las funciones PostgreSQL `sp_login_empleado` y `fn_sesion_actual` en `schema_RH.sql` para que retornen el campo `foto_url` desde la base de datos al autenticar o recargar la sesión.
+   - Sincronización del hook React `useSession.js` para capturar y almacenar `foto_url` en `sessionStorage` y en el estado global.
+   - Actualización de la imagen del avatar del usuario logueado en la esquina superior derecha (`AppHeaderDropdown.jsx`) para renderizar de manera dinámica la foto del empleado logueado con fallback a la ilustración local estándar.

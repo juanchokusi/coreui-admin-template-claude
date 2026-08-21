@@ -119,3 +119,28 @@ El objetivo es implementar un módulo de administración completo (CRUD) para ge
 - **Archivo:** [EmployeeAdmin.jsx](file:///d:/Proys/coreui-admin-template-antigravity/src/views/admin/EmployeeAdmin.jsx)
 - **Modificación:** Crear el componente de gestión de empleados usando tablas, modales y checkboxes de CoreUI.
 
+---
+
+## 6. Plan de Implementación: CRUD Completo de Empleados (ADMIN / SUPERVISOR)
+
+El objetivo es expandir el CRUD de empleados a su versión completa, permitiendo gestionar campos adicionales como fecha de nacimiento, género, dirección, teléfono, email, cargo, fecha de ingreso, fecha de cese y salario.
+
+### Conceptos de React/SQL a aprender/aplicar:
+- **Estructuración y manejo de estados grandes (`useState`)**: Administrar formularios con más de 15 campos de forma ordenada.
+- **Validación avanzada de tipos de entrada**: Validar correos electrónicos, salarios numéricos decimales y coherencia de fechas.
+
+### Cambios Propuestos
+
+#### Base de Datos (Supabase)
+- **Archivo:** [schema_RH.sql](file:///d:/Proys/coreui-admin-template-antigravity/src/database/schema_RH.sql)
+- **Modificación:** Reemplazar `fn_listar_empleados_por_token` y `sp_guardar_empleado` para soportar y retornar todos los campos.
+
+#### Servicio de Empleados
+- **Archivo:** [employeeService.js](file:///d:/Proys/coreui-admin-template-antigravity/src/services/employeeService.js)
+- **Modificación:** Actualizar la llamada a `sp_guardar_empleado` para enviar todos los nuevos parámetros.
+
+#### Vista de Administración
+- **Archivo:** [EmployeeAdmin.jsx](file:///d:/Proys/coreui-admin-template-antigravity/src/views/admin/EmployeeAdmin.jsx)
+- **Modificación:** Expandir el estado `formData`, añadir validaciones avanzadas e incorporar campos adicionales en la interfaz del modal.
+
+

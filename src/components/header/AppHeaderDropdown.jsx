@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   CAvatar,
@@ -25,10 +25,14 @@ import CIcon from '@coreui/icons-react'
 import { authService } from './../../services/authService'
 import avatar8 from './../../assets/images/avatars/8.jpg'
 import { useSession } from '../../hooks/useSession'
+import { ChangePasswordModal } from '../index'
 
 const AppHeaderDropdown = () => {
   const navigate = useNavigate()
   const session = useSession()
+
+  // Control de visibilidad del modal de contraseña
+  const [modalPasswordVisible, setModalPasswordVisible] = useState(false)
 
   const handleLogout = async (e) => {
     e.preventDefault()
@@ -50,7 +54,7 @@ const AppHeaderDropdown = () => {
   return (
     <CDropdown variant="nav-item">
       <CDropdownToggle placement="bottom-end" className="py-0 pe-0" caret={false}>
-        <CAvatar src={avatar8} size="md" />
+        <CAvatar src={session.foto_url || avatar8} size="md" />
       </CDropdownToggle>
       <CDropdownMenu className="pt-0" placement="bottom-end">
         <CDropdownHeader className="bg-body-secondary fw-semibold mb-2">
@@ -89,30 +93,26 @@ const AppHeaderDropdown = () => {
           <CIcon icon={cilUser} className="me-2" />
           Perfil
         </CDropdownItem>
+        <CDropdownItem onClick={() => setModalPasswordVisible(true)} style={{ cursor: 'pointer' }}>
+          <CIcon icon={cilLockLocked} className="me-2" />
+          Cambiar Contraseña
+        </CDropdownItem>
         <CDropdownItem href="#">
           <CIcon icon={cilSettings} className="me-2" />
           Configuración
         </CDropdownItem>
-        {/*         <CDropdownItem href="#">
-          <CIcon icon={cilCreditCard} className="me-2" />
-          Payments
-          <CBadge color="secondary" className="ms-2">
-            42
-          </CBadge>
-        </CDropdownItem>
-        <CDropdownItem href="#">
-          <CIcon icon={cilFile} className="me-2" />
-          Projects
-          <CBadge color="primary" className="ms-2">
-            42
-          </CBadge>
-        </CDropdownItem> */}
         <CDropdownDivider />
         <CDropdownItem onClick={handleLogout} style={{ cursor: 'pointer' }}>
           <CIcon icon={cilLockLocked} className="me-2 text-danger" />
           <span className="text-danger fw-semibold">Cerrar Sesión</span>
         </CDropdownItem>
       </CDropdownMenu>
+
+      <ChangePasswordModal
+        visible={modalPasswordVisible}
+        onClose={() => setModalPasswordVisible(false)}
+        idEmpleado={session.id_empleado}
+      />
     </CDropdown>
   )
 }

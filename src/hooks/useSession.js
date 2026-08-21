@@ -11,6 +11,7 @@ export const useSession = () => {
     empresa: sessionStorage.getItem('session_nombre_empresa'),
     id_sucursal: sessionStorage.getItem('session_id_sucursal'), // <-- Agregado
     sucursal: sessionStorage.getItem('session_nombre_sucursal'),
+    foto_url: sessionStorage.getItem('session_foto_url'), // <-- Agregado
   })
 
 
@@ -22,6 +23,7 @@ export const useSession = () => {
     sessionStorage.setItem('session_apellidos', sessionData.apellidos || '')
     sessionStorage.setItem('session_rol', sessionData.rol || '')
     sessionStorage.setItem('session_nombre_empresa', sessionData.nombre_empresa || '')
+    sessionStorage.setItem('session_foto_url', sessionData.foto_url || '') // <-- Agregado
     
     setSession({
       token: sessionData.token,
@@ -31,6 +33,7 @@ export const useSession = () => {
       rol: sessionData.rol,
       empresa: sessionData.nombre_empresa,
       sucursal: sessionStorage.getItem('session_nombre_sucursal'),
+      foto_url: sessionData.foto_url, // <-- Agregado
     })
   }
 
@@ -58,6 +61,7 @@ export const useSession = () => {
       rol: null,
       empresa: null,
       sucursal: null,
+      foto_url: null, // <-- Agregado
     })
   }
 

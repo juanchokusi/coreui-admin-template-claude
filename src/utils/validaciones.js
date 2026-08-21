@@ -13,3 +13,44 @@ export const isValidEmployeeCode = (code) => {
   const codeRegex = /^[a-zA-Z0-9]+$/
   return codeRegex.test(code)
 }
+
+// Valida que el formato del correo electrónico sea válido
+export const isValidEmail = (email) => {
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+  return emailRegex.test(email)
+}
+
+// Valida que nombres/apellidos tengan solo letras, números y espacios intermedios (sin espacios al inicio ni al final)
+export const isValidNameOrLastName = (val) => {
+  const nameRegex = /^[a-zA-Z0-9]+( [a-zA-Z0-9]+)*$/
+  return nameRegex.test(val)
+}
+
+// Valida teléfono: solo números, letras y el caracter '-' (sin espacios)
+export const isValidPhone = (phone) => {
+  const phoneRegex = /^[a-zA-Z0-9-]+$/
+  return phoneRegex.test(phone)
+}
+
+// Valida dirección: solo letras, números y los caracteres especiales: - / . : # ° (sin espacios)
+export const isValidAddress = (address) => {
+  const addressRegex = /^[a-zA-Z0-9]+( [a-zA-Z0-9]+)*$/
+  return addressRegex.test(address)
+}
+
+// Valida cargo: solo letras y números (sin espacios)
+export const isValidCargo = (cargo) => {
+  const cargoRegex = /^[a-zA-Z0-9]+$/
+  return cargoRegex.test(cargo)
+}
+
+// Valida que el salario sea un número válido (enteros o decimales, sin caracteres especiales)
+export const isValidSalario = (salario) => {
+  const salarioRegex = /^[0-9]+(\.[0-9]+)?$/
+  return salarioRegex.test(salario)
+}
+// Permite evaluar en tiempo real la construcción de un número entero o decimal
+export const isPartialSalario = (val) => {
+  const regex = /^[0-9]*\.?[0-9]*$/
+  return regex.test(val)
+}

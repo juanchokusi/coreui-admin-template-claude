@@ -26,9 +26,10 @@ export const isValidNameOrLastName = (val) => {
   return nameRegex.test(val)
 }
 
-// Valida teléfono: solo números, letras y el caracter '-' (sin espacios)
+// Valida teléfono: solo números  (sin espacios)
 export const isValidPhone = (phone) => {
-  const phoneRegex = /^[a-zA-Z0-9-]+$/
+  // const phoneRegex = /^[a-zA-Z0-9-]+$/
+  const phoneRegex = /^\d{9,12}$/
   return phoneRegex.test(phone)
 }
 
@@ -52,5 +53,29 @@ export const isValidSalario = (salario) => {
 // Permite evaluar en tiempo real la construcción de un número entero o decimal
 export const isPartialSalario = (val) => {
   const regex = /^[0-9]*\.?[0-9]*$/
+  return regex.test(val)
+}
+
+// Permite evaluar en tiempo real la construcción del código alfanumérico
+export const isPartialEmployeeCode = (val) => {
+  const regex = /^[a-zA-Z0-9]*$/
+  return regex.test(val)
+}
+
+// Permite evaluar en tiempo real la construcción del nombre
+export const isPartialNameOrLastName = (val) => {
+  const regex = /^[a-zA-Z0-9 ]*$/
+  return regex.test(val)
+}
+
+// Permite evaluar en tiempo real la construcción de la dirección
+export const isPartialAddress = (val) => {
+  const regex = /^[a-zA-Z0-9 \-\/\.\:\#\°]*$/
+  return regex.test(val)
+}
+
+// Permite evaluar en tiempo real la construcción de un teléfono (solo dígitos, máximo 12)
+export const isPartialPhone = (val) => {
+  const regex = /^\d{0,12}$/
   return regex.test(val)
 }

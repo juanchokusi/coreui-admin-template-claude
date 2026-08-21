@@ -143,4 +143,34 @@ El objetivo es expandir el CRUD de empleados a su versión completa, permitiendo
 - **Archivo:** [EmployeeAdmin.jsx](file:///d:/Proys/coreui-admin-template-antigravity/src/views/admin/EmployeeAdmin.jsx)
 - **Modificación:** Expandir el estado `formData`, añadir validaciones avanzadas e incorporar campos adicionales en la interfaz del modal.
 
+---
+
+## 7. Plan de Implementación: CRUD de Sucursales (ADMIN / SUPERVISOR)
+
+El objetivo es implementar un módulo de administración completo (CRUD) para gestionar las sucursales de la empresa, permitiendo listar, registrar, editar y desactivar locales de trabajo utilizando validaciones desde el frontend.
+
+### Conceptos de React/SQL a aprender/aplicar:
+- **Efectos y peticiones asíncronas (`useEffect`)**: Cargar datos desde Supabase al montar el componente.
+- **Validaciones con Regex reutilizables**: Importar y aplicar validaciones de dirección, teléfono y código alfanumérico desde `validaciones.js`.
+- **Eliminación lógica**: Actualizar el estado `activo = false` en lugar de borrar registros.
+
+### Cambios Realizados
+
+#### Base de Datos (Supabase)
+- **Archivo:** [schema_RH.sql](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/database/schema_RH.sql)
+- **Modificación:** Crear las funciones `fn_listar_sucursales_crud`, `sp_guardar_sucursal` y `sp_desactivar_sucursal` manejando el código de la sucursal como `VARCHAR(10)`.
+
+#### Servicio de Sucursales
+- **Archivo:** [branchService.js](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/services/branchService.js)
+- **Modificación:** Definición de funciones del cliente RPC.
+
+#### Rutas
+- **Archivo:** [routes.js](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/routes.js)
+- **Modificación:** Registrar la ruta `/sucursales`.
+
+#### Vista de Administración
+- **Archivo:** [BranchAdmin.jsx](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/admin/BranchAdmin.jsx)
+- **Modificación:** Interfaz interactiva de listado y modal de formulario con validaciones.
+
+
 

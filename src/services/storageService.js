@@ -13,22 +13,18 @@ export const storageService = {
     const filePath = `${fileName}`
 
     // Subir el archivo al bucket 'avatars'
-    const { data, error } = await supabase.storage
-      .from('avatars')
-      .upload(filePath, file, {
-        cacheControl: '3600',
-        upsert: false,
-        contentType: file.type
-      })
+    const { data, error } = await supabase.storage.from('avatars').upload(filePath, file, {
+      cacheControl: '3600',
+      upsert: false,
+      contentType: file.type
+    })
 
     if (error) {
       throw new Error(error.message || 'Error al subir la imagen al almacenamiento.')
     }
 
     // Obtener la URL pública del archivo subido
-    const { data: publicUrlData } = supabase.storage
-      .from('avatars')
-      .getPublicUrl(filePath)
+    const { data: publicUrlData } = supabase.storage.from('avatars').getPublicUrl(filePath)
 
     if (!publicUrlData || !publicUrlData.publicUrl) {
       throw new Error('No se pudo generar la URL pública de la imagen.')

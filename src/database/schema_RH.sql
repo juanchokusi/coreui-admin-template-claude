@@ -54,13 +54,15 @@ comment on table empresas is 'Cada fila es una empresa del grupo (multiempresa).
 create table sucursales (
     id_sucursal     uuid primary key default gen_random_uuid(),
     id_empresa      uuid not null references empresas(id_empresa) on delete cascade,
+    codigo          varchar(10),
     nombre          varchar(100) not null,
     direccion       varchar(200),
     telefono        varchar(20),
     activo          boolean not null default true,
     created_at      timestamp not null default now(),
     updated_at      timestamp not null default now(),
-    unique (id_empresa, nombre)
+    unique (id_empresa, nombre),
+    unique (id_empresa, codigo)
 );
 comment on table sucursales is 'Sucursales/locales físicos de cada empresa.';
 
@@ -1619,6 +1621,135 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
 GRANT EXECUTE ON FUNCTION fn_listar_todas_sucursales_por_token(UUID) TO anon;
+
+
+-- ----------------------------------------------------------------------------
+-- 10b) FUNCIONES PARA EL MÓDULO CRUD DE SUCURSALES (ADMIN / SUPERVISOR)
+-- ----------------------------------------------------------------------------
+
+-- A) Listar todas las sucursales (activas e inactivas) de la empresa
+CREATE OR REPLACE FUNCTION fn_listar_sucursales_crud(p_token UUID)
+RETURNS TABLE (
+    id_sucursal UUID,
+    codigo VARCHAR(10),
+    nombre VARCHAR,
+    direccion VARCHAR,
+    telefono VARCHAR,
+    activo BOOLEAN
+) AS $$
+DECLARE
+    v_empleado UUID;
+    v_empresa  UUID;
+    v_rol      rol_empleado;
+BEGIN
+    -- Validamos sesión del llamante
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    SELECT e.id_empresa, e.rol INTO v_empresa, v_rol FROM empleados e WHERE e.id_empleado = v_empleado;
+
+    -- Validamos rol de administrador/supervisor
+    IF v_rol NOT IN ('ADMIN', 'SUPERVISOR') THEN
+        RAISE EXCEPTION 'No tiene permisos para ver el listado de sucursales';
+    END IF;
+
+    RETURN QUERY
+    SELECT su.id_sucursal, su.codigo, su.nombre, su.direccion, su.telefono, su.activo
+    FROM sucursales su
+    WHERE su.id_empresa = v_empresa
+    ORDER BY su.nombre;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+GRANT EXECUTE ON FUNCTION fn_listar_sucursales_crud(UUID) TO anon;
+
+
+-- B) Guardar (Insert/Update) sucursal segura
+CREATE OR REPLACE FUNCTION sp_guardar_sucursal(
+    p_token       UUID,
+    p_id_sucursal UUID, -- Si es NULL es INSERT, sino UPDATE
+    p_codigo      VARCHAR(10),
+    p_nombre      VARCHAR,
+    p_direccion   VARCHAR,
+    p_telefono    VARCHAR,
+    p_activo      BOOLEAN
+) RETURNS UUID AS $$
+DECLARE
+    v_empleado   UUID;
+    v_empresa    UUID;
+    v_rol        rol_empleado;
+    v_id_retorno UUID;
+BEGIN
+    -- Validamos sesión del llamante
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    SELECT e.id_empresa, e.rol INTO v_empresa, v_rol FROM empleados e WHERE e.id_empleado = v_empleado;
+
+    -- Validamos permisos
+    IF v_rol NOT IN ('ADMIN', 'SUPERVISOR') THEN
+        RAISE EXCEPTION 'No tiene permisos para registrar o modificar sucursales';
+    END IF;
+
+    IF p_id_sucursal IS NULL THEN
+        -- INSERT
+        INSERT INTO sucursales (id_empresa, codigo, nombre, direccion, telefono, activo)
+        VALUES (v_empresa, p_codigo, p_nombre, p_direccion, p_telefono, p_activo)
+        RETURNING sucursales.id_sucursal INTO v_id_retorno;
+    ELSE
+        -- UPDATE
+        UPDATE sucursales
+        SET codigo = p_codigo,
+            nombre = p_nombre,
+            direccion = p_direccion,
+            telefono = p_telefono,
+            activo = p_activo,
+            updated_at = now()
+        WHERE id_sucursal = p_id_sucursal
+          AND id_empresa = v_empresa;
+
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'Sucursal no encontrada o no pertenece a su empresa';
+        END IF;
+
+        v_id_retorno := p_id_sucursal;
+    END IF;
+
+    RETURN v_id_retorno;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+GRANT EXECUTE ON FUNCTION sp_guardar_sucursal(UUID, UUID, VARCHAR, VARCHAR, VARCHAR, VARCHAR, BOOLEAN) TO anon;
+
+
+-- C) Desactivar sucursal (Eliminación lógica)
+CREATE OR REPLACE FUNCTION sp_desactivar_sucursal(
+    p_token         UUID,
+    p_id_sucursal   UUID
+) RETURNS VOID AS $$
+DECLARE
+    v_empleado UUID;
+    v_empresa  UUID;
+    v_rol      rol_empleado;
+BEGIN
+    -- Validamos sesión del llamante
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    SELECT e.id_empresa, e.rol INTO v_empresa, v_rol FROM empleados e WHERE e.id_empleado = v_empleado;
+
+    -- Validamos permisos
+    IF v_rol NOT IN ('ADMIN', 'SUPERVISOR') THEN
+        RAISE EXCEPTION 'No tiene permisos para desactivar sucursales';
+    END IF;
+
+    UPDATE sucursales
+    SET activo = false,
+        updated_at = now()
+    WHERE id_sucursal = p_id_sucursal
+      AND id_empresa = v_empresa;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Sucursal no encontrada o no pertenece a su empresa';
+    END IF;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+GRANT EXECUTE ON FUNCTION sp_desactivar_sucursal(UUID, UUID) TO anon;
 
 
 -- ============================================================================

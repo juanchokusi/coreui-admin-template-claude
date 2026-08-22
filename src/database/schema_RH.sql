@@ -1784,3 +1784,127 @@ CREATE POLICY "Permitir actualizacion de avatares"
 ON storage.objects FOR UPDATE 
 TO public 
 USING (bucket_id = 'avatars');
+
+
+-- ============================================================================
+-- 12) FUNCIONES PARA EL MÓDULO CRUD DE EMPRESAS (ADMIN ONLY)
+-- ============================================================================
+
+-- A) Listar todas las empresas (activas e inactivas)
+CREATE OR REPLACE FUNCTION fn_listar_empresas_crud(p_token UUID)
+RETURNS TABLE (
+    id_empresa UUID,
+    razon_social VARCHAR(150),
+    ruc VARCHAR(20),
+    direccion VARCHAR(200),
+    telefono VARCHAR(20),
+    email VARCHAR(100),
+    activo BOOLEAN
+) AS $$
+DECLARE
+    v_empleado UUID;
+    v_rol      rol_empleado;
+BEGIN
+    -- Validamos sesión del llamante
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    SELECT e.rol INTO v_rol FROM empleados e WHERE e.id_empleado = v_empleado;
+
+    -- Validamos que el rol sea ADMIN
+    IF v_rol != 'ADMIN' THEN
+        RAISE EXCEPTION 'No tiene permisos para ver el listado de empresas';
+    END IF;
+
+    RETURN QUERY
+    SELECT em.id_empresa, em.razon_social, em.ruc, em.direccion, em.telefono, em.email, em.activo
+    FROM empresas em
+    ORDER BY em.razon_social;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+-- B) Guardar (Insert/Update) empresa segura
+CREATE OR REPLACE FUNCTION sp_guardar_empresa(
+    p_token         UUID,
+    p_id_empresa    UUID,
+    p_razon_social  VARCHAR,
+    p_ruc           VARCHAR,
+    p_direccion     VARCHAR,
+    p_telefono      VARCHAR,
+    p_email         VARCHAR,
+    p_activo        BOOLEAN
+) RETURNS UUID AS $$
+DECLARE
+    v_empleado   UUID;
+    v_rol        rol_empleado;
+    v_id_retorno UUID;
+BEGIN
+    -- Validamos sesión del llamante
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    SELECT e.rol INTO v_rol FROM empleados e WHERE e.id_empleado = v_empleado;
+
+    -- Validamos permisos
+    IF v_rol != 'ADMIN' THEN
+        RAISE EXCEPTION 'No tiene permisos para registrar o modificar empresas';
+    END IF;
+
+    IF p_id_empresa IS NULL THEN
+        -- INSERT
+        INSERT INTO empresas (razon_social, ruc, direccion, telefono, email, activo)
+        VALUES (p_razon_social, p_ruc, p_direccion, p_telefono, p_email, p_activo)
+        RETURNING empresas.id_empresa INTO v_id_retorno;
+    ELSE
+        -- UPDATE
+        UPDATE empresas
+        SET razon_social = p_razon_social,
+            ruc = p_ruc,
+            direccion = p_direccion,
+            telefono = p_telefono,
+            email = p_email,
+            activo = p_activo,
+            updated_at = now()
+        WHERE id_empresa = p_id_empresa;
+
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'Empresa no encontrada';
+        END IF;
+
+        v_id_retorno := p_id_empresa;
+    END IF;
+
+    RETURN v_id_retorno;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+-- C) Desactivar empresa (Eliminación lógica)
+CREATE OR REPLACE FUNCTION sp_desactivar_empresa(
+    p_token         UUID,
+    p_id_empresa    UUID
+) RETURNS VOID AS $$
+DECLARE
+    v_empleado UUID;
+    v_rol      rol_empleado;
+BEGIN
+    -- Validamos sesión del llamante
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    SELECT e.rol INTO v_rol FROM empleados e WHERE e.id_empleado = v_empleado;
+
+    -- Validamos permisos
+    IF v_rol != 'ADMIN' THEN
+        RAISE EXCEPTION 'No tiene permisos para desactivar empresas';
+    END IF;
+
+    UPDATE empresas
+    SET activo = false,
+        updated_at = now()
+    WHERE id_empresa = p_id_empresa;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Empresa no encontrada';
+    END IF;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+-- Permisos de ejecución
+GRANT EXECUTE ON FUNCTION fn_listar_empresas_crud(UUID) TO anon;
+GRANT EXECUTE ON FUNCTION sp_guardar_empresa(UUID, UUID, VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, BOOLEAN) TO anon;
+GRANT EXECUTE ON FUNCTION sp_desactivar_empresa(UUID, UUID) TO anon;
+

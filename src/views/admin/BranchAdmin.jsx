@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useCallback } from 'react'
 import {
   CCard,
   CCardBody,
@@ -60,8 +60,12 @@ const BranchAdmin = () => {
     activo: true,
   })
 
+  // Estado para la confirmación de desactivación
+  const [desactivarModalVisible, setDesactivarModalVisible] = useState(false)
+  const [sucursalSeleccionada, setSucursalSeleccionada] = useState(null)
+
   // 2. Cargar listado de sucursales
-  const cargarSucursales = async () => {
+  const cargarSucursales = useCallback(async () => {
     if (!token) return
     try {
       setLoading(true)
@@ -73,11 +77,19 @@ const BranchAdmin = () => {
     } finally {
       setLoading(false)
     }
-  }
+  }, [token])
 
   useEffect(() => {
-    cargarSucursales()
-  }, [token])
+    let active = true
+    Promise.resolve().then(() => {
+      if (active) {
+        cargarSucursales()
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [cargarSucursales])
 
   // 3. Filtrar sucursales por búsqueda
   const sucursalesFiltradas = sucursales.filter((sucursal) => {
@@ -122,7 +134,7 @@ const BranchAdmin = () => {
   // 6. Guardar Cambios (Insert/Update)
   const handleSubmit = async (e) => {
     e.preventDefault()
-    
+
     const trimmedCodigo = (formData.codigo || '').trim()
     const trimmedNombre = (formData.nombre || '').trim()
     const trimmedDireccion = (formData.direccion || '').trim()
@@ -155,7 +167,9 @@ const BranchAdmin = () => {
         direccion: trimmedDireccion || null,
         telefono: trimmedTelefono || null,
       })
-      setSuccess(formData.id_sucursal ? 'Sucursal actualizada con éxito.' : 'Sucursal creada con éxito.')
+      setSuccess(
+        formData.id_sucursal ? 'Sucursal actualizada con éxito.' : 'Sucursal creada con éxito.',
+      )
       setModalVisible(false)
       cargarSucursales()
     } catch (err) {
@@ -163,15 +177,25 @@ const BranchAdmin = () => {
     }
   }
 
-  // 7. Desactivar Sucursal
-  const handleDesactivar = async (idSucursal) => {
-    if (!window.confirm('¿Está seguro de desactivar esta sucursal?')) return
+  // 7. Preparar Desactivación
+  const handleDesactivarClick = (sucursal) => {
+    setSucursalSeleccionada(sucursal)
+    setDesactivarModalVisible(true)
+  }
+
+  // 8. Confirmar y Ejecutar Desactivación
+  const handleConfirmDesactivar = async () => {
+    if (!sucursalSeleccionada) return
     try {
-      await branchService.desactivarSucursal(token, idSucursal)
+      setError('')
+      setSuccess('')
+      await branchService.desactivarSucursal(token, sucursalSeleccionada.id_sucursal)
       setSuccess('Sucursal desactivada con éxito.')
+      setDesactivarModalVisible(false)
       cargarSucursales()
     } catch (err) {
       setError(err.message || 'Error al desactivar la sucursal.')
+      setDesactivarModalVisible(false)
     }
   }
 
@@ -188,7 +212,11 @@ const BranchAdmin = () => {
           </CCardHeader>
           <CCardBody>
             {error && <CAlert color="danger">{error}</CAlert>}
-            {success && <CAlert color="success" dismissible>{success}</CAlert>}
+            {success && (
+              <CAlert color="success" dismissible>
+                {success}
+              </CAlert>
+            )}
 
             {/* Buscador */}
             <div className="mb-3 col-md-4">
@@ -218,7 +246,9 @@ const BranchAdmin = () => {
                   {sucursalesFiltradas.map((sucursal) => (
                     <CTableRow key={sucursal.id_sucursal}>
                       <CTableDataCell>{sucursal.codigo}</CTableDataCell>
-                      <CTableDataCell><strong>{sucursal.nombre}</strong></CTableDataCell>
+                      <CTableDataCell>
+                        <strong>{sucursal.nombre}</strong>
+                      </CTableDataCell>
                       <CTableDataCell>{sucursal.direccion || '-'}</CTableDataCell>
                       <CTableDataCell>{sucursal.telefono || '-'}</CTableDataCell>
                       <CTableDataCell className="text-center">
@@ -241,7 +271,7 @@ const BranchAdmin = () => {
                             color="danger"
                             size="sm"
                             variant="outline"
-                            onClick={() => handleDesactivar(sucursal.id_sucursal)}
+                            onClick={() => handleDesactivarClick(sucursal)}
                           >
                             <CIcon icon={cilBan} />
                           </CButton>
@@ -356,6 +386,27 @@ const BranchAdmin = () => {
             </CButton>
           </CModalFooter>
         </CForm>
+      </CModal>
+      {/* Modal de Confirmación de Desactivación */}
+      <CModal
+        visible={desactivarModalVisible}
+        onClose={() => setDesactivarModalVisible(false)}
+        alignment="center"
+      >
+        <CModalHeader>
+          <CModalTitle>Confirmar Desactivación</CModalTitle>
+        </CModalHeader>
+        <CModalBody>
+          ¿Está seguro de desactivar la sucursal <strong>{sucursalSeleccionada?.nombre}</strong>?
+        </CModalBody>
+        <CModalFooter>
+          <CButton color="secondary" onClick={() => setDesactivarModalVisible(false)}>
+            Cancelar
+          </CButton>
+          <CButton color="danger" onClick={handleConfirmDesactivar}>
+            Desactivar
+          </CButton>
+        </CModalFooter>
       </CModal>
     </CRow>
   )

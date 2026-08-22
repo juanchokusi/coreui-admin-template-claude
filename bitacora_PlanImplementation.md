@@ -172,5 +172,35 @@ El objetivo es implementar un módulo de administración completo (CRUD) para ge
 - **Archivo:** [BranchAdmin.jsx](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/admin/BranchAdmin.jsx)
 - **Modificación:** Interfaz interactiva de listado y modal de formulario con validaciones.
 
+---
+
+## 8. Plan de Implementación: CRUD de Empresas (ADMIN)
+
+El objetivo es implementar un módulo de administración completo (CRUD) para gestionar las Empresas en la base de datos (Supabase) y visualizarlas en el panel frontend de React, similar al CRUD de sucursales ya implementado, y utilizando las validaciones de `utils/validaciones.js`.
+
+### Conceptos de React/SQL a aprender/aplicar:
+- **Reutilización de patrones de componentes**: Diseñar componentes consistentes en base a implementaciones de referencia (como `BranchAdmin.jsx`).
+- **Validaciones Regex personalizadas**: Aplicar y extender validaciones del lado del cliente.
+- **Seguridad en base de datos**: Diseñar funciones seguras e integrarlas en servicios.
+
+### Cambios Propuestos
+
+#### Base de Datos (Supabase)
+- **Archivo:** [schema_RH.sql](file:///d:/Proys/coreui-admin-template-antigravity/src/database/schema_RH.sql)
+- **Modificación:** Agregar las funciones almacenadas `fn_listar_empresas_crud`, `sp_guardar_empresa` y `sp_desactivar_empresa` con `SECURITY DEFINER` y sus permisos `GRANT EXECUTE` correspondientes para el rol `anon`.
+
+#### Servicio de Empresas (Frontend)
+- **Archivo:** [companyService.js](file:///d:/Proys/coreui-admin-template-antigravity/src/services/companyService.js)
+- **Modificación:** Crear el archivo de servicio que expondrá los métodos: `listarEmpresas`, `guardarEmpresa`, `desactivarEmpresa`.
+
+#### Enrutamiento en React
+- **Archivo:** [routes.js](file:///d:/Proys/coreui-admin-template-antigravity/src/routes.js)
+- **Modificación:** Importar lazy `CompanyAdmin` y registrar la ruta protegida `/empresas`.
+
+#### Vista de Administración de Empresas
+- **Archivo:** [CompanyAdmin.jsx](file:///d:/Proys/coreui-admin-template-antigravity/src/views/admin/CompanyAdmin.jsx)
+- **Modificación:** Crear el componente de gestión de empresas con su tabla y modal de formulario aplicando validaciones reutilizables.
+
+
 
 

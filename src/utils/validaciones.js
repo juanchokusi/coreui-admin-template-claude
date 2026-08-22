@@ -79,3 +79,15 @@ export const isPartialPhone = (val) => {
   const regex = /^\d{0,12}$/
   return regex.test(val)
 }
+
+// Valida que el RUC sea numérico y tenga exactamente 11 caracteres
+export const isValidRUC = (ruc) => {
+  const rucRegex = /^\d{11}$/
+  return rucRegex.test(ruc)
+}
+
+// Permite evaluar en tiempo real la construcción de un RUC (solo dígitos, máximo 11)
+export const isPartialRUC = (val) => {
+  const regex = /^\d{0,11}$/
+  return regex.test(val)
+}

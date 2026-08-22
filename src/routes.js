@@ -8,6 +8,7 @@ const Blank = React.lazy(() => import('./views/pages/blank/Blank'))
 const MenuAdmin = React.lazy(() => import('./views/admin/MenuAdmin'))
 const EmployeeAdmin = React.lazy(() => import('./views/admin/EmployeeAdmin'))
 const BranchAdmin = React.lazy(() => import('./views/admin/BranchAdmin'))
+const CompanyAdmin = React.lazy(() => import('./views/admin/CompanyAdmin'))
 
 // Componentes de Página Completa (Rutas Públicas)
 const Login = React.lazy(() => import('./views/pages/login/Login'))
@@ -25,6 +26,7 @@ export const protectedRoutes = [
   { path: '/admin/menus', name: 'Administración de Menú', element: MenuAdmin },
   { path: '/empleados', name: 'Administración de Empleados', element: EmployeeAdmin },
   { path: '/sucursales', name: 'Administración de Sucursales', element: BranchAdmin },
+  { path: '/empresas', name: 'Administración de Empresas', element: CompanyAdmin },
 ]
 
 // 2. Componentes de página completa (Públicas)

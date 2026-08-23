@@ -260,3 +260,63 @@ Implementar un módulo de administración (CRUD) completo para gestionar las suc
    - Configurados los eventos `onChange` en [`BranchAdmin.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/admin/BranchAdmin.jsx) para bloquear la entrada de caracteres que violen estas reglas sintácticas parciales en tiempo real.
    - Propiedades `invalid` y `feedbackInvalid` del componente `CFormInput` de CoreUI integradas para alertas visuales.
 
+---
+
+## 13. Fase 13: Refactorización del Modelo de Remesas para Supabase
+
+### A. Contexto y Requerimiento
+Refactorizar el archivo [`schema_remesas.sql`](file:///d:/Proys/coreui-admin-template-antigravity/src/database/schema_remesas.sql) (originalmente PostgreSQL puro con IDs secuenciales) para alinearlo con la arquitectura de [`schema_RH.sql`](file:///d:/Proys/coreui-admin-template-antigravity/src/database/schema_RH.sql) (Supabase), e incorporar las reglas de negocio: recepción en Sucursal A, envío a Sucursal B, cobro exclusivo por beneficiario, envío a cuenta bancaria o billetera digital (Yape/Plin/SIP).
+
+### B. Implementación Técnica
+1. **Migración a UUID**: Reemplazados todos los `INTEGER GENERATED ALWAYS AS IDENTITY` y `BIGINT` por `UUID PRIMARY KEY DEFAULT gen_random_uuid()` en todas las tablas.
+2. **Estados Simplificados**: Eliminados los ENUMs `estado_activo_inactivo` y `estado_activa_inactiva`, reemplazados por `BOOLEAN activo DEFAULT TRUE`.
+3. **Auditoría Estándar**: Campos `fecha_creacion`/`fecha_registro` sustituidos por `created_at`/`updated_at TIMESTAMP NOT NULL DEFAULT NOW()`.
+4. **Reglas de Negocio**:
+   - `id_sucursal_origen` (Sucursal A) e `id_sucursal_destino` (Sucursal B) como FKs en `remesas`.
+   - Tabla `billeteras_digitales` con `numero_telefono` y tipo (`YAPE`, `PLIN`, `SIP`).
+   - Constraint `CHECK chk_remesa_destino_coherente` para garantizar coherencia entre `modo_entrega` y las columnas de destino.
+   - Documentación de la regla "solo cobra el beneficiario" con consulta SQL de validación.
+
+---
+
+## 14. Fase 14: Control de Cajas, Gastos Operativos y Operaciones de Agente
+
+### A. Contexto y Requerimiento
+Modelar la gestión diaria de caja (apertura/cierre con saldos de efectivo y cuentas), las cuentas bancarias propias de la empresa, los gastos operativos (refrigerio, alquiler, transporte, limpieza) y las operaciones de depósito/retiro tipo "Agente Multibanco".
+
+### B. Implementación Técnica
+1. **Cuentas de la Empresa**:
+   - Tabla `cuentas_empresa`: cuentas bancarias de la empresa en distintos bancos.
+   - Tabla `sucursal_cuentas`: asignación de cuentas a sucursales específicas.
+2. **Control de Caja**:
+   - Tabla `cajas` con `saldo_apertura_efectivo`, `saldo_apertura_cuentas`, `saldo_cierre_*`, `diferencia_*` (sobrante/faltante) y estado `ABIERTA`/`CERRADA`.
+   - Integración con `remesas` mediante `id_caja_registro` e `id_caja_pago`.
+3. **Gastos Operativos**:
+   - Tabla `movimientos_caja` con tipo `INGRESO`/`EGRESO`, concepto y referencia.
+4. **Operaciones de Agente**:
+   - Tabla `operaciones_agente` con tipos `DEPOSITO`/`RETIRO`, medio de pago `EFECTIVO`/`CUENTA_BANCARIA` y comisión del agente.
+
+---
+
+## 15. Fase 15: Agencia Multibancaria y Control Detallado de Saldos por Cuenta
+
+### A. Contexto y Requerimiento
+La empresa opera cajeros express de múltiples entidades bancarias (BCP, BBVA, Caja Municipal, etc.). Se requiere controlar el saldo individual de cada cuenta bancaria/cajero express por turno de caja.
+
+### B. Implementación Técnica
+1. **Tabla `cajas_saldos_cuenta`**: Desglose individual del saldo de apertura, cierre y diferencia por cada `id_cuenta_empresa` vinculada a una caja activa. Constraint `UNIQUE (id_caja, id_cuenta_empresa)`.
+2. **Corrección de FK**: Actualizada la referencia `id_cuenta_bancaria_destino` en `remesas` para apuntar a `cuentas_clientes(id_cuenta_cliente)` (cambio de nombre de tabla realizado por el usuario).
+
+---
+
+## 16. Fase 16: Módulo de Facturación de Servicios de Remesas
+
+### A. Contexto y Requerimiento
+Modelar la emisión de comprobantes de pago (facturas, boletas, notas de crédito) por los servicios prestados por la empresa de remesas, alineado con la normativa tributaria peruana (SUNAT).
+
+### B. Implementación Técnica
+1. **ENUMs**: `tipo_comprobante` (`FACTURA`, `BOLETA`, `NOTA_CREDITO`) y `estado_comprobante` (`EMITIDO`, `ANULADO`).
+2. **Tabla `series_comprobantes`**: Series por sucursal y tipo (ej. `F001`, `B001`, `NC01`) con `ultimo_numero` como correlativo secuencial. Constraint `UNIQUE (id_sucursal, tipo, serie)`.
+3. **Tabla `comprobantes`**: Cabecera con snapshot fiscal del cliente (`cliente_tipo_doc`, `cliente_num_doc`, `cliente_nombre`, `cliente_direccion`), montos (`subtotal`, `igv` 18%, `total`), referencia a comprobante original para notas de crédito (`id_comprobante_ref`). Constraint `CHECK` para que solo las NC tengan referencia obligatoria.
+4. **Tabla `comprobante_detalle`**: Líneas de detalle con trazabilidad hacia `remesas` u `operaciones_agente`, campos `descripcion`, `cantidad`, `precio_unitario`, `subtotal`.
+5. **Regla de negocio documentada**: Emisión automática según tipo de documento del cliente (RUC → Factura, DNI/CE/Pasaporte → Boleta).

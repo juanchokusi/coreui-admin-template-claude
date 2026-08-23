@@ -186,7 +186,7 @@ const AppSidebar = () => {
                   {empresa}
                 </div>
                 <div className="small text-white-50 text-truncate" title={sucursal}>
-                  Sucursal: {sucursal}
+                  {sucursal}
                 </div>
               </div>
             )}

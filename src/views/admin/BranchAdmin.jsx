@@ -239,6 +239,7 @@ const BranchAdmin = () => {
                     <CTableHeaderCell>Dirección</CTableHeaderCell>
                     <CTableHeaderCell>Teléfono</CTableHeaderCell>
                     <CTableHeaderCell className="text-center">Estado</CTableHeaderCell>
+                    <CTableHeaderCell className="text-center">Auditoría</CTableHeaderCell>
                     <CTableHeaderCell className="text-center">Acciones</CTableHeaderCell>
                   </CTableRow>
                 </CTableHead>
@@ -255,6 +256,12 @@ const BranchAdmin = () => {
                         <CBadge color={sucursal.activo ? 'success' : 'danger'}>
                           {sucursal.activo ? 'Activo' : 'Inactivo'}
                         </CBadge>
+                      </CTableDataCell>
+                      <CTableDataCell className="text-center">
+                        <div className="small text-muted text-nowrap" style={{fontSize: '0.75rem'}}>
+                          <div><strong>C:</strong> {sucursal.creado_por || 'Sistema'}</div>
+                          <div><strong>M:</strong> {sucursal.actualizado_por || '-'}</div>
+                        </div>
                       </CTableDataCell>
                       <CTableDataCell className="text-center">
                         <CButton
@@ -281,7 +288,7 @@ const BranchAdmin = () => {
                   ))}
                   {sucursalesFiltradas.length === 0 && (
                     <CTableRow>
-                      <CTableDataCell colSpan="6" className="text-center py-4 text-muted">
+                      <CTableDataCell colSpan="7" className="text-center py-4 text-muted">
                         No se encontraron sucursales.
                       </CTableDataCell>
                     </CTableRow>
@@ -301,11 +308,11 @@ const BranchAdmin = () => {
         <CForm onSubmit={handleSubmit}>
           <CModalBody>
             <div className="mb-3">
-              <CFormLabel htmlFor="codigo">Código (Hasta 10 caracteres)</CFormLabel>
+              <CFormLabel htmlFor="codigo">Código (Hasta 12 caracteres)</CFormLabel>
               <CFormInput
                 type="text"
                 id="codigo"
-                maxLength="10"
+                maxLength="12"
                 value={formData.codigo}
                 onChange={(e) => {
                   const val = e.target.value

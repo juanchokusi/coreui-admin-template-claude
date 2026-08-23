@@ -203,4 +203,75 @@ El objetivo es implementar un módulo de administración completo (CRUD) para ge
 
 
 
+---
+
+## 8. Plan de Implementación: Refactorización de Remesas para Supabase y Alineación con RH
+
+### Objetivo
+Refactorizar `schema_remesas.sql` para Supabase, alineándolo con `schema_RH.sql` (UUIDs, auditorías, estados booleanos).
+
+### Cambios Propuestos
+1. **Tipos de Datos**: `UUID` para todas las PKs/FKs, `BOOLEAN` para estados activos/inactivos.
+2. **Auditoría**: `created_at` / `updated_at` en todas las tablas.
+3. **Reglas de Negocio**: Sucursal A (origen), Sucursal B (destino), solo cobra el beneficiario, envío a cuenta bancaria o billetera digital.
+4. **Eliminación**: ENUMs redundantes `estado_activo_inactivo` y `estado_activa_inactiva`.
+
+### Archivo Modificado
+- [`schema_remesas.sql`](file:///d:/Proys/coreui-admin-template-antigravity/src/database/schema_remesas.sql)
+
+---
+
+## 9. Plan de Implementación: Control de Cajas, Cuentas Empresa y Operaciones de Agente
+
+### Objetivo
+Modelar apertura/cierre de caja, cuentas bancarias de la empresa, gastos operativos y operaciones de depósito/retiro del Agente.
+
+### Tablas Propuestas
+1. `cuentas_empresa` — Cuentas bancarias de la empresa en distintos bancos.
+2. `sucursal_cuentas` — Tabla intermedia para asignar cuentas a sucursales.
+3. `cajas` — Gestión diaria de apertura/cierre con saldos y diferencias.
+4. `movimientos_caja` — Ingresos y egresos varios (refrigerio, alquiler, etc.).
+5. `operaciones_agente` — Depósitos y retiros multibanco del Agente.
+6. Integración en `remesas` con `id_caja_registro` e `id_caja_pago`.
+
+### Archivo Modificado
+- [`schema_remesas.sql`](file:///d:/Proys/coreui-admin-template-antigravity/src/database/schema_remesas.sql)
+
+---
+
+## 10. Plan de Implementación: Agencia Multibancaria y Control de Saldos por Cuenta
+
+### Objetivo
+Soportar cajeros express de múltiples bancos y controlar el saldo individual de cada cuenta por turno de caja.
+
+### Tablas Propuestas
+1. `cajas_saldos_cuenta` — Desglose de saldo de apertura, cierre y diferencia por cada cuenta bancaria/cajero express operado en un turno de caja.
+
+### Correcciones
+- FK `id_cuenta_bancaria_destino` en `remesas` actualizada para apuntar a `cuentas_clientes(id_cuenta_cliente)`.
+
+### Archivo Modificado
+- [`schema_remesas.sql`](file:///d:/Proys/coreui-admin-template-antigravity/src/database/schema_remesas.sql)
+
+---
+
+## 11. Plan de Implementación: Módulo de Facturación de Servicios de Remesas
+
+### Objetivo
+Modelar la emisión de comprobantes de pago (facturas, boletas, notas de crédito) por los servicios de la empresa de remesas, alineado con normativa tributaria peruana (SUNAT).
+
+### Reglas de Negocio
+- RUC → Factura; DNI/CE/Pasaporte → Boleta.
+- Serie por sucursal y tipo de comprobante.
+- Nota de crédito siempre referencia un comprobante original.
+- Trazabilidad desde líneas de detalle hacia remesas u operaciones de agente.
+
+### Tablas Propuestas
+1. `series_comprobantes` — Series por sucursal y tipo (`F001`, `B001`, `NC01`).
+2. `comprobantes` — Cabecera con snapshot fiscal, montos, IGV 18%, estado y referencia NC.
+3. `comprobante_detalle` — Líneas con trazabilidad a `remesas` y `operaciones_agente`.
+
+### Archivo Modificado
+- [`schema_remesas.sql`](file:///d:/Proys/coreui-admin-template-antigravity/src/database/schema_remesas.sql)
+
 

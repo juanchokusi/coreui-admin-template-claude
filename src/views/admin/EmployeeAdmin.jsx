@@ -355,11 +355,12 @@ const EmployeeAdmin = () => {
                     <CTableHeaderCell>Documento</CTableHeaderCell>
                     <CTableHeaderCell>Cargo</CTableHeaderCell>
                     <CTableHeaderCell>Contacto</CTableHeaderCell>
-                    <CTableHeaderCell>F. Ingreso</CTableHeaderCell>
+                    <CTableHeaderCell>F.Ingreso</CTableHeaderCell>
                     <CTableHeaderCell>Salario</CTableHeaderCell>
                     <CTableHeaderCell>Rol</CTableHeaderCell>
                     <CTableHeaderCell>Estado</CTableHeaderCell>
                     <CTableHeaderCell>Sesión Activa</CTableHeaderCell>
+                    <CTableHeaderCell>Auditoría</CTableHeaderCell>
                     <CTableHeaderCell className="text-center">Acciones</CTableHeaderCell>
                   </CTableRow>
                 </CTableHead>
@@ -435,6 +436,19 @@ const EmployeeAdmin = () => {
                         >
                           {emp.sesion_activa ? 'Activa' : 'Inactiva'}
                         </CBadge>
+                      </CTableDataCell>
+                      <CTableDataCell>
+                        <div
+                          className="small text-muted text-nowrap"
+                          style={{ fontSize: '0.70rem', minWidth: '100px' }}
+                        >
+                          <div>
+                            <strong>C:</strong> {emp.creado_por || 'Sistema'}
+                          </div>
+                          <div>
+                            <strong>M:</strong> {emp.actualizado_por || '-'}
+                          </div>
+                        </div>
                       </CTableDataCell>
                       <CTableDataCell className="text-center">
                         <CButton

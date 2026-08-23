@@ -59,6 +59,8 @@ create table sucursales (
     direccion       varchar(200),
     telefono        varchar(20),
     activo          boolean not null default true,
+    created_by      uuid,
+    updated_by      uuid,
     created_at      timestamp not null default now(),
     updated_at      timestamp not null default now(),
     unique (id_empresa, nombre),
@@ -106,11 +108,17 @@ create table empleados (
     sucursal_actual_id   uuid references sucursales(id_sucursal),
 
     activo               boolean not null default true,
+    created_by           uuid references empleados(id_empleado),
+    updated_by           uuid references empleados(id_empleado),
     created_at           timestamp not null default now(),
     updated_at           timestamp not null default now(),
 
     check (fecha_cese is null or fecha_cese >= fecha_ingreso)
 );
+
+alter table sucursales
+    add constraint fk_sucursales_created_by foreign key (created_by) references empleados(id_empleado),
+    add constraint fk_sucursales_updated_by foreign key (updated_by) references empleados(id_empleado);
 comment on table empleados is 'Datos generales del trabajador + credenciales de login (código, DNI, huella).';
 
 -- ----------------------------------------------------------------------------
@@ -1146,7 +1154,9 @@ returns table (
     fecha_cese        date,
     salario           numeric,
     foto_url          text,
-    huella_id         varchar
+    huella_id         varchar,
+    creado_por        varchar,
+    actualizado_por   varchar
 ) as $$
 declare
     v_empleado_caller uuid;
@@ -1166,15 +1176,19 @@ begin
     select e.id_empleado, e.nombres, e.apellidos, e.tipo_documento,
            e.numero_documento, e.codigo_empleado, e.rol, e.activo, e.sesion_activa,
            e.fecha_nacimiento, e.genero, e.direccion, e.telefono, e.email,
-           e.cargo, e.fecha_ingreso, e.fecha_cese, e.salario, e.foto_url, e.huella_id
+           e.cargo, e.fecha_ingreso, e.fecha_cese, e.salario, e.foto_url, e.huella_id,
+           (c.codigo_empleado)::VARCHAR AS creado_por,
+           (u.codigo_empleado)::VARCHAR AS actualizado_por
     from empleados e
+    left join empleados c on e.created_by = c.id_empleado
+    left join empleados u on e.updated_by = u.id_empleado
     where e.id_empresa = v_empresa_caller
     order by e.apellidos, e.nombres;
 end;
 $$ language plpgsql security definer set search_path = public;
 
 -- 8.2) Guardar (Insert/Update) empleado seguro (con todos sus campos)
-drop function if exists sp_guardar_empleado(uuid, uuid, varchar, varchar, tipo_documento, varchar, varchar, rol_empleado, boolean, varchar);
+drop function if exists sp_guardar_empleado;
 create or replace function sp_guardar_empleado(
     p_token             uuid,
     p_id_empleado       uuid, -- Si es NULL, se genera uno nuevo (INSERT)
@@ -1216,11 +1230,11 @@ begin
         -- INSERT
         insert into empleados (
             id_empresa, nombres, apellidos, tipo_documento, numero_documento, codigo_empleado, rol, activo, huella_id,
-            fecha_nacimiento, genero, direccion, telefono, email, cargo, fecha_ingreso, fecha_cese, salario, foto_url
+            fecha_nacimiento, genero, direccion, telefono, email, cargo, fecha_ingreso, fecha_cese, salario, foto_url, created_by
         )
         values (
             v_empresa_caller, p_nombres, p_apellidos, p_tipo_doc, p_num_doc, p_codigo, p_rol, p_activo, p_huella_id,
-            p_fecha_nacimiento, p_genero, p_direccion, p_telefono, p_email, p_cargo, p_fecha_ingreso, p_fecha_cese, p_salario, p_foto_url
+            p_fecha_nacimiento, p_genero, p_direccion, p_telefono, p_email, p_cargo, p_fecha_ingreso, p_fecha_cese, p_salario, p_foto_url, v_empleado_caller
         )
         returning empleados.id_empleado into v_id_retorno;
     else
@@ -1244,6 +1258,7 @@ begin
             fecha_cese = p_fecha_cese,
             salario = p_salario,
             foto_url = p_foto_url,
+            updated_by = v_empleado_caller,
             updated_at = now()
         where id_empleado = p_id_empleado
           and id_empresa = v_empresa_caller;
@@ -1354,7 +1369,7 @@ $$ language plpgsql security definer set search_path = public;
 
 -- 8.4) Conceder permisos de ejecución
 grant execute on function fn_listar_empleados_por_token(uuid) to anon;
-grant execute on function sp_guardar_empleado(uuid, uuid, varchar, varchar, tipo_documento, varchar, varchar, rol_empleado, boolean, varchar) to anon;
+grant execute on function sp_guardar_empleado(uuid, uuid, varchar, varchar, tipo_documento, varchar, varchar, rol_empleado, boolean, varchar, date, character, varchar, varchar, varchar, varchar, date, date, numeric, text) to anon;
 grant execute on function sp_desactivar_empleado(uuid, uuid) to anon;
 grant execute on function sp_asignar_sucursales_empleado(uuid, uuid, uuid[]) to anon;
 grant execute on function fn_listar_sucursales_empleado(uuid, uuid) to anon;
@@ -1635,7 +1650,9 @@ RETURNS TABLE (
     nombre VARCHAR,
     direccion VARCHAR,
     telefono VARCHAR,
-    activo BOOLEAN
+    activo BOOLEAN,
+    creado_por VARCHAR,
+    actualizado_por VARCHAR
 ) AS $$
 DECLARE
     v_empleado UUID;
@@ -1652,8 +1669,12 @@ BEGIN
     END IF;
 
     RETURN QUERY
-    SELECT su.id_sucursal, su.codigo, su.nombre, su.direccion, su.telefono, su.activo
+    SELECT su.id_sucursal, su.codigo, su.nombre, su.direccion, su.telefono, su.activo,
+           (c.codigo_empleado)::VARCHAR AS creado_por,
+           (u.codigo_empleado)::VARCHAR AS actualizado_por
     FROM sucursales su
+    LEFT JOIN empleados c on su.created_by = c.id_empleado
+    LEFT JOIN empleados u on su.updated_by = u.id_empleado
     WHERE su.id_empresa = v_empresa
     ORDER BY su.nombre;
 END;
@@ -1689,8 +1710,8 @@ BEGIN
 
     IF p_id_sucursal IS NULL THEN
         -- INSERT
-        INSERT INTO sucursales (id_empresa, codigo, nombre, direccion, telefono, activo)
-        VALUES (v_empresa, p_codigo, p_nombre, p_direccion, p_telefono, p_activo)
+        INSERT INTO sucursales (id_empresa, codigo, nombre, direccion, telefono, activo, created_by)
+        VALUES (v_empresa, p_codigo, p_nombre, p_direccion, p_telefono, p_activo, v_empleado)
         RETURNING sucursales.id_sucursal INTO v_id_retorno;
     ELSE
         -- UPDATE
@@ -1700,6 +1721,7 @@ BEGIN
             direccion = p_direccion,
             telefono = p_telefono,
             activo = p_activo,
+            updated_by = v_empleado,
             updated_at = now()
         WHERE id_sucursal = p_id_sucursal
           AND id_empresa = v_empresa;

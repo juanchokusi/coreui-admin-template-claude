@@ -17,6 +17,7 @@ CREATE TYPE estado_remesa            AS ENUM ('REGISTRADO','PAGADO','ANULADO','R
 CREATE TYPE modo_entrega_remesa      AS ENUM ('EFECTIVO','CUENTA_BANCARIA','BILLETERA_DIGITAL');
 CREATE TYPE tipo_cuenta_bancaria     AS ENUM ('AHORROS','CORRIENTE');
 CREATE TYPE tipo_billetera_digital   AS ENUM ('YAPE','PLIN','SIP');
+CREATE TYPE origen_pago_remesa       AS ENUM ('EFECTIVO','AGENTE','ASOCIADO');
 
 -- ---------------------------------------------------------------------
 -- 1. EMPRESAS (Alineado con schema_RH.sql)
@@ -152,6 +153,7 @@ CREATE TABLE tarifas_comision (
 CREATE TABLE cuentas_empresa (
     id_cuenta_empresa UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     id_empresa        UUID NOT NULL REFERENCES empresas(id_empresa) ON DELETE CASCADE,
+    id_empleado       UUID NULL REFERENCES empleados(id_empleado) ON DELETE SET NULL, -- Asignado a un empleado (Asociado)
     banco             VARCHAR(80) NOT NULL,
     tipo_cuenta       tipo_cuenta_bancaria NOT NULL,
     numero_cuenta     VARCHAR(30) NOT NULL,
@@ -176,6 +178,21 @@ CREATE TABLE sucursal_cuentas (
     created_at         TIMESTAMP NOT NULL DEFAULT NOW(),
     CONSTRAINT uq_sucursal_cuenta UNIQUE (id_sucursal, id_cuenta_empresa)
 );
+
+-- ---------------------------------------------------------------------
+-- 7.2.1. AGENTES MULTIBANCARIOS (Asignados a una sucursal y administrados por un empleado)
+-- ---------------------------------------------------------------------
+CREATE TABLE agentes (
+    id_agente        UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id_sucursal      UUID NOT NULL REFERENCES sucursales(id_sucursal) ON DELETE CASCADE,
+    id_empleado      UUID NOT NULL REFERENCES empleados(id_empleado) ON DELETE RESTRICT,
+    banco            VARCHAR(80) NOT NULL,
+    numero_cuenta    VARCHAR(50) NOT NULL,
+    activo           BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at       TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at       TIMESTAMP NOT NULL DEFAULT NOW()
+);
+CREATE INDEX idx_agentes_sucursal ON agentes (id_sucursal);
 
 -- ---------------------------------------------------------------------
 -- 7.3. CAJAS (Apertura, movimientos diarios y cierre de caja)
@@ -225,6 +242,24 @@ CREATE TABLE cajas_saldos_cuenta (
 CREATE INDEX idx_cajas_saldos_cuenta_caja ON cajas_saldos_cuenta (id_caja);
 
 -- ---------------------------------------------------------------------
+-- 7.5. CAJAS_SALDOS_AGENTE (Desglose individual de saldos para los Agentes)
+-- ---------------------------------------------------------------------
+CREATE TABLE cajas_saldos_agente (
+    id_caja_saldo_agente UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id_caja              UUID NOT NULL REFERENCES cajas(id_caja) ON DELETE CASCADE,
+    id_agente            UUID NOT NULL REFERENCES agentes(id_agente) ON DELETE RESTRICT,
+    
+    saldo_apertura       DECIMAL(10,2) NOT NULL DEFAULT 0,
+    saldo_cierre         DECIMAL(10,2) NULL,
+    diferencia           DECIMAL(10,2) NULL,
+    
+    created_at           TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at           TIMESTAMP NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_caja_agente UNIQUE (id_caja, id_agente)
+);
+CREATE INDEX idx_cajas_saldos_agente_caja ON cajas_saldos_agente (id_caja);
+
+-- ---------------------------------------------------------------------
 -- 8. REMESAS (Transacción central de recepción y pago)
 -- ---------------------------------------------------------------------
 CREATE TABLE remesas (
@@ -241,6 +276,11 @@ CREATE TABLE remesas (
     id_empleado_registro UUID NOT NULL REFERENCES empleados(id_empleado) ON DELETE RESTRICT,
     id_empleado_pago     UUID NULL REFERENCES empleados(id_empleado) ON DELETE RESTRICT,   -- Solo para modo EFECTIVO (Sucursal B)
     id_caja_pago         UUID NULL REFERENCES cajas(id_caja) ON DELETE RESTRICT,                -- Caja asociada al pago
+
+    -- --- Origen del pago (De dónde sale el dinero de la empresa) ---
+    origen_pago          origen_pago_remesa NOT NULL DEFAULT 'EFECTIVO',
+    id_agente_pago       UUID NULL REFERENCES agentes(id_agente) ON DELETE RESTRICT,            -- Origen si AGENTE
+    id_cuenta_empresa_pago UUID NULL REFERENCES cuentas_empresa(id_cuenta_empresa) ON DELETE RESTRICT, -- Origen si ASOCIADO
 
     id_tarifa            UUID NULL REFERENCES tarifas_comision(id_tarifa) ON DELETE SET NULL,
 
@@ -264,6 +304,15 @@ CREATE TABLE remesas (
     fecha_pago           TIMESTAMP NULL,
 
     CONSTRAINT uq_remesa_empresa_codigo UNIQUE (id_empresa, codigo_control),
+
+    -- El origen de pago debe ser coherente
+    CONSTRAINT chk_remesa_origen_coherente CHECK (
+        (origen_pago = 'EFECTIVO' AND id_agente_pago IS NULL AND id_cuenta_empresa_pago IS NULL)
+        OR
+        (origen_pago = 'AGENTE' AND id_agente_pago IS NOT NULL AND id_cuenta_empresa_pago IS NULL)
+        OR
+        (origen_pago = 'ASOCIADO' AND id_agente_pago IS NULL AND id_cuenta_empresa_pago IS NOT NULL)
+    ),
 
     -- El destino debe ser coherente con el modo de entrega
     CONSTRAINT chk_remesa_destino_coherente CHECK (
@@ -317,19 +366,79 @@ CREATE TABLE operaciones_agente (
     id_operacion    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     id_caja         UUID NOT NULL REFERENCES cajas(id_caja) ON DELETE RESTRICT,
     id_cliente      UUID NOT NULL REFERENCES clientes(id_cliente) ON DELETE RESTRICT,
-    id_cuenta_emp   UUID NOT NULL REFERENCES cuentas_empresa(id_cuenta_empresa) ON DELETE RESTRICT, -- Cuenta del Agente/Empresa involucrada
+    id_agente       UUID NOT NULL REFERENCES agentes(id_agente) ON DELETE RESTRICT, -- Agente involucrado
     
     tipo            tipo_operacion_agente NOT NULL,
     medio_pago      medio_pago_agente NOT NULL,
     
     monto           DECIMAL(10,2) NOT NULL,
     comision_agente DECIMAL(10,2) NOT NULL DEFAULT 0,
+    nro_operaciones INTEGER NOT NULL DEFAULT 0, 
     cuenta_destino  VARCHAR(50) NULL, -- Cuenta del banco externo a donde va el depósito/retiro
     
     created_at      TIMESTAMP NOT NULL DEFAULT NOW()
 );
 CREATE INDEX idx_operaciones_agente_caja ON operaciones_agente (id_caja);
 CREATE INDEX idx_operaciones_agente_cli  ON operaciones_agente (id_cliente);
+
+-- =====================================================================
+-- CONTROL DE CUENTAS EMPRESA (Saldos y Movimientos)
+-- =====================================================================
+
+-- ---------------------------------------------------------------------
+-- 10.1. TIPOS DE MOVIMIENTO CUENTA
+-- ---------------------------------------------------------------------
+CREATE TYPE naturaleza_movimiento AS ENUM ('INGRESO', 'EGRESO');
+
+CREATE TABLE tipos_movimiento_cuenta (
+    id_tipo_movimiento UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    nombre             VARCHAR(100) NOT NULL, -- Ej: 'TRASLADO_EFECTIVO', 'RECEPCION_CUENTA', 'RETIRO', 'OTROS'
+    naturaleza         naturaleza_movimiento NOT NULL,
+    activo             BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at         TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+-- ---------------------------------------------------------------------
+-- 10.2. MOVIMIENTOS_CUENTA_EMPRESA (Libro Mayor / Ledger)
+-- ---------------------------------------------------------------------
+CREATE TABLE movimientos_cuenta_empresa (
+    id_movimiento_cuenta   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id_cuenta_empresa      UUID NOT NULL REFERENCES cuentas_empresa(id_cuenta_empresa) ON DELETE RESTRICT,
+    id_tipo_movimiento     UUID NOT NULL REFERENCES tipos_movimiento_cuenta(id_tipo_movimiento) ON DELETE RESTRICT,
+    
+    monto                  DECIMAL(10,2) NOT NULL,
+    motivo                 VARCHAR(255) NOT NULL, -- Glosa o detalle
+    
+    id_remesa              UUID NULL REFERENCES remesas(id_remesa) ON DELETE SET NULL,
+    id_cuenta_contrapartida UUID NULL REFERENCES cuentas_empresa(id_cuenta_empresa) ON DELETE SET NULL,
+    
+    id_empleado_registro   UUID NOT NULL REFERENCES empleados(id_empleado) ON DELETE RESTRICT,
+    numero_operacion       VARCHAR(100),
+    fecha_movimiento       TIMESTAMP NOT NULL DEFAULT NOW()
+);
+CREATE INDEX idx_movimientos_cta_emp ON movimientos_cuenta_empresa (id_cuenta_empresa);
+CREATE INDEX idx_movimientos_cta_fecha ON movimientos_cuenta_empresa (fecha_movimiento);
+
+-- ---------------------------------------------------------------------
+-- 10.3. CUENTAS_EMPRESA_SALDOS_DIARIOS (Control Global Diario)
+-- ---------------------------------------------------------------------
+CREATE TYPE estado_saldo_diario AS ENUM ('ABIERTO', 'CERRADO');
+
+CREATE TABLE cuentas_empresa_saldos_diarios (
+    id_saldo_diario    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id_cuenta_empresa  UUID NOT NULL REFERENCES cuentas_empresa(id_cuenta_empresa) ON DELETE RESTRICT,
+    fecha              DATE NOT NULL,
+    
+    saldo_apertura     DECIMAL(10,2) NOT NULL DEFAULT 0,
+    saldo_cierre       DECIMAL(10,2) NULL,
+    diferencia         DECIMAL(10,2) NULL,
+    
+    estado             estado_saldo_diario NOT NULL DEFAULT 'ABIERTO',
+    created_at         TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at         TIMESTAMP NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_cuenta_empresa_fecha UNIQUE (id_cuenta_empresa, fecha)
+);
+CREATE INDEX idx_saldos_diarios_cta ON cuentas_empresa_saldos_diarios (id_cuenta_empresa, fecha);
 
 -- =====================================================================
 -- MÓDULO DE FACTURACIÓN

@@ -11,20 +11,19 @@
 -- ----------------------------------------------------------------------------
 -- 1) TIPOS ENUM
 -- ----------------------------------------------------------------------------
-create type estado_remesa as enum ('REGISTRADA', 'EN_TRANSITO', 'PAGADA', 'ANULADA');
 create type canal_cobro as enum ('EFECTIVO', 'CUENTA_BANCARIA', 'BILLETERA_DIGITAL');
 create type estado_caja as enum ('ABIERTA', 'CERRADA');
 create type naturaleza_movimiento as enum ('INGRESO', 'EGRESO');
-create type modulo_transaccion as enum ('AGENTE', 'CUENTA_EMPRESA', 'AMBOS');
+create type modulo_transaccion as enum ('AGENTE', 'CUENTA_EMPRESA', 'AMBOS');   
 create type tipo_impacto_saldo as enum ('EFECTIVO', 'CUENTA');
 create type medio_movimiento_caja as enum ('EFECTIVO', 'CUENTA');
 create type tipo_comprobante as enum ('FACTURA', 'BOLETA', 'RECIBO');
 create type estado_comprobante as enum ('EMITIDO', 'ANULADO');
 create type tipo_documento_cliente as enum ('DNI','CE','PASAPORTE','RUC');
-create type tipo_cuenta_bancaria as enum ('AHORROS','CORRIENTE');
 create type tipo_billetera_digital as enum ('YAPE','PLIN','SIP');
 create type origen_pago_remesa as enum ('EFECTIVO','AGENTE','ASOCIADO');
 create type modo_entrega_remesa as enum ('EFECTIVO','CUENTA_BANCARIA','BILLETERA_DIGITAL');
+create type estado_asignacion as enum ('ACTIVO','INACTIVO');
 
 -- ----------------------------------------------------------------------------
 -- 2) MÓDULOS COMUNES Y CATÁLOGOS
@@ -43,18 +42,6 @@ create table bancos (
 );
 comment on table bancos is 'Catálogo maestro de entidades bancarias.';
 
--- Proveedores de Billetera Digital
-/* create table proveedores_billetera (
-    id_proveedor    uuid primary key default gen_random_uuid(),
-    nombre          varchar(100) not null, -- YAPE, PLIN, SIP, etc.
-    activo          boolean not null default true,
-    created_by      uuid references empleados(id_empleado),
-    updated_by      uuid references empleados(id_empleado),
-    created_at      timestamp not null default now(),
-    updated_at      timestamp not null default now()
-);
-comment on table proveedores_billetera is 'Catálogo de proveedores de billeteras digitales (Yape, Plin, etc.).';
- */
 -- Clientes (Remitentes / Beneficiarios externos)
 create table clientes (
     id_cliente      uuid primary key default gen_random_uuid(),
@@ -89,7 +76,7 @@ comment on table cuentas_cliente is 'Cuentas bancarias asociadas a un cliente ex
 create table billeteras_digitales (
     id_billetera    uuid primary key default gen_random_uuid(),
     id_cliente      uuid not null references clientes(id_cliente) on delete cascade,
-    id_banco        uuid not null references bancos(id_dbanco),
+    id_banco        uuid not null references bancos(id_banco),
     numero_telefono varchar(20) not null,
     created_by      uuid references empleados(id_empleado),
     updated_by      uuid references empleados(id_empleado),
@@ -149,6 +136,7 @@ create table movimientos_caja (
     monto               numeric(12,2) not null check (monto > 0),
     categoria           varchar(100), /*explicacion  */
     descripcion         text, /*explicacion*/
+    responsable         varchar(50) not null, /*nombre del responsable*/
     created_by          uuid references empleados(id_empleado),
     created_at          timestamp not null default now()
 );
@@ -199,6 +187,19 @@ create table movimientos_cuenta_empresa (
 );
 comment on table movimientos_cuenta_empresa is 'Transacciones detalladas de la cuenta de la empresa (transferencias, depósitos) durante un turno.';
 
+/* tabla para registrar la asignacion de cuentas_empresa empleados */
+create table asignacion_cuenta_empleado(
+    id_asignacion_cuenta uuid primary key default gen_random_uuid(),
+    id_cuenta_empresa uuid not null references cuentas_empresa(id_cuenta_empresa),
+    id_empleado uuid not null references empleados(id_empleado),
+    estado           estado_asignacion not null default 'ACTIVO',
+    created_by      uuid references empleados(id_empleado),
+    updated_by      uuid references empleados(id_empleado),
+    created_at      timestamp not null default now(),
+    updated_at      timestamp not null default now()
+);
+comment on table asignacion_cuenta_empleado is 'Asignación de cuentas empresa a empleados';
+
 -- ----------------------------------------------------------------------------
 -- 6) MÓDULO DE AGENCIA MULTIBANCARIA
 -- ----------------------------------------------------------------------------
@@ -245,6 +246,19 @@ create table transacciones_agente (
 );
 comment on table transacciones_agente is 'Registro de operaciones realizadas a través del agente bancario (retiros, depósitos, pagos de servicio).';
 
+/* sirve para registrar la asignacion de un agente a una sucursal*/
+create table asignacion_agentes_sucursales (
+    id_asignacion_agente uuid primary key default gen_random_uuid(),
+    id_agente uuid not null references agentes_bancarios(id_agente),
+    id_sucursal uuid not null references sucursales(id_sucursal),
+    estado      estado_asignacion not null default 'ACTIVO',
+    created_by      uuid references empleados(id_empleado),
+    updated_by      uuid references empleados(id_empleado),
+    created_at      timestamp not null default now(),
+    updated_at      timestamp not null default now()
+);
+comment on table asignacion_agentes_sucursales is 'Asignación de agentes a sucursales.';
+
 -- ----------------------------------------------------------------------------
 -- 7) MÓDULO DE REMESAS
 -- ----------------------------------------------------------------------------
@@ -259,9 +273,10 @@ create table remesas (
     monto           numeric(12,2) not null check (monto > 0),
     moneda          varchar(3) not null default 'PEN',
     estado          estado_remesa not null default 'REGISTRADA',
-    canal_cobro_seleccionado canal_cobro not null,
+    modo_entrega    modo_entrega_remesa not null,
     id_cuenta_cliente uuid references cuentas_cliente(id_cuenta_cliente),
     id_billetera_digital uuid references billeteras_digitales(id_billetera),
+    observacion     varchar(200),
     created_by      uuid references empleados(id_empleado),
     updated_by      uuid references empleados(id_empleado),
     created_at      timestamp not null default now(),
@@ -314,9 +329,6 @@ comment on table comprobantes is 'Documentos de pago emitidos (facturas, boletas
 create trigger trg_updated_at_bancos
     before update on bancos for each row execute function fn_set_updated_at();
 
-create trigger trg_updated_at_proveedores_billetera
-    before update on proveedores_billetera for each row execute function fn_set_updated_at();
-
 create trigger trg_updated_at_clientes
     before update on clientes for each row execute function fn_set_updated_at();
 
@@ -352,3 +364,43 @@ create trigger trg_updated_at_numeracion_comprobantes
 
 create trigger trg_updated_at_comprobantes
     before update on comprobantes for each row execute function fn_set_updated_at();
+
+-- ----------------------------------------------------------------------------
+-- 10) ÍNDICES (INDEXES)
+-- ----------------------------------------------------------------------------
+
+create index idx_cuentas_cliente_cliente on cuentas_cliente(id_cliente);
+create index idx_billeteras_digitales_cliente on billeteras_digitales(id_cliente);
+
+create index idx_cajas_empresa_sucursal on cajas(id_empresa, id_sucursal);
+create index idx_cajas_empleado_estado on cajas(id_empleado, estado);
+
+create index idx_movimientos_caja_caja on movimientos_caja(id_caja);
+
+create index idx_cuentas_empresa_empresa on cuentas_empresa(id_empresa);
+
+create index idx_turnos_cuenta_empresa_cuenta on turnos_cuenta_empresa(id_cuenta_empresa);
+create index idx_turnos_cuenta_empresa_empleado on turnos_cuenta_empresa(id_empleado_asociado, estado);
+
+create index idx_movimientos_cuenta_empresa_turno on movimientos_cuenta_empresa(id_turno_cuenta);
+
+create index idx_asignacion_cuenta_empleado on asignacion_cuenta_empleado(id_cuenta_empresa, id_empleado);
+
+create index idx_agentes_bancarios_empresa_sucursal on agentes_bancarios(id_empresa, id_sucursal);
+
+create index idx_turnos_agente_agente on turnos_agente(id_agente);
+create index idx_turnos_agente_empleado on turnos_agente(id_empleado, estado);
+
+create index idx_transacciones_agente_turno on transacciones_agente(id_turno_agente);
+
+create index idx_asignacion_agentes_sucursales on asignacion_agentes_sucursales(id_agente, id_sucursal);
+
+create index idx_remesas_empresa on remesas(id_empresa);
+create index idx_remesas_remitente on remesas(id_remitente);
+create index idx_remesas_beneficiario on remesas(id_beneficiario);
+create index idx_remesas_sucursales on remesas(id_sucursal_origen, id_sucursal_destino);
+create index idx_remesas_estado on remesas(estado);
+
+create index idx_comprobantes_empresa on comprobantes(id_empresa);
+create index idx_comprobantes_remesa on comprobantes(id_remesa);
+create index idx_comprobantes_cliente on comprobantes(id_cliente);

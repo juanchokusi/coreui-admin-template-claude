@@ -1,0 +1,348 @@
+-- ============================================================================
+-- schema_remesas_v2.sql
+-- Sistema de Remesas, Caja Diaria y Agencia Multibancaria
+-- Motor: PostgreSQL (Supabase)
+-- ============================================================================
+-- Este script asume que ya existen las tablas:
+-- empresas, sucursales, empleados y la función fn_set_updated_at() 
+-- de schema_RH.sql
+-- ============================================================================
+
+-- ----------------------------------------------------------------------------
+-- 1) TIPOS ENUM
+-- ----------------------------------------------------------------------------
+create type estado_remesa as enum ('REGISTRADA', 'EN_TRANSITO', 'PAGADA', 'ANULADA');
+create type canal_cobro as enum ('EFECTIVO', 'CUENTA_BANCARIA', 'BILLETERA_DIGITAL');
+create type estado_caja as enum ('ABIERTA', 'CERRADA');
+create type naturaleza_movimiento as enum ('INGRESO', 'EGRESO');
+create type modulo_transaccion as enum ('AGENTE', 'CUENTA_EMPRESA', 'AMBOS');
+create type tipo_impacto_saldo as enum ('EFECTIVO', 'CUENTA');
+create type medio_movimiento_caja as enum ('EFECTIVO', 'CUENTA');
+create type tipo_comprobante as enum ('FACTURA', 'BOLETA', 'RECIBO');
+create type estado_comprobante as enum ('EMITIDO', 'ANULADO');
+
+-- ----------------------------------------------------------------------------
+-- 2) MÓDULOS COMUNES Y CATÁLOGOS
+-- ----------------------------------------------------------------------------
+
+-- Bancos
+create table bancos (
+    id_banco        uuid primary key default gen_random_uuid(),
+    nombre          varchar(100) not null,
+    activo          boolean not null default true,
+    created_by      uuid references empleados(id_empleado),
+    updated_by      uuid references empleados(id_empleado),
+    created_at      timestamp not null default now(),
+    updated_at      timestamp not null default now()
+);
+comment on table bancos is 'Catálogo maestro de entidades bancarias.';
+
+-- Proveedores de Billetera Digital
+create table proveedores_billetera (
+    id_proveedor    uuid primary key default gen_random_uuid(),
+    nombre          varchar(100) not null, -- YAPE, PLIN, SIP, etc.
+    activo          boolean not null default true,
+    created_by      uuid references empleados(id_empleado),
+    updated_by      uuid references empleados(id_empleado),
+    created_at      timestamp not null default now(),
+    updated_at      timestamp not null default now()
+);
+comment on table proveedores_billetera is 'Catálogo de proveedores de billeteras digitales (Yape, Plin, etc.).';
+
+-- Clientes (Remitentes / Beneficiarios externos)
+create table clientes (
+    id_cliente      uuid primary key default gen_random_uuid(),
+    id_empresa      uuid not null references empresas(id_empresa) on delete restrict,
+    tipo_documento  varchar(20) not null,
+    numero_documento varchar(20) not null,
+    nombres         varchar(100) not null,
+    apellidos       varchar(100) not null,
+    telefono        varchar(20),
+    created_by      uuid references empleados(id_empleado),
+    updated_by      uuid references empleados(id_empleado),
+    created_at      timestamp not null default now(),
+    updated_at      timestamp not null default now(),
+    unique (id_empresa, tipo_documento, numero_documento)
+);
+comment on table clientes is 'Registro de clientes externos que actúan como remitentes o beneficiarios de remesas.';
+
+-- Cuentas Bancarias de Clientes
+create table cuentas_cliente (
+    id_cuenta_cliente uuid primary key default gen_random_uuid(),
+    id_cliente      uuid not null references clientes(id_cliente) on delete cascade,
+    id_banco        uuid not null references bancos(id_banco),
+    numero_cuenta   varchar(50) not null,
+    created_by      uuid references empleados(id_empleado),
+    updated_by      uuid references empleados(id_empleado),
+    created_at      timestamp not null default now(),
+    updated_at      timestamp not null default now()
+);
+comment on table cuentas_cliente is 'Cuentas bancarias asociadas a un cliente externo para el cobro de remesas.';
+
+-- Billeteras Digitales de Clientes
+create table billeteras_digitales (
+    id_billetera    uuid primary key default gen_random_uuid(),
+    id_cliente      uuid not null references clientes(id_cliente) on delete cascade,
+    id_proveedor    uuid not null references proveedores_billetera(id_proveedor),
+    numero_telefono varchar(20) not null,
+    created_by      uuid references empleados(id_empleado),
+    updated_by      uuid references empleados(id_empleado),
+    created_at      timestamp not null default now(),
+    updated_at      timestamp not null default now()
+);
+comment on table billeteras_digitales is 'Billeteras digitales (asociadas a un número de teléfono) vinculadas a un cliente externo.';
+
+-- ----------------------------------------------------------------------------
+-- 3) CONFIGURACIÓN FINANCIERA TRANSVERSAL
+-- ----------------------------------------------------------------------------
+
+-- Tipos de Transacción (Plantillas de configuración)
+create table tipos_transaccion (
+    id_tipo_transaccion uuid primary key default gen_random_uuid(),
+    nombre          varchar(100) not null,
+    modulo_aplica   modulo_transaccion not null,
+    naturaleza      naturaleza_movimiento not null,
+    impacto_saldo   tipo_impacto_saldo not null,
+    activo          boolean not null default true,
+    created_by      uuid references empleados(id_empleado),
+    updated_by      uuid references empleados(id_empleado),
+    created_at      timestamp not null default now(),
+    updated_at      timestamp not null default now()
+);
+comment on table tipos_transaccion is 'Catálogo configurable de los tipos de operaciones que dictan si un movimiento suma o resta (naturaleza) y si afecta caja (efectivo/cuenta).';
+
+-- ----------------------------------------------------------------------------
+-- 4) MÓDULO DE CAJA DIARIA
+-- ----------------------------------------------------------------------------
+
+create table cajas (
+    id_caja         uuid primary key default gen_random_uuid(),
+    id_empresa      uuid not null references empresas(id_empresa),
+    id_sucursal     uuid not null references sucursales(id_sucursal),
+    id_empleado     uuid not null references empleados(id_empleado),
+    fecha_apertura  timestamp not null default now(),
+    fecha_cierre    timestamp,
+    saldo_inicial_efectivo numeric(12,2) not null default 0,
+    saldo_inicial_cuenta   numeric(12,2) not null default 0,
+    saldo_final_efectivo   numeric(12,2),
+    saldo_final_cuenta     numeric(12,2),
+    estado          estado_caja not null default 'ABIERTA',
+    created_by      uuid references empleados(id_empleado),
+    updated_by      uuid references empleados(id_empleado),
+    created_at      timestamp not null default now(),
+    updated_at      timestamp not null default now()
+);
+comment on table cajas is 'Registro de apertura y cierre de caja diario operado por un empleado en una sucursal.';
+
+create table movimientos_caja (
+    id_movimiento_caja  uuid primary key default gen_random_uuid(),
+    id_caja             uuid not null references cajas(id_caja),
+    id_tipo_transaccion uuid references tipos_transaccion(id_tipo_transaccion),
+    naturaleza          naturaleza_movimiento not null,
+    medio               medio_movimiento_caja not null,
+    monto               numeric(12,2) not null check (monto > 0),
+    categoria           varchar(100),
+    descripcion         text,
+    created_by          uuid references empleados(id_empleado),
+    created_at          timestamp not null default now()
+);
+comment on table movimientos_caja is 'Detalle de cada ingreso o egreso de dinero (en efectivo o cuenta) asociado a una caja diaria.';
+
+-- ----------------------------------------------------------------------------
+-- 5) MÓDULO DE CUENTAS EMPRESA (ASOCIADOS)
+-- ----------------------------------------------------------------------------
+
+create table cuentas_empresa (
+    id_cuenta_empresa uuid primary key default gen_random_uuid(),
+    id_empresa      uuid not null references empresas(id_empresa),
+    id_banco        uuid not null references bancos(id_banco),
+    numero_cuenta   varchar(50) not null,
+    activo          boolean not null default true,
+    created_by      uuid references empleados(id_empleado),
+    updated_by      uuid references empleados(id_empleado),
+    created_at      timestamp not null default now(),
+    updated_at      timestamp not null default now()
+);
+comment on table cuentas_empresa is 'Cuentas bancarias corporativas de la empresa.';
+
+create table turnos_cuenta_empresa (
+    id_turno_cuenta uuid primary key default gen_random_uuid(),
+    id_cuenta_empresa uuid not null references cuentas_empresa(id_cuenta_empresa),
+    id_empleado_asociado uuid not null references empleados(id_empleado),
+    fecha_apertura  timestamp not null default now(),
+    fecha_cierre    timestamp,
+    saldo_inicial   numeric(12,2) not null default 0,
+    saldo_final     numeric(12,2),
+    estado          estado_caja not null default 'ABIERTA',
+    created_by      uuid references empleados(id_empleado),
+    updated_by      uuid references empleados(id_empleado),
+    created_at      timestamp not null default now(),
+    updated_at      timestamp not null default now()
+);
+comment on table turnos_cuenta_empresa is 'Historial de turnos de asignación para administrar los saldos iniciales y finales de una cuenta empresa por día/operador.';
+
+create table movimientos_cuenta_empresa (
+    id_movimiento_cuenta uuid primary key default gen_random_uuid(),
+    id_turno_cuenta uuid not null references turnos_cuenta_empresa(id_turno_cuenta),
+    id_tipo_transaccion uuid not null references tipos_transaccion(id_tipo_transaccion),
+    naturaleza      naturaleza_movimiento not null,
+    monto           numeric(12,2) not null check (monto > 0),
+    referencia      varchar(100),
+    created_by      uuid references empleados(id_empleado),
+    created_at      timestamp not null default now()
+);
+comment on table movimientos_cuenta_empresa is 'Transacciones detalladas de la cuenta de la empresa (transferencias, depósitos) durante un turno.';
+
+-- ----------------------------------------------------------------------------
+-- 6) MÓDULO DE AGENCIA MULTIBANCARIA
+-- ----------------------------------------------------------------------------
+
+create table agentes_bancarios (
+    id_agente       uuid primary key default gen_random_uuid(),
+    id_empresa      uuid not null references empresas(id_empresa),
+    id_sucursal     uuid references sucursales(id_sucursal),
+    id_banco        uuid not null references bancos(id_banco),
+    numero_cuenta   varchar(50) not null,
+    activo          boolean not null default true,
+    created_by      uuid references empleados(id_empleado),
+    updated_by      uuid references empleados(id_empleado),
+    created_at      timestamp not null default now(),
+    updated_at      timestamp not null default now()
+);
+comment on table agentes_bancarios is 'Cuentas operativas asignadas como cajeros corresponsales (agentes) en las sucursales.';
+
+create table turnos_agente (
+    id_turno_agente uuid primary key default gen_random_uuid(),
+    id_agente       uuid not null references agentes_bancarios(id_agente),
+    id_empleado     uuid not null references empleados(id_empleado),
+    fecha_apertura  timestamp not null default now(),
+    fecha_cierre    timestamp,
+    saldo_inicial   numeric(12,2) not null default 0,
+    saldo_final     numeric(12,2),
+    estado          estado_caja not null default 'ABIERTA',
+    created_by      uuid references empleados(id_empleado),
+    updated_by      uuid references empleados(id_empleado),
+    created_at      timestamp not null default now(),
+    updated_at      timestamp not null default now()
+);
+comment on table turnos_agente is 'Historial de aperturas y cierres de saldo de un agente bancario operado por un empleado.';
+
+create table transacciones_agente (
+    id_transaccion_agente uuid primary key default gen_random_uuid(),
+    id_turno_agente uuid not null references turnos_agente(id_turno_agente),
+    id_tipo_transaccion uuid not null references tipos_transaccion(id_tipo_transaccion),
+    naturaleza      naturaleza_movimiento not null,
+    monto           numeric(12,2) not null check (monto > 0),
+    referencia      varchar(100),
+    created_by      uuid references empleados(id_empleado),
+    created_at      timestamp not null default now()
+);
+comment on table transacciones_agente is 'Registro de operaciones realizadas a través del agente bancario (retiros, depósitos, pagos de servicio).';
+
+-- ----------------------------------------------------------------------------
+-- 7) MÓDULO DE REMESAS
+-- ----------------------------------------------------------------------------
+
+create table remesas (
+    id_remesa       uuid primary key default gen_random_uuid(),
+    id_empresa      uuid not null references empresas(id_empresa),
+    id_remitente    uuid not null references clientes(id_cliente),
+    id_beneficiario uuid not null references clientes(id_cliente),
+    id_sucursal_origen uuid not null references sucursales(id_sucursal),
+    id_sucursal_destino uuid not null references sucursales(id_sucursal),
+    monto           numeric(12,2) not null check (monto > 0),
+    moneda          varchar(3) not null default 'PEN',
+    estado          estado_remesa not null default 'REGISTRADA',
+    canal_cobro_seleccionado canal_cobro not null,
+    id_cuenta_cliente uuid references cuentas_cliente(id_cuenta_cliente),
+    id_billetera_digital uuid references billeteras_digitales(id_billetera),
+    created_by      uuid references empleados(id_empleado),
+    updated_by      uuid references empleados(id_empleado),
+    created_at      timestamp not null default now(),
+    updated_at      timestamp not null default now()
+);
+comment on table remesas is 'Transacciones de giros de dinero entre sucursales para ser cobrados por beneficiarios.';
+
+-- ----------------------------------------------------------------------------
+-- 8) MÓDULO DE FACTURACIÓN Y NUMERACIÓN
+-- ----------------------------------------------------------------------------
+
+create table numeracion_comprobantes (
+    id_numeracion   uuid primary key default gen_random_uuid(),
+    id_empresa      uuid not null references empresas(id_empresa),
+    id_sucursal     uuid not null references sucursales(id_sucursal),
+    tipo_comprobante tipo_comprobante not null,
+    serie           varchar(4) not null,
+    correlativo_actual integer not null default 0,
+    created_by      uuid references empleados(id_empleado),
+    updated_by      uuid references empleados(id_empleado),
+    created_at      timestamp not null default now(),
+    updated_at      timestamp not null default now(),
+    unique (id_empresa, id_sucursal, tipo_comprobante, serie)
+);
+comment on table numeracion_comprobantes is 'Control del último correlativo emitido por tipo de comprobante, serie y sucursal.';
+
+create table comprobantes (
+    id_comprobante  uuid primary key default gen_random_uuid(),
+    id_empresa      uuid not null references empresas(id_empresa),
+    id_remesa       uuid references remesas(id_remesa),
+    id_transaccion_agente uuid references transacciones_agente(id_transaccion_agente),
+    id_cliente      uuid not null references clientes(id_cliente),
+    tipo            tipo_comprobante not null,
+    serie           varchar(4) not null,
+    correlativo     varchar(8) not null,
+    monto_total     numeric(12,2) not null,
+    estado          estado_comprobante not null default 'EMITIDO',
+    created_by      uuid references empleados(id_empleado),
+    updated_by      uuid references empleados(id_empleado),
+    created_at      timestamp not null default now(),
+    updated_at      timestamp not null default now(),
+    unique (id_empresa, tipo, serie, correlativo)
+);
+comment on table comprobantes is 'Documentos de pago emitidos (facturas, boletas, recibos) vinculados a operaciones financieras.';
+
+-- ----------------------------------------------------------------------------
+-- 9) TRIGGERS PARA UPDATED_AT
+-- ----------------------------------------------------------------------------
+
+create trigger trg_updated_at_bancos
+    before update on bancos for each row execute function fn_set_updated_at();
+
+create trigger trg_updated_at_proveedores_billetera
+    before update on proveedores_billetera for each row execute function fn_set_updated_at();
+
+create trigger trg_updated_at_clientes
+    before update on clientes for each row execute function fn_set_updated_at();
+
+create trigger trg_updated_at_cuentas_cliente
+    before update on cuentas_cliente for each row execute function fn_set_updated_at();
+
+create trigger trg_updated_at_billeteras_digitales
+    before update on billeteras_digitales for each row execute function fn_set_updated_at();
+
+create trigger trg_updated_at_tipos_transaccion
+    before update on tipos_transaccion for each row execute function fn_set_updated_at();
+
+create trigger trg_updated_at_cajas
+    before update on cajas for each row execute function fn_set_updated_at();
+
+create trigger trg_updated_at_cuentas_empresa
+    before update on cuentas_empresa for each row execute function fn_set_updated_at();
+
+create trigger trg_updated_at_turnos_cuenta_empresa
+    before update on turnos_cuenta_empresa for each row execute function fn_set_updated_at();
+
+create trigger trg_updated_at_agentes_bancarios
+    before update on agentes_bancarios for each row execute function fn_set_updated_at();
+
+create trigger trg_updated_at_turnos_agente
+    before update on turnos_agente for each row execute function fn_set_updated_at();
+
+create trigger trg_updated_at_remesas
+    before update on remesas for each row execute function fn_set_updated_at();
+
+create trigger trg_updated_at_numeracion_comprobantes
+    before update on numeracion_comprobantes for each row execute function fn_set_updated_at();
+
+create trigger trg_updated_at_comprobantes
+    before update on comprobantes for each row execute function fn_set_updated_at();

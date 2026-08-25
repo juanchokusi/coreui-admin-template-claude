@@ -274,4 +274,80 @@ Modelar la emisión de comprobantes de pago (facturas, boletas, notas de crédit
 ### Archivo Modificado
 - [`schema_remesas.sql`](file:///d:/Proys/coreui-admin-template-antigravity/src/database/schema_remesas.sql)
 
+---
 
+## 12. Plan de Implementación: Modelo de Datos para Sistema de Remesas y Agencia Multibancaria v2 (Supabase)
+
+Este documento detalla el plan de implementación actualizado del modelo Entidad-Relación (E-R) basado en los recientes ajustes del archivo `remesas_agencia_multibancaria_v2.md`. 
+
+### Cambios Propuestos
+
+A continuación se describen las nuevas entidades y ajustes:
+
+#### Tipos ENUMs
+* `estado_remesa`: ('REGISTRADA', 'EN_TRANSITO', 'PAGADA', 'ANULADA')
+* `canal_cobro`: ('EFECTIVO', 'CUENTA_BANCARIA', 'BILLETERA_DIGITAL')
+* `estado_caja`: ('ABIERTA', 'CERRADA')
+* `naturaleza_movimiento`: ('INGRESO', 'EGRESO') 
+* `modulo_transaccion`: ('AGENTE', 'CUENTA_EMPRESA', 'AMBOS') 
+* `tipo_impacto_saldo`: ('EFECTIVO', 'CUENTA') 
+* `medio_movimiento_caja`: ('EFECTIVO', 'CUENTA')
+* `tipo_comprobante`: ('FACTURA', 'BOLETA', 'RECIBO')
+* `estado_comprobante`: ('EMITIDO', 'ANULADO')
+
+---
+
+#### Módulos Comunes y Catálogos
+
+* **`bancos`**: Catálogo de entidades bancarias.
+* **`proveedores_billetera`**: Entidad para proveedores (Yape, Plin, SIP).
+* **`clientes`**: Entidad para remitentes y beneficiarios de remesas.
+* **`cuentas_cliente`**: Cuentas bancarias de los clientes.
+* **`billeteras_digitales`**: Billeteras vinculadas a clientes.
+
+---
+
+#### Configuración Financiera Transversal
+
+* **`tipos_transaccion`**: Entidad dinámica (catálogo) para configurar cómo se comporta operativamente cada concepto financiero en el sistema (naturaleza, impacto en saldo, etc.).
+
+---
+
+#### Módulo de Caja Diaria
+
+* **`cajas`**: Registro de apertura y cierre de caja por turno.
+* **`movimientos_caja`**: Detalle de cada ingreso/egreso físico o en cuenta.
+
+---
+
+#### Módulo de Cuentas Empresa y Asociados
+
+* **`cuentas_empresa`**: Cuentas corporativas.
+* **`turnos_cuenta_empresa`**: Asignación diaria de un asociado (empleado) a una cuenta empresa.
+* **`movimientos_cuenta_empresa`**: Movimientos con la columna `naturaleza` de manera directa para desnormalización intencional.
+
+---
+
+#### Módulo de Agencia Multibancaria
+
+* **`agentes_bancarios`**: Cuentas operativas asignadas como cajeros corresponsales.
+* **`turnos_agente`**: Historial de aperturas/cierres diarios por agente.
+* **`transacciones_agente`**: Operaciones registradas a través del agente, vinculadas a su tipo de transacción.
+
+---
+
+#### Módulo de Remesas
+
+* **`remesas`**: Transacciones de giros con sucursales de origen y destino, remitentes y beneficiarios.
+
+---
+
+#### Módulo de Facturación y Numeración
+
+* **`numeracion_comprobantes`**: Entidad para administrar los correlativos por empresa, sucursal y tipo.
+* **`comprobantes`**: Comprobantes de pago vinculados a remesas o transacciones de agente.
+
+---
+
+### Archivo Modificado
+- [`schema_remesas_v2.sql`](file:///d:/Proys/coreui-admin-template-antigravity/src/database/schema_remesas_v2.sql)

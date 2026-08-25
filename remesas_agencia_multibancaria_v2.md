@@ -267,3 +267,23 @@ flowchart TD
 - un agente_bancario es una entidad que puede ser asignado y/o reasignado a una sucursal
 - un agente_bancario tiene un nro_cuenta, saldo iinicial y final del dia.
 - Auditori en las tablas (quien crea, modifica) (cuando crea, cuando modifica)
+
+---
+
+## 15. Modificaciones Consolidadas (Agosto 2026)
+
+A partir de la iteración final (v2), se incorporaron las siguientes mejoras arquitectónicas implementadas en `schema_remesas_v2.sql`:
+
+1. **Desacoplamiento de Clientes y RRHH:**
+   - Se descartó el uso de la tabla de Empleados para gestionar clientes. En su lugar, se creó la entidad independiente `clientes`, permitiendo un manejo limpio y separado de usuarios externos (remitentes/beneficiarios) y la estructura de RRHH interna.
+2. **Turnos de Operación (Agentes y Cuentas):**
+   - Para las Cuentas de Empresa (asociados) y los Agentes Bancarios, se implementó un sistema de control por turnos diarios (`turnos_cuenta_empresa` y `turnos_agente`).
+   - Esto permite registrar `saldo_inicial` y `saldo_final` por día y operador, manteniendo total trazabilidad de cierres contables al igual que con el módulo de caja.
+3. **Catálogo Dinámico de Tipos de Transacción:**
+   - Se descartaron los enums estáticos para operaciones.
+   - Se creó la tabla `tipos_transaccion` como entidad maestra ("cerebro financiero"), la cual define de manera configurable si un movimiento impacta Agente/Cuenta, si mueve Efectivo/Cuenta y su naturaleza contable general (Ingreso/Egreso).
+4. **Desnormalización Controlada en Movimientos:**
+   - A petición, se incluyó directamente la columna `naturaleza` (INGRESO / EGRESO) en las tablas operativas `movimientos_cuenta_empresa` y `transacciones_agente`.
+   - Esta desnormalización intencional (almacenando el dato directamente junto a la transacción en vez de traerlo por JOIN desde `tipos_transaccion`) optimiza consultas financieras como sumatorias directas (`SUM(monto) WHERE naturaleza = 'INGRESO'`).
+5. **Auditoría Completa:**
+   - Todos los módulos incorporaron control estricto de auditoría (`created_by`, `updated_by`, `created_at`, `updated_at`), actualizados de forma automática vía triggers que enlazan con `fn_set_updated_at()`.

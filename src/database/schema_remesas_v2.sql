@@ -20,6 +20,11 @@ create type tipo_impacto_saldo as enum ('EFECTIVO', 'CUENTA');
 create type medio_movimiento_caja as enum ('EFECTIVO', 'CUENTA');
 create type tipo_comprobante as enum ('FACTURA', 'BOLETA', 'RECIBO');
 create type estado_comprobante as enum ('EMITIDO', 'ANULADO');
+create type tipo_documento_cliente as enum ('DNI','CE','PASAPORTE','RUC');
+create type tipo_cuenta_bancaria as enum ('AHORROS','CORRIENTE');
+create type tipo_billetera_digital as enum ('YAPE','PLIN','SIP');
+create type origen_pago_remesa as enum ('EFECTIVO','AGENTE','ASOCIADO');
+create type modo_entrega_remesa as enum ('EFECTIVO','CUENTA_BANCARIA','BILLETERA_DIGITAL');
 
 -- ----------------------------------------------------------------------------
 -- 2) MÓDULOS COMUNES Y CATÁLOGOS
@@ -29,6 +34,7 @@ create type estado_comprobante as enum ('EMITIDO', 'ANULADO');
 create table bancos (
     id_banco        uuid primary key default gen_random_uuid(),
     nombre          varchar(100) not null,
+    abreviatura     varchar(12) not null,
     activo          boolean not null default true,
     created_by      uuid references empleados(id_empleado),
     updated_by      uuid references empleados(id_empleado),
@@ -38,7 +44,7 @@ create table bancos (
 comment on table bancos is 'Catálogo maestro de entidades bancarias.';
 
 -- Proveedores de Billetera Digital
-create table proveedores_billetera (
+/* create table proveedores_billetera (
     id_proveedor    uuid primary key default gen_random_uuid(),
     nombre          varchar(100) not null, -- YAPE, PLIN, SIP, etc.
     activo          boolean not null default true,
@@ -48,12 +54,12 @@ create table proveedores_billetera (
     updated_at      timestamp not null default now()
 );
 comment on table proveedores_billetera is 'Catálogo de proveedores de billeteras digitales (Yape, Plin, etc.).';
-
+ */
 -- Clientes (Remitentes / Beneficiarios externos)
 create table clientes (
     id_cliente      uuid primary key default gen_random_uuid(),
-    id_empresa      uuid not null references empresas(id_empresa) on delete restrict,
-    tipo_documento  varchar(20) not null,
+    /* id_empresa      uuid not null references empresas(id_empresa) on delete restrict, */
+    tipo_documento  tipo_documento_cliente not null default 'DNI',
     numero_documento varchar(20) not null,
     nombres         varchar(100) not null,
     apellidos       varchar(100) not null,
@@ -62,7 +68,7 @@ create table clientes (
     updated_by      uuid references empleados(id_empleado),
     created_at      timestamp not null default now(),
     updated_at      timestamp not null default now(),
-    unique (id_empresa, tipo_documento, numero_documento)
+    unique (tipo_documento, numero_documento)
 );
 comment on table clientes is 'Registro de clientes externos que actúan como remitentes o beneficiarios de remesas.';
 
@@ -83,7 +89,7 @@ comment on table cuentas_cliente is 'Cuentas bancarias asociadas a un cliente ex
 create table billeteras_digitales (
     id_billetera    uuid primary key default gen_random_uuid(),
     id_cliente      uuid not null references clientes(id_cliente) on delete cascade,
-    id_proveedor    uuid not null references proveedores_billetera(id_proveedor),
+    id_banco        uuid not null references bancos(id_dbanco),
     numero_telefono varchar(20) not null,
     created_by      uuid references empleados(id_empleado),
     updated_by      uuid references empleados(id_empleado),
@@ -114,7 +120,7 @@ comment on table tipos_transaccion is 'Catálogo configurable de los tipos de op
 -- ----------------------------------------------------------------------------
 -- 4) MÓDULO DE CAJA DIARIA
 -- ----------------------------------------------------------------------------
-
+/*Solo maneja efectivo*/
 create table cajas (
     id_caja         uuid primary key default gen_random_uuid(),
     id_empresa      uuid not null references empresas(id_empresa),
@@ -141,8 +147,8 @@ create table movimientos_caja (
     naturaleza          naturaleza_movimiento not null,
     medio               medio_movimiento_caja not null,
     monto               numeric(12,2) not null check (monto > 0),
-    categoria           varchar(100),
-    descripcion         text,
+    categoria           varchar(100), /*explicacion  */
+    descripcion         text, /*explicacion*/
     created_by          uuid references empleados(id_empleado),
     created_at          timestamp not null default now()
 );

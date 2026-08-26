@@ -32,6 +32,16 @@ import {
   cilChartPie,
   cilShieldAlt,
   cilPuzzle,
+  cilTransfer,
+  cilPeople,
+  cilDescription,
+  cilMoney,
+  cilList,
+  cilBank,
+  cilUserPlus,
+  cilCalendarCheck,
+  cilNotes,
+  cilMenu,
 } from '@coreui/icons'
 
 import { AppSidebarNav } from './AppSidebarNav'
@@ -76,16 +86,26 @@ const AppSidebar = () => {
 
   // Mapeador de iconos de BD a CoreUI
   const iconMap = {
-    LayoutDashboard: cilSpeedometer,
-    Building2: cilBuilding,
-    Store: cilHome,
-    Users: cilUser,
-    Fingerprint: cilFingerprint,
-    CalendarOff: cilCalendar,
-    Wallet: cilWallet,
-    BarChart3: cilChartPie,
-    ShieldCheck: cilShieldAlt,
-    Settings: cilSettings,
+    cilSpeedometer,
+    cilBuilding,
+    cilHome,
+    cilUser,
+    cilFingerprint,
+    cilCalendar,
+    cilWallet,
+    cilChartPie,
+    cilShieldAlt,
+    cilSettings,
+    cilTransfer,
+    cilPeople,
+    cilDescription,
+    cilMoney,
+    cilList,
+    cilBank,
+    cilUserPlus,
+    cilCalendarCheck,
+    cilNotes,
+    cilMenu,
   }
 
   // Cargar el menú desde la base de datos al montar o cambiar el token
@@ -115,10 +135,8 @@ const AppSidebar = () => {
   // Cargar el valor guardado de inactividad al abrir el modal o montar
   useEffect(() => {
     const saved = localStorage.getItem('inactivity_timeout')
-    if (saved) {
-      setTimeoutInput(saved)
-    }
-  }, [modalVisible])
+    setTimeoutInput(saved ? saved : '10')
+  }, [modalVisible, setTimeoutInput])
 
   const handleSaveTimeout = (e) => {
     e.preventDefault()

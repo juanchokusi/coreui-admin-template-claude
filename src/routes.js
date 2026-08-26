@@ -9,6 +9,7 @@ const MenuAdmin = React.lazy(() => import('./views/admin/MenuAdmin'))
 const EmployeeAdmin = React.lazy(() => import('./views/admin/EmployeeAdmin'))
 const BranchAdmin = React.lazy(() => import('./views/admin/BranchAdmin'))
 const CompanyAdmin = React.lazy(() => import('./views/admin/CompanyAdmin'))
+const ReceptorRemesas = React.lazy(() => import('./views/remesas/ReceptorRemesas'))
 
 // Componentes de Página Completa (Rutas Públicas)
 const Login = React.lazy(() => import('./views/pages/login/Login'))
@@ -29,7 +30,7 @@ export const protectedRoutes = [
   { path: '/empresas', name: 'Administración de Empresas', element: CompanyAdmin },
 
   // Remesas
-  { path: '/remesas/recepcion', name: 'Recepción de Remesas', element: Blank },
+  { path: '/remesas/recepcion', name: 'Recepción de Remesas', element: ReceptorRemesas },
   { path: '/remesas/entrega', name: 'Entrega de Remesas', element: Blank },
   { path: '/remesas/historial', name: 'Historial de Remesas', element: Blank },
   { path: '/remesas/cuentas-empresa', name: 'Cuentas Empresa', element: Blank },
@@ -38,7 +39,7 @@ export const protectedRoutes = [
   { path: '/caja/cajas', name: 'Gestión de Cajas', element: Blank },
   { path: '/caja/operaciones-agente', name: 'Operaciones Agente', element: Blank },
   { path: '/caja/asignacion', name: 'Asignación Empleados', element: Blank },
-  { path: '/caja/asignacion-agente-sucursal', name: 'Asignación Agente a Sucursal', element: Blank },
+  { path: '/caja/asignacion-agente-sucursal', name: 'Asignar Agente a Sucursal', element: Blank },
 
   // Clientes
   { path: '/clientes/gestion', name: 'Gestión de Clientes', element: Blank },

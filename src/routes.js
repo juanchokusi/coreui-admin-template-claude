@@ -27,6 +27,43 @@ export const protectedRoutes = [
   { path: '/empleados', name: 'Administración de Empleados', element: EmployeeAdmin },
   { path: '/sucursales', name: 'Administración de Sucursales', element: BranchAdmin },
   { path: '/empresas', name: 'Administración de Empresas', element: CompanyAdmin },
+
+  // Remesas
+  { path: '/remesas/recepcion', name: 'Recepción de Remesas', element: Blank },
+  { path: '/remesas/entrega', name: 'Entrega de Remesas', element: Blank },
+  { path: '/remesas/historial', name: 'Historial de Remesas', element: Blank },
+  { path: '/remesas/cuentas-empresa', name: 'Cuentas Empresa', element: Blank },
+
+  // Caja y Agencia
+  { path: '/caja/cajas', name: 'Gestión de Cajas', element: Blank },
+  { path: '/caja/operaciones-agente', name: 'Operaciones Agente', element: Blank },
+  { path: '/caja/asignacion', name: 'Asignación Empleados', element: Blank },
+  { path: '/caja/asignacion-agente-sucursal', name: 'Asignación Agente a Sucursal', element: Blank },
+
+  // Clientes
+  { path: '/clientes/gestion', name: 'Gestión de Clientes', element: Blank },
+
+  // Control de Personal (RH)
+  { path: '/rh/marcaciones', name: 'Mis Marcaciones', element: Blank },
+  { path: '/rh/asistencia', name: 'Gestión Asistencia', element: Blank },
+  { path: '/rh/permisos', name: 'Permisos y Vacaciones', element: Blank },
+  { path: '/rh/pagos', name: 'Pagos y Adelantos', element: Blank },
+  { path: '/rh/directorio', name: 'Directorio', element: Blank },
+
+  // Facturación
+  { path: '/facturacion/emitir', name: 'Emitir Comprobante', element: Blank },
+  { path: '/facturacion/historial', name: 'Historial Facturación', element: Blank },
+
+  // Reportes
+  { path: '/reportes/remesas', name: 'Reportes Remesas', element: Blank },
+  { path: '/reportes/caja', name: 'Reportes Caja', element: Blank },
+  { path: '/reportes/rh', name: 'Reportes Personal', element: Blank },
+  { path: '/reportes/facturacion', name: 'Reportes Facturación', element: Blank },
+
+  // Configuración
+  { path: '/config/transacciones', name: 'Tipos Transacción', element: Blank },
+  { path: '/config/series', name: 'Series Comprobantes', element: Blank },
+  { path: '/config/bancos', name: 'Bancos y Proveedores', element: Blank },
 ]
 
 // 2. Componentes de página completa (Públicas)

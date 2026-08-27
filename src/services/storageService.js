@@ -16,7 +16,7 @@ export const storageService = {
     const { data, error } = await supabase.storage.from('avatars').upload(filePath, file, {
       cacheControl: '3600',
       upsert: false,
-      contentType: file.type
+      contentType: file.type,
     })
 
     if (error) {
@@ -31,5 +31,5 @@ export const storageService = {
     }
 
     return publicUrlData.publicUrl
-  }
+  },
 }

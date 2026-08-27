@@ -15,7 +15,7 @@ export const authService = {
       p_metodo: metodo,
       p_ip: ip,
       p_pc: pc,
-      p_password: password
+      p_password: password,
     })
 
     if (error) {
@@ -34,7 +34,7 @@ export const authService = {
    */
   getSucursalesPorToken: async (token) => {
     const { data, error } = await supabase.rpc('fn_sucursales_por_token', {
-      p_token: token
+      p_token: token,
     })
 
     if (error) {
@@ -50,7 +50,7 @@ export const authService = {
   seleccionarSucursal: async (token, id_sucursal) => {
     const { error } = await supabase.rpc('sp_seleccionar_sucursal', {
       p_token: token,
-      p_id_sucursal: id_sucursal
+      p_id_sucursal: id_sucursal,
     })
 
     if (error) {
@@ -66,7 +66,7 @@ export const authService = {
    */
   fnSesionActual: async (token) => {
     const { data, error } = await supabase.rpc('fn_sesion_actual', {
-      p_token: token
+      p_token: token,
     })
 
     if (error) {
@@ -85,20 +85,20 @@ export const authService = {
    */
   logout: async (token) => {
     const { error } = await supabase.rpc('sp_logout_empleado', {
-      p_token: token
+      p_token: token,
     })
 
     if (error) {
       console.error('Error al ejecutar logout en base de datos:', error.message)
     }
   },
-  
+
   /**
    * fn_menu_por_token: Retorna el menú de opciones asignadas al rol del empleado según su token
    */
   getMenuPorToken: async (token) => {
     const { data, error } = await supabase.rpc('fn_menu_por_token', {
-      p_token: token
+      p_token: token,
     })
 
     if (error) {
@@ -110,7 +110,7 @@ export const authService = {
 
   /**
    * Forzar liberación de sesión (Método administrativo).
-   * Dado que las tablas tienen RLS habilitado en Supabase, esta operación directa del lado del cliente 
+   * Dado que las tablas tienen RLS habilitado en Supabase, esta operación directa del lado del cliente
    * estará bloqueada si no hay políticas específicas. Si falla, se muestra al usuario la instrucción SQL.
    */
   forzarLiberarSesion: async (codigoOdocumento) => {
@@ -149,10 +149,10 @@ export const authService = {
       if (err.message === 'RLS_RESTRICTION') {
         throw new Error(
           'Fallo de privilegios (RLS activo). Ejecute este comando SQL en la consola de Supabase:\n\n' +
-          `UPDATE empleados SET sesion_activa = false, sucursal_actual_id = null WHERE codigo_empleado = '${codigoOdocumento}' OR numero_documento = '${codigoOdocumento}';`
+            `UPDATE empleados SET sesion_activa = false, sucursal_actual_id = null WHERE codigo_empleado = '${codigoOdocumento}' OR numero_documento = '${codigoOdocumento}';`,
         )
       }
       throw err
     }
-  }
+  },
 }

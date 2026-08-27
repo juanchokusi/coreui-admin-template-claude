@@ -14,7 +14,6 @@ export const useSession = () => {
     foto_url: sessionStorage.getItem('session_foto_url'), // <-- Agregado
   })
 
-
   // Función para guardar una nueva sesión (login o selección de sucursal)
   const loginSession = (sessionData) => {
     sessionStorage.setItem('session_token', sessionData.token || '')
@@ -24,7 +23,7 @@ export const useSession = () => {
     sessionStorage.setItem('session_rol', sessionData.rol || '')
     sessionStorage.setItem('session_nombre_empresa', sessionData.nombre_empresa || '')
     sessionStorage.setItem('session_foto_url', sessionData.foto_url || '') // <-- Agregado
-    
+
     setSession({
       token: sessionData.token,
       id_empleado: sessionData.id_empleado,
@@ -42,13 +41,12 @@ export const useSession = () => {
     sessionStorage.setItem('session_id_sucursal', idSucursal)
     sessionStorage.setItem('session_nombre_sucursal', sucursalNombre)
     sessionStorage.setItem('user_logged', 'true')
-    setSession((prev) => ({ 
-      ...prev, 
+    setSession((prev) => ({
+      ...prev,
       id_sucursal: idSucursal,
-      sucursal: sucursalNombre 
+      sucursal: sucursalNombre,
     }))
   }
-
 
   // Función para cerrar la sesión y limpiar localStorage
   const logoutSession = () => {

@@ -34,13 +34,17 @@ const AvatarUpload = ({ value, onUploadSuccess }) => {
 
           ctx.drawImage(img, xOffset, yOffset, size, size, 0, 0, 128, 128)
 
-          canvas.toBlob((blob) => {
-            if (blob) {
-              resolve(blob)
-            } else {
-              reject(new Error('Error al procesar la imagen.'))
-            }
-          }, 'image/jpeg', 0.85) // JPEG con 85% de calidad para balance óptimo de peso y nitidez
+          canvas.toBlob(
+            (blob) => {
+              if (blob) {
+                resolve(blob)
+              } else {
+                reject(new Error('Error al procesar la imagen.'))
+              }
+            },
+            'image/jpeg',
+            0.85,
+          ) // JPEG con 85% de calidad para balance óptimo de peso y nitidez
         }
         img.onerror = () => reject(new Error('Error al cargar el archivo de imagen.'))
         img.src = event.target.result
@@ -66,10 +70,10 @@ const AvatarUpload = ({ value, onUploadSuccess }) => {
     try {
       // 1. Redimensionar y recortar en el cliente a 128x128
       const processedBlob = await resizeAndCropImage(file)
-      
+
       // 2. Subir a Supabase Storage
       const publicUrl = await storageService.uploadAvatar(processedBlob)
-      
+
       // 3. Notificar al componente padre
       onUploadSuccess(publicUrl)
     } catch (err) {
@@ -94,10 +98,10 @@ const AvatarUpload = ({ value, onUploadSuccess }) => {
           <small>{error}</small>
         </CAlert>
       )}
-      
+
       <div className="position-relative" style={{ width: '128px', height: '128px' }}>
         {loading ? (
-          <div 
+          <div
             className="d-flex align-items-center justify-content-center rounded-circle border bg-light position-absolute top-0 start-0 w-100 h-100"
             style={{ zIndex: 2 }}
           >
@@ -105,8 +109,11 @@ const AvatarUpload = ({ value, onUploadSuccess }) => {
           </div>
         ) : null}
 
-        <CAvatar 
-          src={value || 'https://dplrcyictawagreaubjq.supabase.co/storage/v1/object/public/avatars/default-avatar.png'} 
+        <CAvatar
+          src={
+            value ||
+            'https://dplrcyictawagreaubjq.supabase.co/storage/v1/object/public/avatars/default-avatar.png'
+          }
           style={{ width: '128px', height: '128px', objectFit: 'cover' }}
           className="border shadow-sm"
         />

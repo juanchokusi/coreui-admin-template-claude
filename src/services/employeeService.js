@@ -36,7 +36,7 @@ export const employeeService = {
       p_fecha_ingreso: empleado.fecha_ingreso || null,
       p_fecha_cese: empleado.fecha_cese || null,
       p_salario: parseFloat(empleado.salario) || 0,
-      p_foto_url: empleado.foto_url || null
+      p_foto_url: empleado.foto_url || null,
     })
 
     if (error) {
@@ -54,7 +54,7 @@ export const employeeService = {
     // COMPLETA AQUÍ: Invoca la función RPC 'sp_desactivar_empleado' enviando p_token y p_id_empleado
     const { error } = await supabase.rpc('sp_desactivar_empleado', {
       p_token: token,
-      p_id_empleado: idEmpleado
+      p_id_empleado: idEmpleado,
     })
 
     if (error) {
@@ -68,7 +68,7 @@ export const employeeService = {
   listarSucursalesEmpleado: async (token, idEmpleado) => {
     const { data, error } = await supabase.rpc('fn_listar_sucursales_empleado', {
       p_token: token,
-      p_id_empleado: idEmpleado
+      p_id_empleado: idEmpleado,
     })
 
     if (error) {
@@ -84,7 +84,7 @@ export const employeeService = {
     const { error } = await supabase.rpc('sp_asignar_sucursales_empleado', {
       p_token: token,
       p_id_empleado: idEmpleado,
-      p_sucursales: sucursalesIds // Array de UUIDs
+      p_sucursales: sucursalesIds, // Array de UUIDs
     })
 
     if (error) {
@@ -99,7 +99,7 @@ export const employeeService = {
    */
   listarTodasLasSucursales: async (token) => {
     const { data, error } = await supabase.rpc('fn_listar_todas_sucursales_por_token', {
-      p_token: token
+      p_token: token,
     })
 
     if (error) {
@@ -113,7 +113,7 @@ export const employeeService = {
   cambiarPassword: async (idEmpleado, password) => {
     const { error } = await supabase.rpc('sp_set_password', {
       p_id_empleado: idEmpleado,
-      p_password: password
+      p_password: password,
     })
 
     if (error) {
@@ -121,5 +121,5 @@ export const employeeService = {
     }
 
     return true
-  }
+  },
 }

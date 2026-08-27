@@ -15,6 +15,7 @@
   "scripts": {
     "build": "vite build",
     "lint": "eslint",
+    "format": "prettier --write \"src/**/*.{js,jsx}\"",
     "serve": "vite preview",
     "start": "vite"
   },

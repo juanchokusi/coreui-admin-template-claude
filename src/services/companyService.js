@@ -48,4 +48,3 @@ export const companyService = {
     return true
   },
 }
-

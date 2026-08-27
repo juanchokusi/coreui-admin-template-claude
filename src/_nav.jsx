@@ -14,7 +14,7 @@ import {
   cilBuilding,
   cilList,
   cilNotes,
-  cilBank
+  cilBank,
 } from '@coreui/icons'
 import { CNavGroup, CNavItem, CNavTitle } from '@coreui/react'
 
@@ -191,7 +191,7 @@ const _nav = [
         component: CNavItem,
         name: 'Anulaciones',
         to: '/reportes/remesas/anulaciones',
-      }
+      },
     ],
   },
   {
@@ -214,7 +214,7 @@ const _nav = [
         component: CNavItem,
         name: 'Operaciones Agentes',
         to: '/reportes/caja/agentes',
-      }
+      },
     ],
   },
   {
@@ -237,7 +237,7 @@ const _nav = [
         component: CNavItem,
         name: 'Vacaciones',
         to: '/reportes/rh/vacaciones',
-      }
+      },
     ],
   },
   {
@@ -255,7 +255,7 @@ const _nav = [
         component: CNavItem,
         name: 'Notas de Crédito',
         to: '/reportes/facturacion/notas',
-      }
+      },
     ],
   },
 

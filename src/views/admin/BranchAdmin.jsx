@@ -258,9 +258,16 @@ const BranchAdmin = () => {
                         </CBadge>
                       </CTableDataCell>
                       <CTableDataCell className="text-center">
-                        <div className="small text-muted text-nowrap" style={{fontSize: '0.75rem'}}>
-                          <div><strong>C:</strong> {sucursal.creado_por || 'Sistema'}</div>
-                          <div><strong>M:</strong> {sucursal.actualizado_por || '-'}</div>
+                        <div
+                          className="small text-muted text-nowrap"
+                          style={{ fontSize: '0.75rem' }}
+                        >
+                          <div>
+                            <strong>C:</strong> {sucursal.creado_por || 'Sistema'}
+                          </div>
+                          <div>
+                            <strong>M:</strong> {sucursal.actualizado_por || '-'}
+                          </div>
                         </div>
                       </CTableDataCell>
                       <CTableDataCell className="text-center">

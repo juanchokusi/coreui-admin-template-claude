@@ -60,4 +60,3 @@ const InactivityTimeout = ({ children }) => {
 }
 
 export default InactivityTimeout
-

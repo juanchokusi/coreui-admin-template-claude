@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState, useEffect } from 'react'
 import {
   CTable,
   CTableHead,
@@ -7,42 +7,33 @@ import {
   CTableBody,
   CTableDataCell,
   CBadge,
+  CSpinner,
 } from '@coreui/react'
+import { remesasService } from '../../../services/remesasService'
+import { useSession } from '../../../hooks/useSession'
 
-const TablaRemesasDia = () => {
-  // Datos simulados por ahora (luego vendrán de la base de datos)
-  const remesasDePrueba = [
-    {
-      id: 1,
-      hora: '10:15',
-      remitente: 'Juan Pérez',
-      beneficiario: 'María López',
-      origen: 'Lima',
-      destino: 'Trujillo',
-      monto: '500.00',
-      comision: '15.00',
-      usuario: 'cajero1',
-      estado: 'REGISTRADA',
-      nroBilletera: '999888777',
-      nroCuenta: '-',
-      observacion: 'Ninguna',
-    },
-    {
-      id: 2,
-      hora: '11:30',
-      remitente: 'Carlos Ruiz',
-      beneficiario: 'Ana Gómez',
-      origen: 'Arequipa',
-      destino: 'Lima',
-      monto: '1200.00',
-      comision: '30.00',
-      usuario: 'cajero2',
-      estado: 'PAGADA',
-      nroBilletera: '-',
-      nroCuenta: '191-11111111',
-      observacion: 'Urgente',
-    },
-  ]
+const TablaRemesasDia = ({ refreshKey }) => {
+  const [remesas, setRemesas] = useState([])
+  const [cargando, setCargando] = useState(false)
+  const { token } = useSession()
+
+  useEffect(() => {
+    const cargarRemesas = async () => {
+      try {
+        setCargando(true)
+        const data = await remesasService.listarRemesasDelDia(token)
+        setRemesas(data || [])
+      } catch (error) {
+        console.error('Error cargando remesas:', error)
+      } finally {
+        setCargando(false)
+      }
+    }
+    
+    if (token) {
+      cargarRemesas()
+    }
+  }, [token, refreshKey])
 
   // Función auxiliar para pintar el badge de estado
   const getBadgeColor = (estado) => {
@@ -56,6 +47,10 @@ const TablaRemesasDia = () => {
       default:
         return 'primary'
     }
+  }
+
+  if (cargando && remesas.length === 0) {
+    return <div className="text-center my-4"><CSpinner color="primary" /></div>
   }
 
   return (
@@ -72,12 +67,19 @@ const TablaRemesasDia = () => {
         </CTableRow>
       </CTableHead>
       <CTableBody>
-        {/* Aquí iteramos sobre nuestro array de datos */}
-        {remesasDePrueba.map((remesa) => (
-          <CTableRow key={remesa.id}>
+        {remesas.length === 0 && (
+          <CTableRow>
+            <CTableDataCell colSpan="7" className="text-center text-muted">
+              No hay remesas registradas hoy para esta sucursal.
+            </CTableDataCell>
+          </CTableRow>
+        )}
+        {/* Aquí iteramos sobre nuestro array de datos reales */}
+        {remesas.map((remesa) => (
+          <CTableRow key={remesa.id_remesa}>
             <CTableDataCell>{remesa.hora}</CTableDataCell>
-            <CTableDataCell>{remesa.remitente}</CTableDataCell>
-            <CTableDataCell>{remesa.beneficiario}</CTableDataCell>
+            <CTableDataCell>{remesa.remitente_nombre}</CTableDataCell>
+            <CTableDataCell>{remesa.beneficiario_nombre}</CTableDataCell>
             <CTableDataCell>
               <div>
                 <strong>Orig:</strong> {remesa.origen}
@@ -91,9 +93,11 @@ const TablaRemesasDia = () => {
               <CBadge color={getBadgeColor(remesa.estado)}>{remesa.estado}</CBadge>
             </CTableDataCell>
             <CTableDataCell className="small">
-              {remesa.nroBilletera !== '-'
-                ? `Bill: ${remesa.nroBilletera}`
-                : `Cta: ${remesa.nroCuenta}`}
+              {remesa.numero_billetera !== '-'
+                ? `Bill: ${remesa.numero_billetera}`
+                : remesa.numero_cuenta !== '-'
+                ? `Cta: ${remesa.numero_cuenta}`
+                : 'Efectivo'}
             </CTableDataCell>
           </CTableRow>
         ))}
@@ -103,3 +107,4 @@ const TablaRemesasDia = () => {
 }
 
 export default TablaRemesasDia
+

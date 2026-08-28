@@ -2,6 +2,8 @@ import React, { useState } from 'react'
 import { buscarCliente } from '../../../services/clientesService'
 import { CInputGroup, CFormInput, CButton, CAlert, CFormSelect, CSpinner } from '@coreui/react'
 import ModalCreacionRapidaClientes from '../../clientes/componentes/ModalCreacionRapidaClientes'
+import { useSession } from '../../../hooks/useSession'
+import { isValidDNI, isValidPhone, isValidCuenta, isPartialDNI, isPartialPhone, isPartialCuenta } from '../../../utils/validaciones'
 
 const BuscadorCliente = ({ label, onClienteSeleccionado }) => {
   const [busqueda, setBusqueda] = useState('')
@@ -11,15 +13,49 @@ const BuscadorCliente = ({ label, onClienteSeleccionado }) => {
   const [clienteEncontrado, setClienteEncontrado] = useState(null)
   const [tipoBusqueda, setTipoBusqueda] = useState('DNI')
 
+  // Extraemos el token de la sesión
+  const { token } = useSession()
+
+  const handleTipoBusquedaChange = (e) => {
+    setTipoBusqueda(e.target.value)
+    setBusqueda('') // Limpiamos el input al cambiar de tipo
+    setMensaje(null)
+    setClienteEncontrado(null)
+  }
+
+  const handleBusquedaChange = (e) => {
+    const val = e.target.value
+    // VALIDACIONES EN TIEMPO REAL
+    if (tipoBusqueda === 'DNI' && !isPartialDNI(val)) return
+    if (tipoBusqueda === 'TELEFONO' && !isPartialPhone(val)) return
+    if (tipoBusqueda === 'CUENTA' && !isPartialCuenta(val)) return
+    
+    setBusqueda(val)
+  }
+
   const handleBuscar = async () => {
     if (!busqueda) return // No buscar si está vacío
+
+    // VALIDACIONES ANTES DE BUSCAR
+    if (tipoBusqueda === 'DNI' && !isValidDNI(busqueda)) {
+      setMensaje({ tipo: 'danger', texto: 'El DNI debe tener exactamente 8 dígitos.' })
+      return
+    }
+    if (tipoBusqueda === 'TELEFONO' && !isValidPhone(busqueda)) {
+      setMensaje({ tipo: 'danger', texto: 'El teléfono debe tener entre 9 y 12 dígitos.' })
+      return
+    }
+    if (tipoBusqueda === 'CUENTA' && !isValidCuenta(busqueda)) {
+      setMensaje({ tipo: 'danger', texto: 'El número de cuenta contiene caracteres inválidos.' })
+      return
+    }
 
     setCargando(true)
     setMensaje(null)
     setClienteEncontrado(null)
 
-    // Llamamos a Supabase! (Fíjate en el await)
-    const cliente = await buscarCliente(busqueda, tipoBusqueda)
+    // Llamamos a Supabase enviando también el token
+    const cliente = await buscarCliente(busqueda, tipoBusqueda, token)
 
     if (cliente) {
       setClienteEncontrado(cliente)
@@ -48,7 +84,7 @@ const BuscadorCliente = ({ label, onClienteSeleccionado }) => {
           <CFormSelect
             className="flex-grow-0 w-auto"
             value={tipoBusqueda}
-            onChange={(e) => setTipoBusqueda(e.target.value)}
+            onChange={handleTipoBusquedaChange}
           >
             <option value="DNI">DNI / CE</option>
             <option value="TELEFONO">Teléfono (Billetera)</option>
@@ -58,9 +94,9 @@ const BuscadorCliente = ({ label, onClienteSeleccionado }) => {
           <CFormInput
             placeholder="Escriba aquí..."
             value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
-          />
-          <CButton type="button" color="secondary" onClick={handleBuscar} disabled={cargando}>
+            onChange={handleBusquedaChange}
+            onKeyDown={(e) => e.key === 'Enter' && handleBuscar()}
+          /><CButton type="button" color="secondary" onClick={handleBuscar} disabled={cargando}>
             {cargando ? <CSpinner size="sm" /> : 'Buscar'}
           </CButton>
         </CInputGroup>
@@ -73,28 +109,28 @@ const BuscadorCliente = ({ label, onClienteSeleccionado }) => {
         {/* MOSTRAMOS SELECTS SOLO SI ENCONTRAMOS AL CLIENTE */}
         {clienteEncontrado && (
           <div className="mt-3">
-            {/* Solo mostrar si tiene cuentas (el array no está vacío) */}
-            {clienteEncontrado.cuentas && clienteEncontrado.cuentas.length > 0 && (
+            {/* Solo mostrar si tiene cuentas y si el tipo de búsqueda aplica */}
+            {(tipoBusqueda === 'DNI' || tipoBusqueda === 'CUENTA') && clienteEncontrado.cuentas && clienteEncontrado.cuentas.length > 0 && (
               <div className="mb-2">
                 <CFormSelect size="sm">
                   <option>Seleccione una cuenta (Opcional)</option>
                   {clienteEncontrado.cuentas.map((cuenta) => (
                     <option key={cuenta.id_cuenta} value={cuenta.id_cuenta}>
-                      Cuenta: {cuenta.numero_cuenta}
+                      {cuenta.abreviatura_banco} - {cuenta.numero_cuenta}
                     </option>
                   ))}
                 </CFormSelect>
               </div>
             )}
 
-            {/* Solo mostrar si tiene billeteras */}
-            {clienteEncontrado.billeteras && clienteEncontrado.billeteras.length > 0 && (
+            {/* Solo mostrar si tiene billeteras y si el tipo de búsqueda aplica */}
+            {(tipoBusqueda === 'DNI' || tipoBusqueda === 'TELEFONO') && clienteEncontrado.billeteras && clienteEncontrado.billeteras.length > 0 && (
               <div className="mb-2">
                 <CFormSelect size="sm">
                   <option>Seleccione una billetera (Opcional)</option>
                   {clienteEncontrado.billeteras.map((billetera) => (
                     <option key={billetera.id_billetera} value={billetera.id_billetera}>
-                      Billetera: {billetera.numero_telefono}
+                      {billetera.abreviatura_banco} - {billetera.numero_telefono}
                     </option>
                   ))}
                 </CFormSelect>

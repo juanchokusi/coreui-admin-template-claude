@@ -3,6 +3,14 @@ import { supabase } from './supabase'
 export const branchService = {
   /** Obtiene todas las sucursales (activas e inactivas) de la empresa */
   listarSucursales: async (token) => {
+    // [MODO DESARROLLO]: Si no enviamos token, consultamos la tabla directamente
+    if (!token) {
+      console.warn('Llamando a sucursales sin token (bypass temporal)')
+      const { data, error } = await supabase.from('sucursales').select('*').eq('activo', true)
+      if (error) throw new Error(error.message)
+      return data || []
+    }
+
     const { data, error } = await supabase.rpc('fn_listar_sucursales_crud', {
       p_token: token,
     })

@@ -6,6 +6,12 @@ import TablaRemesasDia from './componentes/TablaRemesasDia'
 const ReceptorRemesas = () => {
   // 1. Aquí inicializamos el estado: 'visible' es false por defecto.
   const [visible, setVisible] = useState(false)
+  const [refreshKey, setRefreshKey] = useState(0)
+
+  const handleRemesaGuardada = () => {
+    setRefreshKey((prev) => prev + 1)
+  }
+
   return (
     <>
       <CRow>
@@ -21,7 +27,7 @@ const ReceptorRemesas = () => {
             </CCardHeader>
             <CCardBody>
               <p className="text-medium-emphasis small">
-                <TablaRemesasDia />
+                <TablaRemesasDia refreshKey={refreshKey} />
               </p>
 
               {/* Aquí irá el componente TablaRemesasDia más adelante */}
@@ -30,7 +36,7 @@ const ReceptorRemesas = () => {
         </CCol>
       </CRow>
       {/* Aquí insertaremos el componente PanelNuevaRemesa pasándole la prop 'visible' y 'setVisible' */}
-      {visible && <PanelNuevaRemesa visible={visible} setVisible={setVisible} />}
+      {visible && <PanelNuevaRemesa visible={visible} setVisible={setVisible} onGuardadoExitoso={handleRemesaGuardada} />}
     </>
   )
 }

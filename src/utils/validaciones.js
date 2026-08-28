@@ -8,6 +8,12 @@ export const isValidDNI = (dni) => {
   return dniRegex.test(dni)
 }
 
+// Permite evaluar en tiempo real la construcción de un DNI (solo dígitos, máximo 8)
+export const isPartialDNI = (val) => {
+  const regex = /^\d{0,8}$/
+  return regex.test(val)
+}
+
 // Valida que el código del empleado contenga solo letras y números (sin espacios ni caracteres especiales)
 export const isValidEmployeeCode = (code) => {
   const codeRegex = /^[a-zA-Z0-9]+$/
@@ -89,5 +95,17 @@ export const isValidRUC = (ruc) => {
 // Permite evaluar en tiempo real la construcción de un RUC (solo dígitos, máximo 11)
 export const isPartialRUC = (val) => {
   const regex = /^\d{0,11}$/
+  return regex.test(val)
+}
+
+// Valida número de cuenta: solo números, guiones y espacios
+export const isValidCuenta = (cuenta) => {
+  const cuentaRegex = /^[0-9\s-]+$/
+  return cuentaRegex.test(cuenta)
+}
+
+// Permite evaluar en tiempo real la construcción de la cuenta
+export const isPartialCuenta = (val) => {
+  const regex = /^[0-9\s-]*$/
   return regex.test(val)
 }

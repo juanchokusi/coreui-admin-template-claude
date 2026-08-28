@@ -170,3 +170,43 @@ BEGIN
     ORDER BY r.created_at DESC;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
+
+
+-- ----------------------------------------------------------------------------
+-- 4) PROCEDIMIENTOS Y FUNCIONES
+-- ----------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION fn_crear_cliente_rapido(
+    p_tipo_documento tipo_documento_cliente,
+    p_numero_documento VARCHAR,
+    p_nombres VARCHAR,
+    p_apellidos VARCHAR,
+    p_telefono VARCHAR DEFAULT NULL,
+    p_id_banco_billetera UUID DEFAULT NULL,
+    p_nro_cuenta VARCHAR DEFAULT NULL,
+    p_id_banco_cuenta UUID DEFAULT NULL,
+    p_created_by UUID DEFAULT NULL
+) RETURNS UUID AS $$
+DECLARE
+    v_id_cliente UUID;
+BEGIN
+    -- 1. Insertar el cliente
+    INSERT INTO clientes(tipo_documento, numero_documento, nombres, apellidos, created_by, updated_by)
+    VALUES (p_tipo_documento, p_numero_documento, p_nombres, p_apellidos, p_created_by, p_created_by)
+    RETURNING id_cliente INTO v_id_cliente;
+
+    -- 2. Insertar billetera si hay teléfono y banco
+    IF p_telefono IS NOT NULL AND p_telefono <> '' AND p_id_banco_billetera IS NOT NULL THEN
+        INSERT INTO billeteras_digitales(id_cliente, id_banco, numero_telefono, created_by, updated_by)
+        VALUES (v_id_cliente, p_id_banco_billetera, p_telefono, p_created_by, p_created_by);
+    END IF;
+
+    -- 3. Insertar cuenta si hay número de cuenta y banco
+    IF p_nro_cuenta IS NOT NULL AND p_nro_cuenta <> '' AND p_id_banco_cuenta IS NOT NULL THEN
+        INSERT INTO cuentas_cliente(id_cliente, id_banco, numero_cuenta, created_by, updated_by)
+        VALUES (v_id_cliente, p_id_banco_cuenta, p_nro_cuenta, p_created_by, p_created_by);
+    END IF;
+
+    RETURN v_id_cliente;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;

@@ -26,9 +26,9 @@ const ReceptorRemesas = () => {
               </CButton>
             </CCardHeader>
             <CCardBody>
-              <p className="text-medium-emphasis small">
+              <div className="text-medium-emphasis small">
                 <TablaRemesasDia refreshKey={refreshKey} />
-              </p>
+              </div>
 
               {/* Aquí irá el componente TablaRemesasDia más adelante */}
             </CCardBody>
@@ -36,7 +36,13 @@ const ReceptorRemesas = () => {
         </CCol>
       </CRow>
       {/* Aquí insertaremos el componente PanelNuevaRemesa pasándole la prop 'visible' y 'setVisible' */}
-      {visible && <PanelNuevaRemesa visible={visible} setVisible={setVisible} onGuardadoExitoso={handleRemesaGuardada} />}
+      {visible && (
+        <PanelNuevaRemesa
+          visible={visible}
+          setVisible={setVisible}
+          onGuardadoExitoso={handleRemesaGuardada}
+        />
+      )}
     </>
   )
 }

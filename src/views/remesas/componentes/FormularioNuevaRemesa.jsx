@@ -40,7 +40,7 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
       try {
         const sucursales = await branchService.listarSucursales(token)
         // Filtramos para que no se pueda enviar dinero a la misma sucursal
-        const filtradas = sucursales.filter(s => s.id_sucursal !== SUCURSAL_ORIGEN_ID && s.activo)
+        const filtradas = sucursales.filter((s) => s.id_sucursal !== SUCURSAL_ORIGEN_ID && s.activo)
         setSucursalesDisponibles(filtradas)
       } catch (error) {
         console.error('Error al cargar sucursales:', error)
@@ -87,9 +87,9 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
     try {
       // Guardar en base de datos
       const idRemesa = await remesasService.guardarRemesa(token, payload)
-      
+
       alert(`¡Remesa registrada con éxito!\nID de Transacción: ${idRemesa}`)
-      
+
       // Opcional: Aquí podríamos limpiar el formulario o redirigir al comprobante
       setMonto('')
       setComision('')
@@ -110,7 +110,7 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
     <CForm onSubmit={handleGuardarRemesa}>
       {/* SECCIÓN 1: Actores de la remesa */}
       <h6 className="text-medium-emphasis mb-3">1. Datos de los Clientes</h6>
-      <CCard className="mb-4 bg-light">
+      <CCard className="mb-4">
         <CCardBody>
           {/* Reutilizamos el buscador para el Remitente */}
           <BuscadorCliente

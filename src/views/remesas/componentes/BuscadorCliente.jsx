@@ -1,9 +1,16 @@
 import React, { useState } from 'react'
 import { buscarCliente } from '../../../services/clientesService'
-import { CInputGroup, CFormInput, CButton, CAlert, CFormSelect, CSpinner } from '@coreui/react'
+import { CInputGroup, CFormInput, CButton, CAlert, CFormSelect, CSpinner, CFormLabel } from '@coreui/react'
 import ModalCreacionRapidaClientes from '../../clientes/componentes/ModalCreacionRapidaClientes'
 import { useSession } from '../../../hooks/useSession'
-import { isValidDNI, isValidPhone, isValidCuenta, isPartialDNI, isPartialPhone, isPartialCuenta } from '../../../utils/validaciones'
+import {
+  isValidDNI,
+  isValidPhone,
+  isValidCuenta,
+  isPartialDNI,
+  isPartialPhone,
+  isPartialCuenta,
+} from '../../../utils/validaciones'
 
 const BuscadorCliente = ({ label, onClienteSeleccionado }) => {
   const [busqueda, setBusqueda] = useState('')
@@ -29,7 +36,7 @@ const BuscadorCliente = ({ label, onClienteSeleccionado }) => {
     if (tipoBusqueda === 'DNI' && !isPartialDNI(val)) return
     if (tipoBusqueda === 'TELEFONO' && !isPartialPhone(val)) return
     if (tipoBusqueda === 'CUENTA' && !isPartialCuenta(val)) return
-    
+
     setBusqueda(val)
   }
 
@@ -77,7 +84,7 @@ const BuscadorCliente = ({ label, onClienteSeleccionado }) => {
 
   return (
     <div className="mb-3">
-      <label className="form-label">{label}</label>
+      <CFormLabel>{label}</CFormLabel>
       <CInputGroup>
         <CInputGroup>
           {/* Selector de Tipo de Búsqueda */}
@@ -96,52 +103,48 @@ const BuscadorCliente = ({ label, onClienteSeleccionado }) => {
             value={busqueda}
             onChange={handleBusquedaChange}
             onKeyDown={(e) => e.key === 'Enter' && handleBuscar()}
-          /><CButton type="button" color="secondary" onClick={handleBuscar} disabled={cargando}>
+          />
+          <CButton type="button" color="secondary" onClick={handleBuscar} disabled={cargando}>
             {cargando ? <CSpinner size="sm" /> : 'Buscar'}
           </CButton>
         </CInputGroup>
 
-        {/*        <CFormInput
-          placeholder="Buscar por DNI, Nombre, Teléfono o Cuenta..."
-          value={busqueda}
-          onChange={(e) => setBusqueda(e.target.value)}
-        /> */}
         {/* MOSTRAMOS SELECTS SOLO SI ENCONTRAMOS AL CLIENTE */}
         {clienteEncontrado && (
           <div className="mt-3">
             {/* Solo mostrar si tiene cuentas y si el tipo de búsqueda aplica */}
-            {(tipoBusqueda === 'DNI' || tipoBusqueda === 'CUENTA') && clienteEncontrado.cuentas && clienteEncontrado.cuentas.length > 0 && (
-              <div className="mb-2">
-                <CFormSelect size="sm">
-                  <option>Seleccione una cuenta (Opcional)</option>
-                  {clienteEncontrado.cuentas.map((cuenta) => (
-                    <option key={cuenta.id_cuenta} value={cuenta.id_cuenta}>
-                      {cuenta.abreviatura_banco} - {cuenta.numero_cuenta}
-                    </option>
-                  ))}
-                </CFormSelect>
-              </div>
-            )}
+            {(tipoBusqueda === 'DNI' || tipoBusqueda === 'CUENTA') &&
+              clienteEncontrado.cuentas &&
+              clienteEncontrado.cuentas.length > 0 && (
+                <div className="mb-2">
+                  <CFormSelect size="sm">
+                    <option>Seleccione una cuenta (Opcional)</option>
+                    {clienteEncontrado.cuentas.map((cuenta) => (
+                      <option key={cuenta.id_cuenta} value={cuenta.id_cuenta}>
+                        {cuenta.abreviatura_banco} - {cuenta.numero_cuenta}
+                      </option>
+                    ))}
+                  </CFormSelect>
+                </div>
+              )}
 
             {/* Solo mostrar si tiene billeteras y si el tipo de búsqueda aplica */}
-            {(tipoBusqueda === 'DNI' || tipoBusqueda === 'TELEFONO') && clienteEncontrado.billeteras && clienteEncontrado.billeteras.length > 0 && (
-              <div className="mb-2">
-                <CFormSelect size="sm">
-                  <option>Seleccione una billetera (Opcional)</option>
-                  {clienteEncontrado.billeteras.map((billetera) => (
-                    <option key={billetera.id_billetera} value={billetera.id_billetera}>
-                      {billetera.abreviatura_banco} - {billetera.numero_telefono}
-                    </option>
-                  ))}
-                </CFormSelect>
-              </div>
-            )}
+            {(tipoBusqueda === 'DNI' || tipoBusqueda === 'TELEFONO') &&
+              clienteEncontrado.billeteras &&
+              clienteEncontrado.billeteras.length > 0 && (
+                <div className="mb-2">
+                  <CFormSelect size="sm">
+                    <option>Seleccione una billetera (Opcional)</option>
+                    {clienteEncontrado.billeteras.map((billetera) => (
+                      <option key={billetera.id_billetera} value={billetera.id_billetera}>
+                        {billetera.abreviatura_banco} - {billetera.numero_telefono}
+                      </option>
+                    ))}
+                  </CFormSelect>
+                </div>
+              )}
           </div>
         )}
-
-        {/*         <CButton type="button" color="secondary" onClick={handleBuscar} disabled={cargando}>
-          {cargando ? <CSpinner size="sm" /> : 'Buscar'}
-        </CButton> */}
       </CInputGroup>
 
       {/* Si hay un mensaje, lo mostramos debajo del input */}

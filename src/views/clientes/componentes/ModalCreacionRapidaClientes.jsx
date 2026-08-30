@@ -12,6 +12,7 @@ import {
   CRow,
   CCol,
   CAlert,
+  CSpinner,
 } from '@coreui/react'
 
 // Importa las utilidades (ajusta la ruta según la ubicación de tu componente)
@@ -25,6 +26,7 @@ import {
   isValidNameOrLastName,
   isValidCuenta,
 } from '../../../utils/validaciones'
+import { crearClienteRapido } from '../../../services/clientesService'
 
 const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar }) => {
   // Estados para cada campo del formulario
@@ -34,8 +36,9 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar }) => {
   const [telefono, setTelefono] = useState('')
   const [nroCuenta, setNroCuenta] = useState('')
   const [errorMensaje, setErrorMensaje] = useState('')
+  const [cargando, setCargando] = useState(false)
 
-  const handleGuardar = () => {
+  const handleGuardar = async () => {
     // 1. Limpiamos cualquier error previo
     setErrorMensaje('')
     // 2. Validamos campos obligatorios
@@ -61,27 +64,37 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar }) => {
       return
     }
 
-    // Aquí empaquetamos los datos y los enviamos al padre
-    const nuevoCliente = {
-      dni,
-      nombres,
-      apellidos,
-      telefono,
-      nroCuenta,
-    }
+    try {
+      setCargando(true)
+      setErrorMensaje('')
 
-    // Si el padre nos pasó la función, la ejecutamos
-    if (onGuardar) {
-      onGuardar(nuevoCliente)
-    }
+      // Llamamos al servicio de Supabase
+      const nuevoCliente = await crearClienteRapido({
+        dni,
+        nombres,
+        apellidos,
+        telefono,
+        nroCuenta,
+      })
 
-    // Limpiamos el formulario y cerramos el modal
-    setDni('')
-    setNombres('')
-    setApellidos('')
-    setTelefono('')
-    setNroCuenta('')
-    setVisible(false)
+      // Si el padre nos pasó la función, le enviamos el cliente ya creado (con su ID)
+      if (onGuardar) {
+        onGuardar(nuevoCliente)
+      }
+
+      // Limpiamos el formulario y cerramos el modal
+      setDni('')
+      setNombres('')
+      setApellidos('')
+      setTelefono('')
+      setNroCuenta('')
+      setVisible(false)
+    } catch (error) {
+      console.error('Error al guardar cliente:', error)
+      setErrorMensaje(error.message || 'Ocurrió un error inesperado al guardar el cliente.')
+    } finally {
+      setCargando(false) // Siempre quitamos el estado de carga al finalizar, haya error o no
+    }
   }
 
   return (
@@ -158,11 +171,12 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar }) => {
         </CForm>
       </CModalBody>
       <CModalFooter>
-        <CButton color="secondary" onClick={() => setVisible(false)}>
+        <CButton color="secondary" onClick={() => setVisible(false)} disabled={cargando}>
           Cancelar
         </CButton>
-        <CButton color="primary" onClick={handleGuardar}>
-          Guardar Cliente
+        <CButton color="primary" onClick={handleGuardar} disabled={cargando}>
+          {cargando ? <CSpinner size="sm" className="me-2" /> : null}
+          {cargando ? 'Guardando...' : 'Guardar Cliente'}
         </CButton>
       </CModalFooter>
     </CModal>

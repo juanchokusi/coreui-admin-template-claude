@@ -1,5 +1,27 @@
 import { supabase } from './supabase'
 
+// Exportamos función para listar los últimos 100 clientes con sus relaciones
+// Exportamos función para listar los últimos 100 clientes usando nuestro Procedimiento Almacenado
+// Agregamos el parámetro 'token'
+export const listarClientes = async (token = null) => {
+  try {
+    // Enviamos el token como argumento al procedimiento almacenado
+    const { data, error } = await supabase.rpc('sp_listar_clientes', {
+      p_token: token,
+    })
+
+    if (error) {
+      console.error('Error al ejecutar sp_listar_clientes:', error)
+      return []
+    }
+
+    return data
+  } catch (error) {
+    console.error('Error de red al listar clientes:', error)
+    return []
+  }
+}
+
 // Exportamos una función asíncrona que recibe el "termino", el "tipoBusqueda" y el "token"
 export const buscarCliente = async (termino, tipoBusqueda = 'DNI', token = null) => {
   try {
@@ -67,5 +89,42 @@ export const crearClienteRapido = async (datosCliente, empleadoId = null) => {
   } catch (error) {
     console.error('Error de red o ejecución:', error)
     return { exito: false, mensaje: 'Ocurrió un error inesperado al guardar.' }
+  }
+}
+// Función para crear o actualizar un cliente y sus relaciones (billeteras y cuentas) mediante RPC
+export const guardarCliente = async (datosCliente, token) => {
+  try {
+    // 1. Preparamos el payload del Cliente principal (quitando los arrays)
+    const payloadCliente = {
+      tipo_cliente: datosCliente.tipo_cliente,
+      tipo_documento: datosCliente.tipo_documento,
+      numero_documento: datosCliente.numero_documento,
+      nombres: datosCliente.tipo_cliente === 'NATURAL' ? datosCliente.nombres : null,
+      apellidos: datosCliente.tipo_cliente === 'NATURAL' ? datosCliente.apellidos : null,
+      razon_social: datosCliente.tipo_cliente === 'JURIDICA' ? datosCliente.razon_social : null,
+      nombre_comercial:
+        datosCliente.tipo_cliente === 'JURIDICA' ? datosCliente.nombre_comercial : null,
+      digito_verificador:
+        datosCliente.tipo_cliente === 'JURIDICA' ? datosCliente.digito_verificador : null,
+      direccion_fiscal: datosCliente.direccion_fiscal || null,
+      correo: datosCliente.correo || null,
+      telefono_fijo: datosCliente.telefono_fijo || null,
+      ...(datosCliente.id_cliente ? { id_cliente: datosCliente.id_cliente } : {}),
+    }
+
+    // 2. Ejecutamos el Procedimiento Almacenado
+    const { data, error } = await supabase.rpc('sp_guardar_cliente_completo', {
+      p_token: token,
+      p_cliente: payloadCliente,
+      p_billeteras: datosCliente.billeteras || [],
+      p_cuentas: datosCliente.cuentas || [],
+    })
+
+    if (error) throw error
+
+    return { exito: true, data: data }
+  } catch (error) {
+    console.error('Error al guardar cliente completo:', error)
+    return { exito: false, mensaje: error.message }
   }
 }

@@ -86,6 +86,18 @@ export const isPartialPhone = (val) => {
   return regex.test(val)
 }
 
+// Valida un teléfono de exactamente 9 dígitos (para billeteras)
+export const isValidPhone9 = (val) => {
+  const regex = /^\d{9}$/
+  return regex.test(val)
+}
+
+// Permite evaluar en tiempo real un teléfono de exactamente 9 dígitos
+export const isPartialPhone9 = (val) => {
+  const regex = /^\d{0,9}$/
+  return regex.test(val)
+}
+
 // Valida que el RUC sea numérico y tenga exactamente 11 caracteres
 export const isValidRUC = (ruc) => {
   const rucRegex = /^\d{11}$/
@@ -98,14 +110,19 @@ export const isPartialRUC = (val) => {
   return regex.test(val)
 }
 
-// Valida número de cuenta: solo números, guiones y espacios
+// Valida número de cuenta: solo números y guiones, mínimo 10, máximo 30
 export const isValidCuenta = (cuenta) => {
-  const cuentaRegex = /^[0-9\s-]+$/
+  const cuentaRegex = /^[0-9-]{10,30}$/
   return cuentaRegex.test(cuenta)
 }
 
-// Permite evaluar en tiempo real la construcción de la cuenta
+// Permite evaluar en tiempo real la construcción de la cuenta (números y guiones, máximo 30)
 export const isPartialCuenta = (val) => {
-  const regex = /^[0-9\s-]*$/
+  const regex = /^[0-9-]{0,30}$/
+  return regex.test(val)
+}
+// Permite evaluar en tiempo real la construcción de un dígito verificador (solo 1 número)
+export const isPartialDigitoVerificador = (val) => {
+  const regex = /^\d{0,1}$/
   return regex.test(val)
 }

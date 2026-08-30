@@ -1,6 +1,21 @@
 # Registro de Contexto Diario
 
-## [2026-08-28]
+## [2026-08-28] (Sesión Noche)
+- **Cambios implementados**:
+  - Se completó la integración del Modal de Creación Rápida con Supabase (CSpinner, try/catch, validaciones).
+  - Se modificó la BD (usando ALTER TABLE) para añadir el tipo `tipo_cliente_enum` y campos para clientes B2B (razón social, nombre comercial) haciendo opcionales los nombres.
+  - Se configuró la vista base del CRUD completo de Clientes (`AdminClientes.jsx`) obteniendo los primeros 100 registros.
+  - Se extrajo la lógica del formulario lateral a un componente independiente `SidebarCliente.jsx` (basado en `COffcanvas`).
+  - Se configuró `.eslintrc` (`eslint.config.mjs`) para silenciar errores bloqueantes de Prettier durante el desarrollo.
+- **Decisiones técnicas/arquitectónicas**:
+  - El formulario principal de Clientes será un Sidebar lateral deslizable (`COffcanvas`) en lugar de un Modal, para disponer de más espacio vertical cuando se integren cuentas y billeteras.
+  - Componentización: `SidebarCliente.jsx` gestiona su estado de campos internamente de forma dinámica dependiendo del tipo de cliente (NATURAL / JURIDICA).
+- **Bloqueos/Advertencias**:
+  - La interfaz base del Sidebar ya está lista pero el botón "Guardar" aún no ejecuta las funciones del backend.
+- **Punto de partida exacto para mañana**:
+  - Arrancar desarrollando la lógica de guardado dentro de `SidebarCliente.jsx`, validar su inserción correcta en BD y luego proceder con la **Fase 3** (Agregar lista de billeteras y cuentas bancarias al final de ese mismo sidebar).
+
+## [2026-08-28] (Sesión Tarde)
 - **Cambios implementados**:
   - Se agregó la función `fn_crear_cliente_rapido` en el script SQL para insertar clientes de manera atómica con sus billeteras o cuentas.
   - Se implementaron validaciones en tiempo real (onChange) en `ModalCreacionRapidaClientes` usando funciones como `isPartialDNI`.

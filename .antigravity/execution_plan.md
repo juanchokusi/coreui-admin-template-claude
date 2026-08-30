@@ -1,13 +1,13 @@
 # Plan de Ejecución - Sistema de Remesas
 
-## Tareas de la sesión actual (Creación Rápida de Clientes)
-- [x] 1. Agregar función `fn_crear_cliente_rapido` en BD
-- [x] 2. Refactorizar `ModalCreacionRapidaClientes` (Importar validaciones y validación parcial en onChange)
-- [x] 3. Refactorizar `ModalCreacionRapidaClientes` (Manejar validaciones en handleGuardar y errores con `CAlert`)
-- [/] 4. Refactorizar `ModalCreacionRapidaClientes` (Conectar con servicio asíncrono y manejar estado de carga)
-- [ ] 5. Probar la creación rápida de cliente
+## Tareas de la sesión actual (Gestión de Clientes - CRUD Completo)
+- [x] 1. Crear el esquema de tabla base para AdminClientes.jsx y listar clientes (Límite 100).
+- [x] 2. Modificar el esquema de BD (`clientes`) para soportar Personas Naturales y Jurídicas (Razón Social, ENUMs).
+- [x] 3. Cambiar de CModal a COffcanvas (Sidebar) para el formulario principal.
+- [x] 4. Extraer el formulario del sidebar a su propio componente (`SidebarCliente.jsx`).
+- [/] 5. Conectar el botón guardar de `SidebarCliente.jsx` con Supabase (`crearCliente` / `actualizarCliente`).
 
 ## Tareas prioritarias para la siguiente sesión
-1. Finalizar la conexión del `ModalCreacionRapidaClientes` con el servicio asíncrono `crearClienteRapido` implementando el estado de `cargando` y ejecutando la solicitud.
-2. Probar la inserción completa desde la interfaz y verificar que retorne el UUID en Supabase.
-3. Actualizar `BuscadorCliente.jsx` para que reaccione al nuevo cliente creado.
+1. Finalizar la lógica de guardado en `SidebarCliente.jsx` (recibir datos, validar y enviar al servicio de Supabase).
+2. Desarrollar la **Fase 3**: Ampliar `SidebarCliente.jsx` para gestionar Billeteras Digitales y Cuentas Bancarias del cliente desde el mismo panel lateral.
+3. Habilitar la búsqueda y filtrado en tiempo real en la tabla de `AdminClientes.jsx`.

@@ -1,6 +1,14 @@
 import React, { useState } from 'react'
 import { buscarCliente } from '../../../services/clientesService'
-import { CInputGroup, CFormInput, CButton, CAlert, CFormSelect, CSpinner, CFormLabel } from '@coreui/react'
+import {
+  CInputGroup,
+  CFormInput,
+  CButton,
+  CAlert,
+  CFormSelect,
+  CSpinner,
+  CFormLabel,
+} from '@coreui/react'
 import ModalCreacionRapidaClientes from '../../clientes/componentes/ModalCreacionRapidaClientes'
 import { useSession } from '../../../hooks/useSession'
 import {

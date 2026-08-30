@@ -34,7 +34,7 @@ export const remesasService = {
 
   listarRemesasDelDia: async (token) => {
     if (!token) throw new Error('No hay token de sesión para listar remesas.')
-    
+
     const { data, error } = await supabase.rpc('sp_listar_remesas_dia', {
       p_token: token,
     })
@@ -42,7 +42,7 @@ export const remesasService = {
     if (error) {
       throw new Error(error.message || 'Error al listar las remesas del día.')
     }
-    
+
     return data
-  }
+  },
 }

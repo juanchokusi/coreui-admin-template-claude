@@ -210,3 +210,218 @@ BEGIN
     RETURN v_id_cliente;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- sp_listar_clientes
+-- Lista todos los clientes con sus billeteras y cuentas en formato JSON (Ignora RLS temporalmente para lectura)
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_listar_clientes(p_token UUID)
+RETURNS TABLE (
+    id_cliente uuid,
+    tipo_cliente tipo_cliente_enum,
+    tipo_documento tipo_documento_cliente,
+    numero_documento varchar,
+    nombres varchar,
+    apellidos varchar,
+    razon_social varchar,
+    nombre_comercial varchar,
+    direccion_fiscal varchar,
+    correo varchar,
+    digito_verificador varchar,
+    telefono_fijo varchar,
+    billeteras_digitales json,
+    cuentas_cliente json
+) AS $$
+DECLARE
+    v_empleado UUID;
+BEGIN
+    -- Validar sesión antes de permitir la consulta
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    RETURN QUERY
+    SELECT 
+        c.id_cliente,
+        c.tipo_cliente,
+        c.tipo_documento,
+        c.numero_documento,
+        c.nombres,
+        c.apellidos,
+        c.razon_social,
+        c.nombre_comercial,
+        c.direccion_fiscal,
+        c.correo,
+        c.digito_verificador,
+        c.telefono_fijo,
+        (
+            SELECT COALESCE(json_agg(json_build_object(
+                'id_billetera', bd.id_billetera, 
+                'numero_telefono', bd.numero_telefono,
+                'id_banco', bd.id_banco,
+                'banco', b.abreviatura
+            )), '[]'::json)
+            FROM billeteras_digitales bd
+            LEFT JOIN bancos b ON b.id_banco = bd.id_banco
+            WHERE bd.id_cliente = c.id_cliente
+        ) AS billeteras_digitales,
+        (
+            SELECT COALESCE(json_agg(json_build_object(
+                'id_cuenta_cliente', cc.id_cuenta_cliente, 
+                'numero_cuenta', cc.numero_cuenta,
+                'id_banco', cc.id_banco,
+                'banco', b.abreviatura
+            )), '[]'::json)
+            FROM cuentas_cliente cc
+            LEFT JOIN bancos b ON b.id_banco = cc.id_banco
+            WHERE cc.id_cliente = c.id_cliente
+        ) AS cuentas_cliente
+    FROM clientes c
+    ORDER BY c.created_at DESC
+    LIMIT 100;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- sp_guardar_cliente_completo
+-- Guarda un cliente, sus billeteras y cuentas saltando RLS mediante validación de token
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_guardar_cliente_completo(
+    p_token UUID,
+    p_cliente JSON,
+    p_billeteras JSON,
+    p_cuentas JSON
+) RETURNS JSON AS $$
+DECLARE
+    v_empleado UUID;
+    v_id_cliente UUID;
+    b JSON;
+    c JSON;
+BEGIN
+    -- 1. Validar sesión
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    -- 2. Upsert Cliente
+    v_id_cliente := COALESCE((p_cliente->>'id_cliente')::UUID, gen_random_uuid());
+
+    INSERT INTO clientes (
+        id_cliente, tipo_cliente, tipo_documento, numero_documento, 
+        nombres, apellidos, razon_social, nombre_comercial, digito_verificador, 
+        direccion_fiscal, correo, telefono_fijo, created_by, updated_by
+    ) VALUES (
+        v_id_cliente,
+        (p_cliente->>'tipo_cliente')::tipo_cliente_enum,
+        (p_cliente->>'tipo_documento')::tipo_documento_cliente,
+        p_cliente->>'numero_documento',
+        p_cliente->>'nombres',
+        p_cliente->>'apellidos',
+        p_cliente->>'razon_social',
+        p_cliente->>'nombre_comercial',
+        p_cliente->>'digito_verificador',
+        p_cliente->>'direccion_fiscal',
+        p_cliente->>'correo',
+        p_cliente->>'telefono_fijo',
+        v_empleado, v_empleado
+    )
+    ON CONFLICT (id_cliente) DO UPDATE SET
+        tipo_documento = EXCLUDED.tipo_documento,
+        numero_documento = EXCLUDED.numero_documento,
+        tipo_cliente = EXCLUDED.tipo_cliente,
+        nombres = EXCLUDED.nombres,
+        apellidos = EXCLUDED.apellidos,
+        razon_social = EXCLUDED.razon_social,
+        nombre_comercial = EXCLUDED.nombre_comercial,
+        digito_verificador = EXCLUDED.digito_verificador,
+        direccion_fiscal = EXCLUDED.direccion_fiscal,
+        correo = EXCLUDED.correo,
+        telefono_fijo = EXCLUDED.telefono_fijo,
+        updated_by = v_empleado
+    RETURNING id_cliente INTO v_id_cliente;
+
+    -- 3. Billeteras
+    IF p_billeteras IS NOT NULL THEN
+        -- Eliminar las billeteras que ya no vienen en el JSON
+        DELETE FROM billeteras_digitales
+        WHERE id_cliente = v_id_cliente
+        AND id_billetera NOT IN (
+            SELECT (el->>'id_billetera')::UUID
+            FROM json_array_elements(p_billeteras) el
+            WHERE el->>'id_billetera' IS NOT NULL
+        );
+
+        IF json_array_length(p_billeteras) > 0 THEN
+            FOR b IN SELECT * FROM json_array_elements(p_billeteras)
+            LOOP
+                INSERT INTO billeteras_digitales (
+                    id_billetera, id_cliente, id_banco, numero_telefono, created_by, updated_by
+                ) VALUES (
+                    COALESCE((b->>'id_billetera')::UUID, gen_random_uuid()),
+                    v_id_cliente,
+                    (b->>'id_banco')::UUID,
+                    b->>'numero_telefono',
+                    v_empleado, v_empleado
+                )
+                ON CONFLICT (id_billetera) DO UPDATE SET
+                    id_banco = EXCLUDED.id_banco,
+                    numero_telefono = EXCLUDED.numero_telefono,
+                    updated_by = v_empleado;
+            END LOOP;
+        END IF;
+    END IF;
+
+    -- 4. Cuentas
+    IF p_cuentas IS NOT NULL THEN
+        -- Eliminar las cuentas que ya no vienen en el JSON
+        DELETE FROM cuentas_cliente
+        WHERE id_cliente = v_id_cliente
+        AND id_cuenta_cliente NOT IN (
+            SELECT (el->>'id_cuenta_cliente')::UUID
+            FROM json_array_elements(p_cuentas) el
+            WHERE el->>'id_cuenta_cliente' IS NOT NULL
+        );
+
+        IF json_array_length(p_cuentas) > 0 THEN
+            FOR c IN SELECT * FROM json_array_elements(p_cuentas)
+            LOOP
+                INSERT INTO cuentas_cliente (
+                    id_cuenta_cliente, id_cliente, id_banco, numero_cuenta, created_by, updated_by
+                ) VALUES (
+                    COALESCE((c->>'id_cuenta_cliente')::UUID, gen_random_uuid()),
+                    v_id_cliente,
+                    (c->>'id_banco')::UUID,
+                    c->>'numero_cuenta',
+                    v_empleado, v_empleado
+                )
+                ON CONFLICT (id_cuenta_cliente) DO UPDATE SET
+                    id_banco = EXCLUDED.id_banco,
+                    numero_cuenta = EXCLUDED.numero_cuenta,
+                    updated_by = v_empleado;
+            END LOOP;
+        END IF;
+    END IF;
+
+    RETURN json_build_object('exito', true, 'id_cliente', v_id_cliente);
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- sp_listar_bancos
+-- Lista los bancos activos saltando RLS mediante validación de token
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_listar_bancos(p_token UUID)
+RETURNS TABLE (
+    id_banco UUID,
+    nombre VARCHAR,
+    abreviatura VARCHAR
+) AS $$
+DECLARE
+    v_empleado UUID;
+BEGIN
+    -- Validar sesión
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    RETURN QUERY
+    SELECT b.id_banco, b.nombre, b.abreviatura
+    FROM bancos b
+    WHERE b.activo = true
+    ORDER BY b.nombre ASC;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;

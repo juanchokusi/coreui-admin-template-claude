@@ -10,6 +10,7 @@ const EmployeeAdmin = React.lazy(() => import('./views/admin/EmployeeAdmin'))
 const BranchAdmin = React.lazy(() => import('./views/admin/BranchAdmin'))
 const CompanyAdmin = React.lazy(() => import('./views/admin/CompanyAdmin'))
 const ReceptorRemesas = React.lazy(() => import('./views/remesas/ReceptorRemesas'))
+const AdminClientes = React.lazy(() => import('./views/clientes/AdminClientes'))
 
 // Componentes de Página Completa (Rutas Públicas)
 const Login = React.lazy(() => import('./views/pages/login/Login'))
@@ -42,7 +43,7 @@ export const protectedRoutes = [
   { path: '/caja/asignacion-agente-sucursal', name: 'Asignar Agente a Sucursal', element: Blank },
 
   // Clientes
-  { path: '/clientes/gestion', name: 'Gestión de Clientes', element: Blank },
+  { path: '/clientes/gestion', name: 'Gestión de Clientes', element: AdminClientes },
 
   // Control de Personal (RH)
   { path: '/rh/marcaciones', name: 'Mis Marcaciones', element: Blank },

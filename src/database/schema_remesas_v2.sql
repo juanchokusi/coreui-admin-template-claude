@@ -42,14 +42,23 @@ create table bancos (
 );
 comment on table bancos is 'Catálogo maestro de entidades bancarias.';
 
+create type tipo_cliente_enum as enum ('NATURAL', 'JURIDICA');
+
 -- Clientes (Remitentes / Beneficiarios externos)
 create table clientes (
     id_cliente      uuid primary key default gen_random_uuid(),
     /* id_empresa      uuid not null references empresas(id_empresa) on delete restrict, */
+    tipo_cliente    tipo_cliente_enum not null default 'NATURAL',
     tipo_documento  tipo_documento_cliente not null default 'DNI',
     numero_documento varchar(20) not null,
-    nombres         varchar(100) not null,
-    apellidos       varchar(100) not null,
+    nombres         varchar(100),
+    apellidos       varchar(100),
+    razon_social    varchar(200),
+    nombre_comercial varchar(200),
+    direccion_fiscal varchar(255),
+    correo          varchar(100),
+    telefono_fijo   varchar(20),
+    digito_verificador varchar(1),
     created_by      uuid references empleados(id_empleado),
     updated_by      uuid references empleados(id_empleado),
     created_at      timestamp not null default now(),

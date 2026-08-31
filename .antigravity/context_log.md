@@ -1,5 +1,20 @@
 # Registro de Contexto Diario
 
+## [2026-08-30] (Sesión Actual)
+- **Cambios implementados**:
+  - Se reconstruyó `ModalCreacionRapidaClientes.jsx` transformándolo de un formulario básico a uno completo que soporta distintos tipos de documento.
+  - Se agregaron validaciones en tiempo real para todos los campos (DNI, RUC, cuentas, billeteras, dígito verificador) utilizando funciones `isPartial...`.
+  - Se implementó una interfaz dinámica dentro del modal para agregar múltiples Billeteras Digitales y Cuentas Bancarias iterando sobre arreglos locales.
+  - Se actualizó el envío de datos conectándolo con el SP completo `sp_guardar_cliente_completo`.
+  - Se modificó `BuscadorCliente.jsx` para que reciba el objeto completo simulado desde el modal y pueda autoseleccionar y mostrar los datos del cliente recién creado (incluyendo sus selects de billeteras/cuentas).
+- **Decisiones técnicas/arquitectónicas**:
+  - En lugar de realizar una nueva consulta a la BD al crear un cliente rápidamente, se optó por construir el objeto del cliente con los estados locales y un ID temporal/devuelto, optimizando la comunicación hijo-padre y evitando latencia innecesaria.
+  - Se decidió no duplicar validaciones asíncronas pesadas, sino apoyar fuertemente el input con Regex parciales en tiempo real.
+- **Bloqueos/Advertencias**:
+  - Se identificó y resolvió un error común de React (`ReferenceError`) donde la aplicación colapsa (pantalla blanca) por mantener referencias a variables de estado (`nroCuenta`) que habían sido eliminadas.
+- **Punto de partida exacto para mañana**:
+  - Retomar el flujo en `AdminClientes.jsx`, específicamente implementando el guardado final en `SidebarCliente.jsx` (que usa una estructura idéntica a la que acabamos de terminar) y dotando a la tabla principal de funcionalidades reales (búsqueda y edición).
+
 ## [2026-08-28] (Sesión Noche)
 - **Cambios implementados**:
   - Se completó la integración del Modal de Creación Rápida con Supabase (CSpinner, try/catch, validaciones).

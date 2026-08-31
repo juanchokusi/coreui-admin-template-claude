@@ -80,11 +80,23 @@ create table cuentas_cliente (
 );
 comment on table cuentas_cliente is 'Cuentas bancarias asociadas a un cliente externo para el cobro de remesas.';
 
+-- Billeteras
+create table billeteras (
+    id_billetera    uuid primary key default gen_random_uuid(),
+    nombre          varchar(100) not null,
+    activo          boolean not null default true,
+    created_by      uuid references empleados(id_empleado),
+    updated_by      uuid references empleados(id_empleado),
+    created_at      timestamp not null default now(),
+    updated_at      timestamp not null default now()
+);
+comment on table billeteras is 'Catálogo maestro de billeteras digitales.';
+
 -- Billeteras Digitales de Clientes
 create table billeteras_digitales (
-    id_billetera    uuid primary key default gen_random_uuid(),
+    id_billetera_digital uuid primary key default gen_random_uuid(),
     id_cliente      uuid not null references clientes(id_cliente) on delete cascade,
-    id_banco        uuid not null references bancos(id_banco),
+    id_billetera    uuid not null references billeteras(id_billetera),
     numero_telefono varchar(20) not null,
     created_by      uuid references empleados(id_empleado),
     updated_by      uuid references empleados(id_empleado),
@@ -284,7 +296,7 @@ create table remesas (
     estado          estado_remesa not null default 'REGISTRADA',
     modo_entrega    modo_entrega_remesa not null,
     id_cuenta_cliente uuid references cuentas_cliente(id_cuenta_cliente),
-    id_billetera_digital uuid references billeteras_digitales(id_billetera),
+    id_billetera_digital uuid references billeteras_digitales(id_billetera_digital),
     observacion     varchar(200),
     created_by      uuid references empleados(id_empleado),
     updated_by      uuid references empleados(id_empleado),
@@ -343,6 +355,9 @@ create trigger trg_updated_at_clientes
 
 create trigger trg_updated_at_cuentas_cliente
     before update on cuentas_cliente for each row execute function fn_set_updated_at();
+
+create trigger trg_updated_at_billeteras
+    before update on billeteras for each row execute function fn_set_updated_at();
 
 create trigger trg_updated_at_billeteras_digitales
     before update on billeteras_digitales for each row execute function fn_set_updated_at();

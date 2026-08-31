@@ -1,5 +1,4 @@
-import React, { useState } from 'react'
-// Agrega CAlert a la lista de importaciones de @coreui/react
+import React, { useState, useEffect } from 'react'
 import {
   CModal,
   CModalHeader,
@@ -9,98 +8,194 @@ import {
   CButton,
   CForm,
   CFormInput,
+  CFormSelect,
   CRow,
   CCol,
   CAlert,
   CSpinner,
 } from '@coreui/react'
 
-// Importa las utilidades (ajusta la ruta según la ubicación de tu componente)
 import {
   isPartialDNI,
-  isPartialPhone,
+  isPartialRUC,
   isPartialNameOrLastName,
+  isPartialPhone,
+  isPartialPhone9,
+  isValidPhone9,
   isPartialCuenta,
-  isValidDNI,
-  isValidPhone,
-  isValidNameOrLastName,
   isValidCuenta,
+  isValidDNI,
+  isValidNameOrLastName,
+  isPartialDigitoVerificador,
 } from '../../../utils/validaciones'
-import { crearClienteRapido } from '../../../services/clientesService'
 
-const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar }) => {
+import { guardarCliente } from '../../../services/clientesService'
+import { useSession } from '../../../hooks/useSession'
+import { supabase } from '../../../services/supabase'
+
+const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExistente }) => {
   // Estados para cada campo del formulario
-  const [dni, setDni] = useState('')
+  const { token } = useSession() // Obtenemos el token de la sesión
+
+  // 1. Datos principales
+  const [tipoDocumento, setTipoDocumento] = useState('DNI')
+  const [numeroDocumento, setNumeroDocumento] = useState('')
+  const [digitoVerificador, setDigitoVerificador] = useState('')
   const [nombres, setNombres] = useState('')
   const [apellidos, setApellidos] = useState('')
-  const [telefono, setTelefono] = useState('')
-  const [nroCuenta, setNroCuenta] = useState('')
+
+  // 2. Listas de Billeteras y Cuentas
+  const [bancosList, setBancosList] = useState([])
+  const [billeteras, setBilleteras] = useState([])
+  const [cuentas, setCuentas] = useState([])
+
+  // 3. Estados temporales (para mientras el usuario escribe y antes de pulsar "Agregar")
+  const [tempBilletera, setTempBilletera] = useState({ numero_telefono: '', id_banco: '' })
+  const [tempCuenta, setTempCuenta] = useState({ numero_cuenta: '', id_banco: '' })
+
   const [errorMensaje, setErrorMensaje] = useState('')
   const [cargando, setCargando] = useState(false)
+  // Cargar lista de bancos cuando el componente se monta
+  useEffect(() => {
+    async function fetchBancos() {
+      const { data, error } = await supabase.rpc('sp_listar_bancos', { p_token: token })
+      if (error) {
+        console.error('Error al cargar bancos mediante RPC:', error)
+      } else {
+        if (data) setBancosList(data)
+      }
+    }
+    fetchBancos()
+  }, [token])
 
+  // Cargar datos del cliente si estamos en modo edición
+  useEffect(() => {
+    if (clienteExistente && visible) {
+      setTipoDocumento(clienteExistente.tipo_documento || 'DNI')
+      setNumeroDocumento(clienteExistente.numero_documento || '')
+      setDigitoVerificador(clienteExistente.digito_verificador || '')
+      setNombres(clienteExistente.nombres || clienteExistente.razon_social || '')
+      setApellidos(clienteExistente.apellidos || '')
+      
+      setBilleteras(clienteExistente.billeteras ? clienteExistente.billeteras.map(b => ({
+        id_billetera: b.id_billetera,
+        numero_telefono: b.numero_telefono,
+        banco: b.abreviatura_banco,
+        id_banco: b.id_banco
+      })) : [])
+      
+      setCuentas(clienteExistente.cuentas ? clienteExistente.cuentas.map(c => ({
+        id_cuenta: c.id_cuenta,
+        numero_cuenta: c.numero_cuenta,
+        banco: c.abreviatura_banco,
+        id_banco: c.id_banco
+      })) : [])
+    } else if (!clienteExistente && visible) {
+      setTipoDocumento('DNI')
+      setNumeroDocumento('')
+      setDigitoVerificador('')
+      setNombres('')
+      setApellidos('')
+      setBilleteras([])
+      setCuentas([])
+    }
+  }, [clienteExistente, visible])
   const handleGuardar = async () => {
     // 1. Limpiamos cualquier error previo
     setErrorMensaje('')
-    // 2. Validamos campos obligatorios
-    if (!isValidDNI(dni)) {
+
+    // 2. Validaciones finales obligatorias
+    if (!numeroDocumento) {
+      setErrorMensaje('El número de documento es obligatorio.')
+      return
+    }
+
+    if (tipoDocumento === 'DNI' && numeroDocumento.length !== 8) {
       setErrorMensaje('El DNI debe tener exactamente 8 dígitos.')
       return
     }
-    if (!isValidNameOrLastName(nombres) || nombres.trim() === '') {
-      setErrorMensaje('Los nombres son obligatorios y no deben contener caracteres inválidos.')
+    if (tipoDocumento === 'RUC' && numeroDocumento.length !== 11) {
+      setErrorMensaje('El RUC debe tener exactamente 11 dígitos.')
       return
     }
-    if (!isValidNameOrLastName(apellidos) || apellidos.trim() === '') {
-      setErrorMensaje('Los apellidos son obligatorios y no deben contener caracteres inválidos.')
-      return
-    }
-    // 3. Validamos campos opcionales solo si el usuario escribió algo
-    if (telefono && !isValidPhone(telefono)) {
-      setErrorMensaje('El teléfono debe tener entre 9 y 12 dígitos numéricos.')
-      return
-    }
-    if (nroCuenta && !isValidCuenta(nroCuenta)) {
-      setErrorMensaje('El número de cuenta tiene un formato inválido.')
+    if (!nombres || nombres.trim() === '') {
+      setErrorMensaje(
+        tipoDocumento === 'RUC'
+          ? 'La razón social (en campo Nombres) es obligatoria.'
+          : 'Los nombres son obligatorios.',
+      )
       return
     }
 
     try {
       setCargando(true)
-      setErrorMensaje('')
 
-      // Llamamos al servicio de Supabase
-      const nuevoCliente = await crearClienteRapido({
-        dni,
-        nombres,
-        apellidos,
-        telefono,
-        nroCuenta,
-      })
-
-      // Si el padre nos pasó la función, le enviamos el cliente ya creado (con su ID)
-      if (onGuardar) {
-        onGuardar(nuevoCliente)
+      // 3. Transformamos nuestros estados al formato que espera "guardarCliente"
+      const esJuridica = tipoDocumento === 'RUC'
+      const datosCliente = {
+        id_cliente: clienteExistente ? clienteExistente.id_cliente : null,
+        tipo_cliente: esJuridica ? 'JURIDICA' : 'NATURAL',
+        tipo_documento: tipoDocumento,
+        numero_documento: numeroDocumento,
+        digito_verificador: digitoVerificador || null,
+        nombres: esJuridica ? null : nombres,
+        apellidos: esJuridica ? null : apellidos,
+        razon_social: esJuridica ? nombres : null, // Si es RUC, asume el campo Nombres como Razón Social
+        billeteras: billeteras,
+        cuentas: cuentas,
       }
 
-      // Limpiamos el formulario y cerramos el modal
-      setDni('')
-      setNombres('')
-      setApellidos('')
-      setTelefono('')
-      setNroCuenta('')
-      setVisible(false)
+      // 4. Llamamos al servicio de Supabase
+      const resultado = await guardarCliente(datosCliente, token)
+
+      if (resultado.exito) {
+        // Armamos el objeto completo para que el BuscadorCliente pueda leerlo y mostrarlo
+        const clienteCreado = {
+          id_cliente: resultado.data, // Asumimos que el SP devuelve el ID
+          tipo_documento: tipoDocumento,
+          numero_documento: numeroDocumento,
+          nombres: nombres,
+          apellidos: apellidos,
+          razon_social: esJuridica ? nombres : null,
+          billeteras: billeteras.map((b) => ({
+            id_billetera: 'temp', // ID temporal para que React no falle
+            numero_telefono: b.numero_telefono,
+            abreviatura_banco: b.banco,
+          })),
+          cuentas: cuentas.map((c) => ({
+            id_cuenta: 'temp',
+            numero_cuenta: c.numero_cuenta,
+            abreviatura_banco: c.banco,
+          })),
+        }
+        // Si el padre nos pasó la función, le enviamos el objeto completo
+        if (onGuardar) {
+          onGuardar(clienteCreado)
+        }
+
+        // Limpiamos todo al terminar
+        setNumeroDocumento('')
+        setDigitoVerificador('')
+        setNombres('')
+        setApellidos('')
+        setBilleteras([])
+        setCuentas([])
+        setVisible(false)
+      } else {
+        setErrorMensaje('Error al guardar: ' + resultado.mensaje)
+      }
     } catch (error) {
       console.error('Error al guardar cliente:', error)
       setErrorMensaje(error.message || 'Ocurrió un error inesperado al guardar el cliente.')
     } finally {
-      setCargando(false) // Siempre quitamos el estado de carga al finalizar, haya error o no
+      setCargando(false)
     }
   }
 
   return (
     <CModal visible={visible} onClose={() => setVisible(false)} alignment="center">
       <CModalHeader>
-        <CModalTitle>Creación Rápida de Cliente</CModalTitle>
+        <CModalTitle>{clienteExistente ? 'Editar Cliente' : 'Creación Rápida de Cliente'}</CModalTitle>
       </CModalHeader>
       <CModalBody>
         <CForm>
@@ -110,45 +205,69 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar }) => {
               {errorMensaje}
             </CAlert>
           )}
+          <h6 className="text-muted mb-3 border-bottom pb-2">1. Datos Básicos</h6>
           <CRow className="mb-3">
-            <CCol xs={12} md={6}>
+            <CCol xs={12} md={4}>
+              <CFormSelect
+                label="Tipo Doc."
+                value={tipoDocumento}
+                disabled={!!clienteExistente}
+                onChange={(e) => {
+                  setTipoDocumento(e.target.value)
+                  setNumeroDocumento('') // Limpiamos si cambia el tipo
+                }}
+              >
+                <option value="DNI">DNI</option>
+                <option value="CE">CE</option>
+                <option value="PASAPORTE">PASAPORTE</option>
+                <option value="RUC">RUC</option>
+              </CFormSelect>
+            </CCol>
+            <CCol xs={12} md={5}>
               <CFormInput
-                label="DNI"
-                value={dni}
+                label="Número"
+                value={numeroDocumento}
+                disabled={!!clienteExistente}
                 onChange={(e) => {
                   const val = e.target.value
-                  if (isPartialDNI(val)) setDni(val)
+                  // Validación en tiempo real dependiendo del tipo de documento seleccionado
+                  if (tipoDocumento === 'DNI' && !isPartialDNI(val)) return
+                  if (tipoDocumento === 'RUC' && !isPartialRUC(val)) return
+                  // Para CE y PASAPORTE dejamos que escriban normal o podrías crear una validación alfanumérica
+                  setNumeroDocumento(val)
                 }}
               />
             </CCol>
-            <CCol xs={12} md={6}>
+            <CCol xs={12} md={3}>
               <CFormInput
-                label="Teléfono"
-                value={telefono}
+                label="Dígito"
+                value={digitoVerificador}
+                disabled={!!clienteExistente}
+                maxLength="1"
                 onChange={(e) => {
                   const val = e.target.value
-                  if (isPartialPhone(val)) setTelefono(val)
+                  if (isPartialDigitoVerificador(val)) setDigitoVerificador(val)
                 }}
               />
             </CCol>
           </CRow>
           <CRow className="mb-3">
-            <CCol xs={12}>
+            <CCol xs={12} md={6}>
               <CFormInput
                 label="Nombres"
                 value={nombres}
+                disabled={!!clienteExistente}
                 onChange={(e) => {
                   const val = e.target.value
                   if (isPartialNameOrLastName(val)) setNombres(val)
                 }}
               />
             </CCol>
-          </CRow>
-          <CRow className="mb-3">
-            <CCol xs={12}>
+            <CCol xs={12} md={6}>
               <CFormInput
                 label="Apellidos"
                 value={apellidos}
+                disabled={!!clienteExistente && tipoDocumento !== 'RUC'}
                 onChange={(e) => {
                   const val = e.target.value
                   if (isPartialNameOrLastName(val)) setApellidos(val)
@@ -156,18 +275,174 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar }) => {
               />
             </CCol>
           </CRow>
-          <CRow>
-            <CCol xs={12}>
-              <CFormInput
-                label="Nro de Cuenta (Opcional)"
-                value={nroCuenta}
-                onChange={(e) => {
-                  const val = e.target.value
-                  if (isPartialCuenta(val)) setNroCuenta(val)
-                }}
-              />
-            </CCol>
-          </CRow>
+          {/* --- 2. BILLETERAS DIGITALES --- */}
+          <div className="mt-4">
+            <h6 className="text-muted mb-3 border-bottom pb-2">2. Billeteras Digitales</h6>
+
+            {/* Lista de billeteras agregadas */}
+            {billeteras.map((b, index) => (
+              <div
+                key={index}
+                className="d-flex justify-content-between align-items-center mb-2 p-2 rounded border"
+              >
+                <span>
+                  {b.numero_telefono} {b.banco && `- ${b.banco}`}
+                </span>
+                <CButton
+                  color="danger"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    const nuevas = billeteras.filter((_, i) => i !== index)
+                    setBilleteras(nuevas)
+                  }}
+                >
+                  Quitar
+                </CButton>
+              </div>
+            ))}
+
+            {/* Formulario temporal para añadir */}
+            <div className="p-3 rounded mb-4 border">
+              <span className="fw-semibold d-block mb-2 text-primary">Añadir nueva billetera</span>
+              <CRow>
+                <CCol xs={12} md={6} className="mb-2 mb-md-0">
+                  <CFormSelect
+                    size="sm"
+                    value={tempBilletera.id_banco}
+                    onChange={(e) =>
+                      setTempBilletera({ ...tempBilletera, id_banco: e.target.value })
+                    }
+                  >
+                    <option value="">Seleccione Banco...</option>
+                    {bancosList.map((b) => (
+                      <option key={b.id_banco} value={b.id_banco}>
+                        {b.nombre}
+                      </option>
+                    ))}
+                  </CFormSelect>
+                </CCol>
+                <CCol xs={12} md={6}>
+                  <CFormInput
+                    size="sm"
+                    placeholder="Celular (9 dígitos)"
+                    value={tempBilletera.numero_telefono}
+                    onChange={(e) => {
+                      if (isPartialPhone9(e.target.value)) {
+                        setTempBilletera({ ...tempBilletera, numero_telefono: e.target.value })
+                      }
+                    }}
+                  />
+                </CCol>
+              </CRow>
+              <div className="text-end mt-2">
+                <CButton
+                  color="success"
+                  size="sm"
+                  onClick={() => {
+                    // Validamos antes de añadir a la lista
+                    if (!tempBilletera.numero_telefono || !tempBilletera.id_banco) return
+                    if (!isValidPhone9(tempBilletera.numero_telefono)) {
+                      setErrorMensaje('El número de billetera debe tener exactamente 9 dígitos.')
+                      return
+                    }
+                    // Buscamos el nombre del banco para mostrarlo en la lista
+                    const bancoObj = bancosList.find((b) => b.id_banco === tempBilletera.id_banco)
+                    const nuevaBilletera = { ...tempBilletera, banco: bancoObj?.nombre }
+
+                    setBilleteras([...billeteras, nuevaBilletera])
+                    setTempBilletera({ numero_telefono: '', id_banco: '' }) // Limpiamos el temporal
+                    setErrorMensaje('')
+                  }}
+                >
+                  Añadir a la lista
+                </CButton>
+              </div>
+            </div>
+          </div>
+          {/* --- 3. CUENTAS BANCARIAS --- */}
+          <div className="mt-4">
+            <h6 className="text-muted mb-3 border-bottom pb-2">3. Cuentas Bancarias</h6>
+
+            {/* Lista de cuentas agregadas */}
+            {cuentas.map((c, index) => (
+              <div
+                key={index}
+                className="d-flex justify-content-between align-items-center mb-2 p-2 rounded border"
+              >
+                <span>
+                  {c.numero_cuenta} {c.banco && `- ${c.banco}`}
+                </span>
+                <CButton
+                  color="danger"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    const nuevas = cuentas.filter((_, i) => i !== index)
+                    setCuentas(nuevas)
+                  }}
+                >
+                  Quitar
+                </CButton>
+              </div>
+            ))}
+
+            {/* Formulario temporal para añadir cuenta */}
+            <div className="p-3 rounded mb-4 border">
+              <span className="fw-semibold d-block mb-2 text-primary">Añadir nueva cuenta</span>
+              <CRow>
+                <CCol xs={12} md={6} className="mb-2 mb-md-0">
+                  <CFormSelect
+                    size="sm"
+                    value={tempCuenta.id_banco}
+                    onChange={(e) => setTempCuenta({ ...tempCuenta, id_banco: e.target.value })}
+                  >
+                    <option value="">Seleccione Banco...</option>
+                    {bancosList.map((b) => (
+                      <option key={b.id_banco} value={b.id_banco}>
+                        {b.nombre}
+                      </option>
+                    ))}
+                  </CFormSelect>
+                </CCol>
+                <CCol xs={12} md={6}>
+                  <CFormInput
+                    size="sm"
+                    placeholder="Número de cuenta"
+                    value={tempCuenta.numero_cuenta}
+                    onChange={(e) => {
+                      // Validamos en tiempo real para que solo puedan poner números y guiones
+                      if (isPartialCuenta(e.target.value)) {
+                        setTempCuenta({ ...tempCuenta, numero_cuenta: e.target.value })
+                      }
+                    }}
+                  />
+                </CCol>
+              </CRow>
+              <div className="text-end mt-2">
+                <CButton
+                  color="success"
+                  size="sm"
+                  onClick={() => {
+                    if (!tempCuenta.numero_cuenta || !tempCuenta.id_banco) return
+                    if (!isValidCuenta(tempCuenta.numero_cuenta)) {
+                      setErrorMensaje('El número de cuenta debe tener entre 10 y 30 caracteres.')
+                      return
+                    }
+
+                    const bancoObj = bancosList.find((b) => b.id_banco === tempCuenta.id_banco)
+                    const nuevaCuenta = { ...tempCuenta, banco: bancoObj?.nombre }
+
+                    setCuentas([...cuentas, nuevaCuenta])
+                    setTempCuenta({ numero_cuenta: '', id_banco: '' })
+                    setErrorMensaje('')
+                  }}
+                >
+                  Añadir Cuenta
+                </CButton>
+              </div>
+            </div>
+          </div>
         </CForm>
       </CModalBody>
       <CModalFooter>

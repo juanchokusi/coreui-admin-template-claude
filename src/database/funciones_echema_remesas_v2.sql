@@ -54,10 +54,10 @@ BEGIN
             ) AS cuentas,
             (
                 SELECT COALESCE(json_agg(
-                    json_build_object('id_billetera', bd.id_billetera, 'numero_telefono', bd.numero_telefono, 'id_banco', bd.id_banco, 'abreviatura_banco', b.abreviatura)
+                    json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)
                 ), '[]'::json)
                 FROM billeteras_digitales bd 
-                JOIN bancos b ON bd.id_banco = b.id_banco
+                JOIN billeteras b ON bd.id_billetera = b.id_billetera
                 WHERE bd.id_cliente = c.id_cliente
             ) AS billeteras
         FROM clientes c
@@ -164,7 +164,7 @@ BEGIN
     JOIN sucursales s_des ON r.id_sucursal_destino = s_des.id_sucursal
     JOIN empleados emp ON r.created_by = emp.id_empleado
     LEFT JOIN cuentas_cliente cc ON r.id_cuenta_cliente = cc.id_cuenta_cliente
-    LEFT JOIN billeteras_digitales bd ON r.id_billetera_digital = bd.id_billetera
+    LEFT JOIN billeteras_digitales bd ON r.id_billetera_digital = bd.id_billetera_digital
     WHERE DATE(r.created_at) = CURRENT_DATE
       AND (r.id_sucursal_origen = v_sucursal OR r.id_sucursal_destino = v_sucursal)
     ORDER BY r.created_at DESC;
@@ -182,7 +182,7 @@ CREATE OR REPLACE FUNCTION fn_crear_cliente_rapido(
     p_nombres VARCHAR,
     p_apellidos VARCHAR,
     p_telefono VARCHAR DEFAULT NULL,
-    p_id_banco_billetera UUID DEFAULT NULL,
+    p_id_billetera UUID DEFAULT NULL,
     p_nro_cuenta VARCHAR DEFAULT NULL,
     p_id_banco_cuenta UUID DEFAULT NULL,
     p_created_by UUID DEFAULT NULL
@@ -195,10 +195,10 @@ BEGIN
     VALUES (p_tipo_documento, p_numero_documento, p_nombres, p_apellidos, p_created_by, p_created_by)
     RETURNING id_cliente INTO v_id_cliente;
 
-    -- 2. Insertar billetera si hay teléfono y banco
-    IF p_telefono IS NOT NULL AND p_telefono <> '' AND p_id_banco_billetera IS NOT NULL THEN
-        INSERT INTO billeteras_digitales(id_cliente, id_banco, numero_telefono, created_by, updated_by)
-        VALUES (v_id_cliente, p_id_banco_billetera, p_telefono, p_created_by, p_created_by);
+    -- 2. Insertar billetera si hay teléfono y billetera
+    IF p_telefono IS NOT NULL AND p_telefono <> '' AND p_id_billetera IS NOT NULL THEN
+        INSERT INTO billeteras_digitales(id_cliente, id_billetera, numero_telefono, created_by, updated_by)
+        VALUES (v_id_cliente, p_id_billetera, p_telefono, p_created_by, p_created_by);
     END IF;
 
     -- 3. Insertar cuenta si hay número de cuenta y banco
@@ -254,13 +254,13 @@ BEGIN
         c.telefono_fijo,
         (
             SELECT COALESCE(json_agg(json_build_object(
-                'id_billetera', bd.id_billetera, 
+                'id_billetera_digital', bd.id_billetera_digital, 
                 'numero_telefono', bd.numero_telefono,
-                'id_banco', bd.id_banco,
-                'banco', b.abreviatura
+                'id_billetera', bd.id_billetera,
+                'billetera', b.nombre
             )), '[]'::json)
             FROM billeteras_digitales bd
-            LEFT JOIN bancos b ON b.id_banco = bd.id_banco
+            LEFT JOIN billeteras b ON b.id_billetera = bd.id_billetera
             WHERE bd.id_cliente = c.id_cliente
         ) AS billeteras_digitales,
         (
@@ -338,29 +338,28 @@ BEGIN
 
     -- 3. Billeteras
     IF p_billeteras IS NOT NULL THEN
-        -- Eliminar las billeteras que ya no vienen en el JSON
         DELETE FROM billeteras_digitales
         WHERE id_cliente = v_id_cliente
-        AND id_billetera NOT IN (
-            SELECT (el->>'id_billetera')::UUID
+        AND id_billetera_digital NOT IN (
+            SELECT (el->>'id_billetera_digital')::UUID
             FROM json_array_elements(p_billeteras) el
-            WHERE el->>'id_billetera' IS NOT NULL
+            WHERE el->>'id_billetera_digital' IS NOT NULL
         );
 
         IF json_array_length(p_billeteras) > 0 THEN
             FOR b IN SELECT * FROM json_array_elements(p_billeteras)
             LOOP
                 INSERT INTO billeteras_digitales (
-                    id_billetera, id_cliente, id_banco, numero_telefono, created_by, updated_by
+                    id_billetera_digital, id_cliente, id_billetera, numero_telefono, created_by, updated_by
                 ) VALUES (
-                    COALESCE((b->>'id_billetera')::UUID, gen_random_uuid()),
+                    COALESCE((b->>'id_billetera_digital')::UUID, gen_random_uuid()),
                     v_id_cliente,
-                    (b->>'id_banco')::UUID,
+                    (b->>'id_billetera')::UUID,
                     b->>'numero_telefono',
                     v_empleado, v_empleado
                 )
-                ON CONFLICT (id_billetera) DO UPDATE SET
-                    id_banco = EXCLUDED.id_banco,
+                ON CONFLICT (id_billetera_digital) DO UPDATE SET
+                    id_billetera = EXCLUDED.id_billetera,
                     numero_telefono = EXCLUDED.numero_telefono,
                     updated_by = v_empleado;
             END LOOP;
@@ -404,13 +403,14 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 
 -- ============================================================================
 -- sp_listar_bancos
--- Lista los bancos activos saltando RLS mediante validación de token
+-- Lista los bancos saltando RLS mediante validación de token
 -- ============================================================================
 CREATE OR REPLACE FUNCTION sp_listar_bancos(p_token UUID)
 RETURNS TABLE (
     id_banco UUID,
     nombre VARCHAR,
-    abreviatura VARCHAR
+    abreviatura VARCHAR,
+    activo BOOLEAN
 ) AS $$
 DECLARE
     v_empleado UUID;
@@ -419,9 +419,109 @@ BEGIN
     SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
 
     RETURN QUERY
-    SELECT b.id_banco, b.nombre, b.abreviatura
+    SELECT b.id_banco, b.nombre, b.abreviatura, b.activo
     FROM bancos b
-    WHERE b.activo = true
     ORDER BY b.nombre ASC;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- sp_listar_billeteras
+-- Lista las billeteras saltando RLS mediante validación de token
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_listar_billeteras(p_token UUID)
+RETURNS TABLE (
+    id_billetera UUID,
+    nombre VARCHAR,
+    activo BOOLEAN
+) AS $$
+DECLARE
+    v_empleado UUID;
+BEGIN
+    -- Validar sesión
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    RETURN QUERY
+    SELECT b.id_billetera, b.nombre, b.activo
+    FROM billeteras b
+    ORDER BY b.nombre ASC;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- sp_guardar_banco
+-- Crea o actualiza un banco (CRUD)
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_guardar_banco(
+    p_token UUID,
+    p_id_banco UUID,
+    p_nombre VARCHAR,
+    p_abreviatura VARCHAR,
+    p_activo BOOLEAN
+)
+RETURNS JSON AS $$
+DECLARE
+    v_empleado UUID;
+    v_id_nuevo UUID;
+BEGIN
+    -- Validar sesión
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    IF p_id_banco IS NULL THEN
+        -- Es un registro nuevo
+        INSERT INTO bancos (nombre, abreviatura, activo, created_by, updated_by)
+        VALUES (p_nombre, p_abreviatura, p_activo, v_empleado, v_empleado)
+        RETURNING id_banco INTO v_id_nuevo;
+        
+        RETURN json_build_object('exito', true, 'mensaje', 'Banco creado correctamente', 'id_banco', v_id_nuevo);
+    ELSE
+        -- Es una actualización
+        UPDATE bancos
+        SET nombre = p_nombre,
+            abreviatura = p_abreviatura,
+            activo = p_activo,
+            updated_by = v_empleado
+        WHERE id_banco = p_id_banco;
+        
+        RETURN json_build_object('exito', true, 'mensaje', 'Banco actualizado correctamente', 'id_banco', p_id_banco);
+    END IF;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- sp_guardar_billetera
+-- Crea o actualiza una billetera (CRUD)
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_guardar_billetera(
+    p_token UUID,
+    p_id_billetera UUID,
+    p_nombre VARCHAR,
+    p_activo BOOLEAN
+)
+RETURNS JSON AS $$
+DECLARE
+    v_empleado UUID;
+    v_id_nuevo UUID;
+BEGIN
+    -- Validar sesión
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    IF p_id_billetera IS NULL THEN
+        -- Es un registro nuevo
+        INSERT INTO billeteras (nombre, activo, created_by, updated_by)
+        VALUES (p_nombre, p_activo, v_empleado, v_empleado)
+        RETURNING id_billetera INTO v_id_nuevo;
+        
+        RETURN json_build_object('exito', true, 'mensaje', 'Billetera creada correctamente', 'id_billetera', v_id_nuevo);
+    ELSE
+        -- Es una actualización
+        UPDATE billeteras
+        SET nombre = p_nombre,
+            activo = p_activo,
+            updated_by = v_empleado
+        WHERE id_billetera = p_id_billetera;
+        
+        RETURN json_build_object('exito', true, 'mensaje', 'Billetera actualizada correctamente', 'id_billetera', p_id_billetera);
+    END IF;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;

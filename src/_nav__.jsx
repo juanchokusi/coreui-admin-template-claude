@@ -295,6 +295,13 @@ const _nav = [
     icon: <CIcon icon={cilSettings} customClassName="nav-icon" />,
     roles: ['ADMIN'],
   },
+  {
+    component: CNavItem,
+    name: 'Administración de Billeteras',
+    to: '/billeteras',
+    icon: <CIcon icon={cilWallet} customClassName="nav-icon" />,
+    roles: ['ADMIN'],
+  },
 ]
 
 export default _nav

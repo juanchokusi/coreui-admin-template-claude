@@ -1,59 +1,91 @@
-# Bitácora de Planes de Implementación
+# Plan de Implementación: Módulo CRUD de Bancos
 
-## 2026-08-26 - Módulo de Recepción de Remesas (Plan Refactorizado)
-### Objetivo
-Construir la interfaz de usuario para la recepción de remesas de forma amigable. La interfaz incluirá una tabla con las operaciones del día y, en la misma vista, un área para registrar una nueva remesa con creación rápida de clientes integrada. Todo se desarrollará paso a paso para maximizar el aprendizaje en React.
+## Objetivo
 
-*(...)*
+Implementar un módulo para la gestión (CRUD) de la tabla `bancos`, utilizando un estilo similar al módulo de `Empleados`. Además, añadir la columna `billetera` a la tabla en la base de datos de Supabase sin afectar los datos existentes.
 
-## 2026-08-26 - Módulo de Recepción de Remesas (Plan Refactorizado con Offcanvas)
-### Objetivo
-Construir la interfaz de usuario para la recepción de remesas. La vista principal será una tabla con las operaciones del día y un botón de "Nueva Remesa" que **expandirá un panel a la derecha (Offcanvas)**, inicialmente invisible, para registrar una nueva remesa con creación rápida de clientes integrada. También se incluye un archivo SQL con 20 filas de ejemplo de remesas.
+## Script SQL (Supabase)
 
-### Componentes de UI
+Como solicitaste, aquí está el script `ALTER` para agregar la columna. Dado que ya tienes datos, agregaremos la columna permitiendo valores nulos inicialmente (o con un valor por defecto si lo prefieres, pero `VARCHAR` normalmente permite nulos sin problemas).
 
-#### `src/views/remesas/ReceptorRemesas.js`
-- **Propósito:** Vista principal del módulo (Tabla y control del panel lateral).
+```sql
+ALTER TABLE bancos
+ADD COLUMN billetera VARCHAR(12);
+```
 
-#### `src/views/remesas/components/PanelNuevaRemesa.js`
-- **Propósito:** Panel lateral derecho (`COffcanvas` de CoreUI) que contiene el formulario.
+## User Review Required
 
-#### `src/views/remesas/components/TablaRemesasDia.js`
-- **Propósito:** Mostrar el listado de remesas del día con columnas solicitadas.
+> [!WARNING]
+> Debes ejecutar el script SQL directamente en la consola SQL de tu panel de Supabase antes de que comencemos con el código React, para que la API ya exponga este campo.
 
-#### `src/views/remesas/components/FormularioNuevaRemesa.js`
-- **Propósito:** Orquestar el flujo de creación de una remesa dentro del panel lateral.
+## Open Questions
 
-#### `src/views/clientes/components/BuscadorCliente.js`
-- **Propósito:** Componente reutilizable para buscar clientes.
+- ¿Deseas que el campo `billetera` permita solo números (por ejemplo, para cuentas Yape/Plin/teléfono) o texto alfanumérico?
+- ¿El campo `billetera` es obligatorio al crear un Banco o puede dejarse en blanco?
 
-#### `src/views/clientes/components/ModalCreacionRapidaCliente.js`
-- **Propósito:** Formulario rápido para registrar un cliente inexistente (DNI, Nombres, Apellidos, Teléfono, Nro de Cuenta).
+## Proposed Changes
 
-### Base de Datos
-- **`src/database/mock_data_remesas.sql`:** Script SQL con 20 filas de ejemplo para la tabla `remesas`.
+### Servicios
 
-## 2026-08-27 - Mejoras en Búsqueda de Clientes y Selección de Destino
-### Objetivo
-Actualizar la función de búsqueda para traer el nombre del banco (abreviatura) junto con las cuentas/billeteras. Refinar el componente `BuscadorCliente` para mostrar solo las opciones relevantes según el tipo de búsqueda, e incluir un selector para la sucursal de destino en el formulario de remesas.
+#### [NEW] `src/services/bancoService.js`
 
-### Cambios Propuestos
-1. **Base de datos (`sp_echema_remesas_v2.sql`)**: Modificar el `json_agg` para que haga `JOIN` con la tabla `bancos` y devuelva la `abreviatura`.
-2. **Frontend (`BuscadorCliente.jsx`)**: Añadir lógica para que dependiendo de `tipoBusqueda` se muestre o esconda el `<CFormSelect>` de billetera/cuenta y se concatene la abreviatura.
-3. **Frontend (`FormularioNuevaRemesa.jsx`)**: Importar `branchService`, cargar sucursales en `useEffect`, excluir la de origen, y pintarlas en un nuevo campo para indicar el destino.
+- Implementación de `listarBancos`, `crearBanco`, `actualizarBanco` (y `eliminarBanco` o desactivación lógica).
+- Utilizará el cliente de Supabase configurado en el proyecto.
 
-## 2026-08-27 - Habilitar Registro de Remesas
-### Objetivo
-Crear el flujo completo para guardar una nueva remesa desde el formulario React hacia la base de datos Supabase, validando la sesión del usuario que la registra.
-### Cambios Propuestos
-1. **Base de datos**: Añadir `comision` a la tabla `remesas`. Crear el procedimiento almacenado `sp_guardar_remesa` que valide el token y haga el insert.
-2. **Servicio (`remesasService.js`)**: Crear el servicio frontend para consumir el SP.
-3. **Frontend (`FormularioNuevaRemesa.jsx`)**: Conectar el evento `onSubmit` del formulario al servicio pasándole todos los datos estructurados.
+### Vistas (Componentes)
 
-## 2026-08-27 - Integración de Tabla de Remesas
-### Objetivo
-Reemplazar los datos simulados en `TablaRemesasDia.jsx` por los reales y que la tabla se recargue automáticamente tras guardar una remesa.
-### Cambios Propuestos
-1. **Base de Datos**: SP `fn_listar_remesas_dia` que junta `remesas`, `clientes` y `sucursales`.
-2. **Servicio (`remesasService.js`)**: Método `listarRemesasDelDia(token)`.
-3. **Frontend (`ReceptorRemesas.jsx` y `TablaRemesasDia.jsx`)**: Uso de `refreshKey` para gatillar un `useEffect` que recargue los datos cuando el `FormularioNuevaRemesa` termine de grabar.
+#### [NEW] `src/views/admin/BancosAdmin.jsx`
+
+- Componente para listar, crear y editar Bancos, muy similar a `EmployeeAdmin.jsx`.
+- **Validaciones en tiempo real:** Se implementarán manejadores de estado (ej. `handleChange`) que validen los campos mientras se digita:
+  - `nombre`: Requerido.
+  - `abreviatura`: Requerido, máximo 12 caracteres.
+  - `billetera`: Máximo 12 caracteres.
+
+### Enrutamiento y Navegación
+
+#### [MODIFY] `src/routes.js`
+
+- Registrar la nueva ruta `/admin/bancos` para que renderice `BancosAdmin`.
+
+#### [MODIFY] `src/_nav.jsx`
+
+- Agregar un ítem en el sidebar (menú lateral) apuntando a la ruta de Bancos, agrupado en la sección de Administración.
+
+## Verification Plan
+
+### Manual Verification
+
+- Solicitar al usuario ejecutar el script SQL y confirmar el cambio.
+- Navegar a la ruta `/admin/bancos`.
+- Escribir en el formulario y ver cómo los mensajes de error/validación reaccionan inmediatamente (tiempo real) si se superan los límites de caracteres o se dejan vacíos.
+- Guardar y editar un registro para comprobar persistencia.
+
+# Optimización de Carga del Menú Dinámico
+
+Este plan describe los pasos a seguir para evitar que el menú se vuelva a consultar desde la base de datos cada vez que se recarga la página, almacenándolo en el lado del cliente y cargándolo una única vez por sesión.
+
+## Problema Técnico a Resolver
+
+Actualmente, el menú se obtiene a través de `authService.getMenuPorToken(token)` en el `useEffect` de `AppSidebar.jsx`. Para formatear este menú para CoreUI (con `buildMenuTree`), se inyectan componentes de React (`<CIcon />`, `CNavItem`, etc.), los cuales **no pueden ser guardados directamente** en caché (`sessionStorage`) ya que no son serializables a texto plano (JSON).
+
+## Solución y Pasos a Seguir
+
+La solución consiste en guardar en caché **la respuesta original de la base de datos** (antes de inyectar componentes de React).
+
+### 1. Modificar `src/components/AppSidebar.jsx`
+
+- Se actualizará el hook `useEffect` que se encarga de cargar el menú.
+- **Paso 1:** Al montarse el componente, revisaremos si existe la clave `session_raw_menu` en el `sessionStorage`.
+- **Paso 2:**
+  - **Si existe (caché hit):** Parseamos el JSON y se lo pasamos a `buildMenuTree` para que construya los componentes de React localmente, sin hacer petición de red.
+  - **Si no existe (caché miss):** Realizamos la petición `authService.getMenuPorToken(token)`, guardamos el resultado crudo en `sessionStorage` (con `JSON.stringify`), y luego llamamos a `buildMenuTree`.
+
+### 2. Comprobación del Logout en `src/hooks/useSession.js`
+
+- Actualmente el método `logoutSession` utiliza `sessionStorage.clear()`. Esto es ideal, ya que al cerrar sesión se limpiará automáticamente nuestra nueva variable `session_raw_menu`, forzando a que el siguiente usuario deba volver a consultar su menú a la base de datos. No se requieren cambios aquí.
+
+## Preguntas Abiertas
+
+> [!NOTE]
+> Todo está claro y es completamente factible con una pequeña modificación en `AppSidebar.jsx`. ¿Apruebas este plan para que proceda a realizar el cambio?

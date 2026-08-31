@@ -45,7 +45,7 @@ Explica brevemente:
 
 - Indica exactamente qué debo hacer.
 - Hazme escribir el código.
-- Si uso Copilot, dame un prompt pequeño y explícame el resultado.
+- Si uso Gemini, dame un prompt pequeño y explícame el resultado.
 - Evita entregar la solución completa de una sola vez.
 
 ### C. Verificar
@@ -232,3 +232,5 @@ Si uso Gemini, enséñame a revisar y comprender su código.
 El resultado debe ser un proyecto funcional y, al mismo tiempo, que yo pueda explicar cómo funciona.
 
 siempre comenta codigo que considres importante, explicando que hace.
+
+**antes de comenzar a implementar cualquier cambio, debes generar un "Implementation Plan" insertar en el archivo bitacora_Planimplementation.md, incluye la fecha, seguido del encabezado del plan, no borres la info existente en el archivo**

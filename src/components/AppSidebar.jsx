@@ -50,7 +50,7 @@ import { logo } from 'src/assets/brand/logo'
 import { sygnet } from 'src/assets/brand/sygnet'
 
 // sidebar nav config
-import navigation from '../_nav'
+
 import { useSession } from '../hooks/useSession'
 import { authService } from '../services/authService'
 
@@ -114,13 +114,25 @@ const AppSidebar = () => {
       if (!token) return // Si no hay token de sesión, no hacemos nada.
       try {
         setLoading(true) // iniciamos indicando que se esta cargando
-        // 1. Llamamos a nuestra función de authService para traer los datos planos de la BD
-        const dbMenu = await authService.getMenuPorToken(token)
+        
+        let dbMenu = null
+        const cachedRawMenu = sessionStorage.getItem('session_raw_menu')
+        
+        if (cachedRawMenu) {
+          // 1a. Si el menú crudo ya está en caché, lo usamos directamente
+          dbMenu = JSON.parse(cachedRawMenu)
+        } else {
+          // 1b. Llamamos a nuestra función de authService para traer los datos planos de la BD
+          dbMenu = await authService.getMenuPorToken(token)
+          // 2. Guardamos los datos planos en caché para futuras recargas de página
+          sessionStorage.setItem('session_raw_menu', JSON.stringify(dbMenu))
+        }
 
-        // 2. Reestructuramos la lista plana a una estructura jerárquica con buildMenuTree
+        // 3. Reestructuramos la lista plana a una estructura jerárquica con buildMenuTree
+        // IMPORTANTE: Esto debe hacerse localmente SIEMPRE porque inyecta componentes React (<CIcon />)
         const formattedItems = buildMenuTree(dbMenu, iconMap)
 
-        // 3. Guardamos el menú estructurado en el estado
+        // 4. Guardamos el menú estructurado en el estado
         setMenuItems(formattedItems)
       } catch (error) {
         console.error('Error al cargar el menú dinámico:', error)

@@ -1,0 +1,32 @@
+import { supabase } from './supabase'
+
+export const billeteraService = {
+  // Aquí irán nuestras funciones
+  listarBilleteras: async (token) => {
+    // Usamos rpc() para ejecutar el procedimiento almacenado y pasarle el token
+    const { data, error } = await supabase.rpc('sp_listar_billeteras', {
+      p_token: token,
+    })
+
+    if (error) {
+      throw new Error(error.message || 'Error al listar las billeteras.')
+    }
+
+    return data || []
+  },
+
+  guardarBilletera: async (token, billetera) => {
+    const { data, error } = await supabase.rpc('sp_guardar_billetera', {
+      p_token: token,
+      p_id_billetera: billetera.id_billetera || null, //si es null se inserta uno nuevo
+      p_nombre: billetera.nombre,
+      p_activo: billetera.activo !== false,
+    })
+
+    if (error) {
+      throw new Error(error.message || 'Error al guardar la billetera.')
+    }
+
+    return data || []
+  },
+}

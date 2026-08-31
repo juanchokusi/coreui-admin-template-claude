@@ -20,7 +20,7 @@ import {
   isPartialCuenta,
 } from '../../../utils/validaciones'
 
-const BuscadorCliente = ({ label, onClienteSeleccionado }) => {
+const BuscadorCliente = ({ label, onClienteSeleccionado, onCuentaSeleccionada, onBilleteraSeleccionada }) => {
   const [busqueda, setBusqueda] = useState('')
   const [mensaje, setMensaje] = useState(null)
   const [modalVisible, setModalVisible] = useState(false)
@@ -125,8 +125,8 @@ const BuscadorCliente = ({ label, onClienteSeleccionado }) => {
               clienteEncontrado.cuentas &&
               clienteEncontrado.cuentas.length > 0 && (
                 <div className="mb-2">
-                  <CFormSelect size="sm">
-                    <option>Seleccione una cuenta (Opcional)</option>
+                  <CFormSelect size="sm" onChange={(e) => onCuentaSeleccionada && onCuentaSeleccionada(e.target.value)}>
+                    <option value="">Seleccione una cuenta (Opcional)</option>
                     {clienteEncontrado.cuentas.map((cuenta) => (
                       <option key={cuenta.id_cuenta} value={cuenta.id_cuenta}>
                         {cuenta.abreviatura_banco} - {cuenta.numero_cuenta}
@@ -141,8 +141,8 @@ const BuscadorCliente = ({ label, onClienteSeleccionado }) => {
               clienteEncontrado.billeteras &&
               clienteEncontrado.billeteras.length > 0 && (
                 <div className="mb-2">
-                  <CFormSelect size="sm">
-                    <option>Seleccione una billetera (Opcional)</option>
+                  <CFormSelect size="sm" onChange={(e) => onBilleteraSeleccionada && onBilleteraSeleccionada(e.target.value)}>
+                    <option value="">Seleccione una billetera (Opcional)</option>
                     {clienteEncontrado.billeteras.map((billetera) => (
                       <option key={billetera.id_billetera} value={billetera.id_billetera}>
                         {billetera.abreviatura_banco} - {billetera.numero_telefono}
@@ -151,6 +151,11 @@ const BuscadorCliente = ({ label, onClienteSeleccionado }) => {
                   </CFormSelect>
                 </div>
               )}
+            <div className="mt-2 text-end">
+              <CButton color="info" size="sm" variant="outline" onClick={() => setModalVisible(true)}>
+                + Agregar Cuenta/Billetera
+              </CButton>
+            </div>
           </div>
         )}
       </CInputGroup>
@@ -174,13 +179,24 @@ const BuscadorCliente = ({ label, onClienteSeleccionado }) => {
           )}
         </div>
       )}
-      {/* El modal que aparece cuando se hace clic en "Crear Nuevo" */}
+      {/* El modal que aparece cuando se hace clic en "Crear Nuevo" o "Agregar Cuenta/Billetera" */}
       <ModalCreacionRapidaClientes
         visible={modalVisible}
         setVisible={setModalVisible}
+        clienteExistente={clienteEncontrado}
         onGuardar={(nuevoCliente) => {
-          // Cuando el modal guarde al cliente, lo seleccionamos aquí
-          setMensaje({ tipo: 'success', texto: `Cliente creado: ${nuevoCliente.nombre}` })
+          // 1. Seteamos al cliente como "encontrado" para que aparezcan los Selects de cuentas/billeteras
+          setClienteEncontrado(nuevoCliente)
+
+          // 2. Actualizamos los inputs de búsqueda visualmente
+          setBusqueda(nuevoCliente.numero_documento)
+          setTipoBusqueda(nuevoCliente.tipo_documento === 'RUC' ? 'DNI' : 'DNI') // Mantenemos DNI/CE como genérico
+
+          // 3. Mostramos el mensaje de éxito
+          const nombreAMostrar =
+            nuevoCliente.razon_social || `${nuevoCliente.nombres} ${nuevoCliente.apellidos}`
+          setMensaje({ tipo: 'success', texto: `Remitente: ${nombreAMostrar}` })
+
           if (onClienteSeleccionado) onClienteSeleccionado(nuevoCliente)
         }}
       />

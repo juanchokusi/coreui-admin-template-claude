@@ -80,7 +80,7 @@ const TablaRemesasDia = ({ refreshKey }) => {
         />
       </div>
       <CTable hover responsive align="middle">
-        <CTableHead color="light">
+        <CTableHead>
           <CTableRow>
             <CTableHeaderCell>Hora</CTableHeaderCell>
             <CTableHeaderCell>Remitente</CTableHeaderCell>

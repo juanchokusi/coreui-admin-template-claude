@@ -226,6 +226,7 @@ comment on table asignacion_cuenta_empleado is 'Asignación de cuentas empresa a
 
 create table agentes_bancarios (
     id_agente       uuid primary key default gen_random_uuid(),
+    nombre_agente   varchar(100) not null,
     id_empresa      uuid not null references empresas(id_empresa),
     id_sucursal     uuid references sucursales(id_sucursal),
     id_banco        uuid not null references bancos(id_banco),

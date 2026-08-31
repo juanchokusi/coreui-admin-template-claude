@@ -171,7 +171,7 @@ const MenuAdmin = () => {
     <CRow>
       <CCol xs={12}>
         <CCard className="mb-4 shadow-sm border-0">
-          <CCardHeader className="d-flex justify-content-between align-items-center py-3 bg-white">
+          <CCardHeader className="d-flex justify-content-between align-items-center py-3">
             <h5 className="mb-0 text-primary">
               <CIcon icon={cilFolderOpen} className="me-2" />
               Administración de Opciones de Menú
@@ -220,7 +220,7 @@ const MenuAdmin = () => {
                           )}
                         </CTableDataCell>
                         <CTableDataCell>
-                          <small className="text-monospace bg-light px-1 rounded">
+                          <small className="text-monospace text-dark bg-light border px-1 rounded">
                             {opc.codigo}
                           </small>
                         </CTableDataCell>
@@ -366,7 +366,7 @@ const MenuAdmin = () => {
               </CCol>
               <CCol xs={12}>
                 <CFormLabel className="d-block">Roles con Acceso a este menú</CFormLabel>
-                <div className="d-flex gap-3 bg-light p-3 rounded">
+                <div className="d-flex gap-3 p-3 rounded">
                   {rolesDisponibles.map((rol) => (
                     <CFormCheck
                       key={rol}

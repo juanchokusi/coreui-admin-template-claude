@@ -525,3 +525,97 @@ BEGIN
     END IF;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- sp_listar_agentes_bancarios
+-- Lista los agentes bancarios saltando RLS mediante validación de token
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_listar_agentes_bancarios(p_token UUID)
+RETURNS TABLE (
+    id_agente UUID,
+    nombre_agente VARCHAR,
+    id_empresa UUID,
+    empresa_razon_social VARCHAR,
+    id_sucursal UUID,
+    sucursal_nombre VARCHAR,
+    id_banco UUID,
+    banco_nombre VARCHAR,
+    banco_abreviatura VARCHAR,
+    numero_cuenta VARCHAR,
+    activo BOOLEAN
+) AS $$
+DECLARE
+    v_empleado UUID;
+BEGIN
+    -- Validar sesión
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    RETURN QUERY
+    SELECT 
+        a.id_agente, 
+        a.nombre_agente,
+        a.id_empresa, 
+        e.razon_social AS empresa_razon_social,
+        a.id_sucursal, 
+        s.nombre AS sucursal_nombre,
+        a.id_banco, 
+        b.nombre AS banco_nombre,
+        b.abreviatura AS banco_abreviatura,
+        a.numero_cuenta, 
+        a.activo
+    FROM agentes_bancarios a
+    JOIN empresas e ON a.id_empresa = e.id_empresa
+    LEFT JOIN sucursales s ON a.id_sucursal = s.id_sucursal
+    JOIN bancos b ON a.id_banco = b.id_banco
+    ORDER BY a.created_at DESC;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- sp_guardar_agente_bancario
+-- Crea o actualiza un agente bancario (CRUD)
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_guardar_agente_bancario(
+    p_token UUID,
+    p_id_agente UUID,
+    p_nombre_agente VARCHAR,
+    p_id_empresa UUID,
+    p_id_sucursal UUID,
+    p_id_banco UUID,
+    p_numero_cuenta VARCHAR,
+    p_activo BOOLEAN
+)
+RETURNS JSON AS $$
+DECLARE
+    v_empleado UUID;
+    v_id_nuevo UUID;
+BEGIN
+    -- Validar sesión
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    IF p_id_agente IS NULL THEN
+        -- Es un registro nuevo
+        INSERT INTO agentes_bancarios (
+            nombre_agente, id_empresa, id_sucursal, id_banco, numero_cuenta, activo, created_by, updated_by
+        ) VALUES (
+            p_nombre_agente, p_id_empresa, p_id_sucursal, p_id_banco, p_numero_cuenta, p_activo, v_empleado, v_empleado
+        )
+        RETURNING id_agente INTO v_id_nuevo;
+        
+        RETURN json_build_object('exito', true, 'mensaje', 'Agente creado correctamente', 'id_agente', v_id_nuevo);
+    ELSE
+        -- Es una actualización
+        UPDATE agentes_bancarios
+        SET nombre_agente = p_nombre_agente,
+            id_empresa = p_id_empresa,
+            id_sucursal = p_id_sucursal,
+            id_banco = p_id_banco,
+            numero_cuenta = p_numero_cuenta,
+            activo = p_activo,
+            updated_by = v_empleado
+        WHERE id_agente = p_id_agente;
+        
+        RETURN json_build_object('exito', true, 'mensaje', 'Agente actualizado correctamente', 'id_agente', p_id_agente);
+    END IF;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;

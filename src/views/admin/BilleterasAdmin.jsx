@@ -18,7 +18,7 @@ import {
   CModalFooter,
   CForm,
   CFormInput,
-  CFormCheck,
+  CFormSwitch,
   CFormFeedback,
   CAlert,
 } from '@coreui/react'
@@ -221,7 +221,7 @@ const BilleterasAdmin = () => {
         </CModalHeader>
         <CForm onSubmit={handleSubmit}>
           <CModalBody>
-            {modalError && <CAlert color="danger">{modalError}</CAlert>}
+            {modalError && <CAlert color="danger" dismissible onClose={() => setModalError('')}>{modalError}</CAlert>}
             <div className="mb-3">
               <CFormInput
                 type="text"
@@ -235,7 +235,7 @@ const BilleterasAdmin = () => {
             </div>
 
             <div className="mb-3">
-              <CFormCheck
+              <CFormSwitch
                 type="checkbox"
                 label="Activo"
                 name="activo"

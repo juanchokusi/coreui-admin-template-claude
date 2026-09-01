@@ -14,6 +14,7 @@ const AdminClientes = React.lazy(() => import('./views/clientes/AdminClientes'))
 const BancosAdmin = React.lazy(() => import('./views/admin/BancosAdmin'))
 const AgentesBancariosAdmin = React.lazy(() => import('./views/admin/AgentesBancariosAdmin'))
 const BilleterasAdmin = React.lazy(() => import('./views/admin/BilleterasAdmin'))
+const TipoTransaccionAdmin = React.lazy(() => import('./views/admin/TipoTransaccionAdmin'))
 
 // Componentes de Página Completa (Rutas Públicas)
 const Login = React.lazy(() => import('./views/pages/login/Login'))
@@ -39,6 +40,11 @@ export const protectedRoutes = [
     element: AgentesBancariosAdmin,
   },
   { path: '/billeteras', name: 'Administración de Billeteras', element: BilleterasAdmin },
+  {
+    path: '/tipos-transaccion',
+    name: 'Administración de Tipos de Transacción',
+    element: TipoTransaccionAdmin,
+  },
 
   // Remesas
   { path: '/remesas/recepcion', name: 'Recepción de Remesas', element: ReceptorRemesas },

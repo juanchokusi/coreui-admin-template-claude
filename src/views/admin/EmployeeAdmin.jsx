@@ -22,7 +22,7 @@ import {
   CFormInput,
   CFormLabel,
   CFormSelect,
-  CFormCheck,
+  CFormSwitch,
   CAlert,
   CAvatar,
 } from '@coreui/react'
@@ -81,7 +81,11 @@ const EmployeeAdmin = () => {
 
   // Estado para el formulario de Sucursales
   const [empleadoSeleccionado, setEmpleadoSeleccionado] = useState(null)
+  const [roles, setRoles] = useState([])
   const [sucursalesDisponibles, setSucursalesDisponibles] = useState([])
+
+  const [confirmDesactivarVisible, setConfirmDesactivarVisible] = useState(false)
+  const [empleadoADesactivar, setEmpleadoADesactivar] = useState(null)
   const [sucursalesAsignadas, setSucursalesAsignadas] = useState([]) // Array de IDs de sucursales
 
   // 2. Cargar listado de empleados
@@ -164,18 +168,24 @@ const EmployeeAdmin = () => {
   }
 
   // 5. Desactivar un empleado
-  const handleDesactivar = async (emp) => {
+  const handleDesactivarClick = (emp) => {
+    setEmpleadoADesactivar(emp)
+    setConfirmDesactivarVisible(true)
+  }
+
+  const handleConfirmDesactivar = async () => {
+    if (!empleadoADesactivar) return
     setError('')
     setSuccess('')
-    if (!window.confirm(`¿Está seguro de desactivar a ${emp.nombres} ${emp.apellidos}?`)) {
-      return
-    }
     try {
-      await employeeService.desactivarEmpleado(token, emp.id_empleado)
+      await employeeService.desactivarEmpleado(token, empleadoADesactivar.id_empleado)
       setSuccess('Empleado desactivado con éxito.')
       cargarEmpleados()
     } catch (err) {
       setError(err.message || 'Error al desactivar.')
+    } finally {
+      setConfirmDesactivarVisible(false)
+      setEmpleadoADesactivar(null)
     }
   }
 
@@ -468,17 +478,17 @@ const EmployeeAdmin = () => {
                         >
                           <CIcon icon={cilHome} size="sm" />
                         </CButton>
-                        {emp.activo && (
-                          <CButton
-                            color="link"
-                            size="sm"
-                            className="text-danger"
-                            onClick={() => handleDesactivar(emp)}
-                            title="Desactivar"
-                          >
-                            <CIcon icon={cilBan} size="sm" />
-                          </CButton>
-                        )}
+                            {emp.activo && (
+                              <CButton
+                                color="danger"
+                                variant="outline"
+                                size="sm"
+                                title="Desactivar Empleado"
+                                onClick={() => handleDesactivarClick(emp)}
+                              >
+                                <CIcon icon={cilBan} />
+                              </CButton>
+                            )}
                       </CTableDataCell>
                     </CTableRow>
                   ))}
@@ -771,7 +781,7 @@ const EmployeeAdmin = () => {
                   />
                 </CCol>
                 <CCol xs={12} className="d-flex align-items-center mt-2">
-                  <CFormCheck
+                  <CFormSwitch
                     id="activo"
                     label="El empleado está activo y habilitado para operar"
                     checked={formData.activo}
@@ -818,7 +828,7 @@ const EmployeeAdmin = () => {
                 </div>
               ) : (
                 sucursalesDisponibles.map((suc) => (
-                  <CFormCheck
+                  <CFormSwitch
                     key={suc.id_sucursal}
                     id={`suc-${suc.id_sucursal}`}
                     label={`${suc.nombre} (${suc.direccion || 'Sin dirección'})`}
@@ -842,6 +852,20 @@ const EmployeeAdmin = () => {
             </CButton>
           </CModalFooter>
         </CForm>
+      </CModal>
+
+      {/* Modal Confirmar Desactivación */}
+      <CModal visible={confirmDesactivarVisible} onClose={() => setConfirmDesactivarVisible(false)} alignment="center">
+        <CModalHeader>
+          <CModalTitle>Confirmar Desactivación</CModalTitle>
+        </CModalHeader>
+        <CModalBody>
+          ¿Está seguro de desactivar a <strong>{empleadoADesactivar?.nombres} {empleadoADesactivar?.apellidos}</strong>?
+        </CModalBody>
+        <CModalFooter>
+          <CButton color="secondary" onClick={() => setConfirmDesactivarVisible(false)}>Cancelar</CButton>
+          <CButton color="danger" onClick={handleConfirmDesactivar}>Desactivar</CButton>
+        </CModalFooter>
       </CModal>
     </CRow>
   )

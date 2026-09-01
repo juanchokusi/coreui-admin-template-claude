@@ -642,3 +642,89 @@ BEGIN
     END IF;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- sp_listar_tipos_transaccion
+-- Lista los tipos de transacción saltando RLS mediante validación de token
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_listar_tipos_transaccion(p_token UUID)
+RETURNS TABLE (
+    id_tipo_transaccion UUID,
+    nombre VARCHAR,
+    modulo_aplica VARCHAR,
+    naturaleza VARCHAR,
+    impacto_saldo VARCHAR,
+    activo BOOLEAN
+) AS $$
+DECLARE
+    v_empleado UUID;
+BEGIN
+    -- Validar sesión
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    RETURN QUERY
+    SELECT 
+        t.id_tipo_transaccion, 
+        t.nombre, 
+        t.modulo_aplica::VARCHAR, 
+        t.naturaleza::VARCHAR, 
+        t.impacto_saldo::VARCHAR, 
+        t.activo
+    FROM tipos_transaccion t
+    ORDER BY t.nombre ASC;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- sp_guardar_tipo_transaccion
+-- Crea o actualiza un tipo de transacción (CRUD)
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_guardar_tipo_transaccion(
+    p_token UUID,
+    p_id_tipo_transaccion UUID,
+    p_nombre VARCHAR,
+    p_modulo_aplica VARCHAR,
+    p_naturaleza VARCHAR,
+    p_impacto_saldo VARCHAR,
+    p_activo BOOLEAN
+)
+RETURNS JSON AS $$
+DECLARE
+    v_empleado UUID;
+    v_id_nuevo UUID;
+BEGIN
+    -- Validar sesión
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    IF p_id_tipo_transaccion IS NULL THEN
+        -- Es un registro nuevo
+        INSERT INTO tipos_transaccion (
+            nombre, modulo_aplica, naturaleza, impacto_saldo, activo, created_by, updated_by
+        ) VALUES (
+            p_nombre, 
+            p_modulo_aplica::modulo_transaccion, 
+            p_naturaleza::naturaleza_movimiento, 
+            p_impacto_saldo::tipo_impacto_saldo, 
+            p_activo, 
+            v_empleado, 
+            v_empleado
+        )
+        RETURNING id_tipo_transaccion INTO v_id_nuevo;
+        
+        RETURN json_build_object('exito', true, 'mensaje', 'Tipo de transacción creado correctamente', 'id_tipo_transaccion', v_id_nuevo);
+    ELSE
+        -- Es una actualización
+        UPDATE tipos_transaccion
+        SET nombre = p_nombre,
+            modulo_aplica = p_modulo_aplica::modulo_transaccion,
+            naturaleza = p_naturaleza::naturaleza_movimiento,
+            impacto_saldo = p_impacto_saldo::tipo_impacto_saldo,
+            activo = p_activo,
+            updated_by = v_empleado
+        WHERE id_tipo_transaccion = p_id_tipo_transaccion;
+        
+        RETURN json_build_object('exito', true, 'mensaje', 'Tipo de transacción actualizado correctamente', 'id_tipo_transaccion', p_id_tipo_transaccion);
+    END IF;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+

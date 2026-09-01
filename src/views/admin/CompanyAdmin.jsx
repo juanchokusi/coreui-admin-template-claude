@@ -21,7 +21,7 @@ import {
   CForm,
   CFormInput,
   CFormLabel,
-  CFormCheck,
+  CFormSwitch,
   CAlert,
 } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
@@ -222,9 +222,9 @@ const CompanyAdmin = () => {
             </CButton>
           </CCardHeader>
           <CCardBody>
-            {error && <CAlert color="danger">{error}</CAlert>}
+            {error && <CAlert color="danger" dismissible onClose={() => setError('')}>{error}</CAlert>}
             {success && (
-              <CAlert color="success" dismissible>
+              <CAlert color="success" dismissible onClose={() => setSuccess('')}>
                 {success}
               </CAlert>
             )}
@@ -395,7 +395,7 @@ const CompanyAdmin = () => {
               />
             </div>
             <div className="mb-3">
-              <CFormCheck
+              <CFormSwitch
                 id="activo"
                 label="Empresa Activa"
                 checked={formData.activo}

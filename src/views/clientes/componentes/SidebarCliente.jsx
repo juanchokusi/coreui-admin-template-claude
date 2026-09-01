@@ -35,7 +35,7 @@ import { supabase } from '../../../services/supabase'
 // Recibimos "props" desde el padre (AdminClientes)
 const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData, error }) => {
   // Estado temporal para la billetera que se está escribiendo
-  const [tempBilletera, setTempBilletera] = useState({ numero_telefono: '', id_banco: '' })
+  const [tempBilletera, setTempBilletera] = useState({ numero_telefono: '', id_billetera: '' })
   const [tempCuenta, setTempCuenta] = useState({ numero_cuenta: '', id_banco: '' })
 
   // Estados para mensajes locales
@@ -62,23 +62,36 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
 
   const { token } = useSession()
   const [bancosList, setBancosList] = useState([])
+  const [billeterasList, setBilleterasList] = useState([])
 
   useEffect(() => {
-    async function fetchBancos() {
-      const { data, error } = await supabase.rpc('sp_listar_bancos', { p_token: token })
-      if (error) {
-        console.error('Error al cargar bancos mediante RPC:', error)
-      } else {
-        if (data) setBancosList(data)
+    async function fetchData() {
+      const { data: bancos, error: errBancos } = await supabase.rpc('sp_listar_bancos1', {
+        p_token: token,
+      })
+      if (errBancos) {
+        console.error('Error al cargar bancos mediante RPC:', errBancos)
+      } else if (bancos) {
+        setBancosList(bancos)
+      }
+
+      const { data: billeteras, error: errBilleteras } = await supabase.rpc(
+        'sp_listar_billeteras1',
+        { p_token: token },
+      )
+      if (errBilleteras) {
+        console.error('Error al cargar billeteras mediante RPC:', errBilleteras)
+      } else if (billeteras) {
+        setBilleterasList(billeteras)
       }
     }
-    fetchBancos()
+    fetchData()
   }, [token])
 
   // Limpiar temporales si se cierra el sidebar
   useEffect(() => {
     if (!visible) {
-      setTempBilletera({ numero_telefono: '', id_banco: '' })
+      setTempBilletera({ numero_telefono: '', id_billetera: '' })
       setTempCuenta({ numero_cuenta: '', id_banco: '' })
       setLocalError('')
       setLocalSuccess('')
@@ -93,8 +106,13 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
     }
 
     // Validaciones de temporales incompletos
-    if ((tempBilletera.numero_telefono && !tempBilletera.id_banco) || (!tempBilletera.numero_telefono && tempBilletera.id_banco)) {
-      setLocalError('Tienes una billetera a medio completar. Llénala y pulsa "Añadir a la lista" o vacía los campos.')
+    if (
+      (tempBilletera.numero_telefono && !tempBilletera.id_billetera) ||
+      (!tempBilletera.numero_telefono && tempBilletera.id_billetera)
+    ) {
+      setLocalError(
+        'Tienes una billetera a medio completar. Llénala y pulsa "Añadir a la lista" o vacía los campos.',
+      )
       return
     }
     if (tempBilletera.numero_telefono && !isValidPhone9(tempBilletera.numero_telefono)) {
@@ -102,8 +120,13 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
       return
     }
 
-    if ((tempCuenta.numero_cuenta && !tempCuenta.id_banco) || (!tempCuenta.numero_cuenta && tempCuenta.id_banco)) {
-      setLocalError('Tienes una cuenta a medio completar. Llénala y pulsa "Añadir a la lista" o vacía los campos.')
+    if (
+      (tempCuenta.numero_cuenta && !tempCuenta.id_banco) ||
+      (!tempCuenta.numero_cuenta && tempCuenta.id_banco)
+    ) {
+      setLocalError(
+        'Tienes una cuenta a medio completar. Llénala y pulsa "Añadir a la lista" o vacía los campos.',
+      )
       return
     }
     if (tempCuenta.numero_cuenta && !isValidCuenta(tempCuenta.numero_cuenta)) {
@@ -114,9 +137,9 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
     let finalFormData = { ...formData }
 
     // Auto-agregar si están completos pero el usuario olvidó pulsar el botón verde
-    if (tempBilletera.numero_telefono && tempBilletera.id_banco) {
+    if (tempBilletera.numero_telefono && tempBilletera.id_billetera) {
       finalFormData.billeteras = [...(finalFormData.billeteras || []), tempBilletera]
-      setTempBilletera({ numero_telefono: '', id_banco: '' }) // Limpiar
+      setTempBilletera({ numero_telefono: '', id_billetera: '' }) // Limpiar
     }
     if (tempCuenta.numero_cuenta && tempCuenta.id_banco) {
       finalFormData.cuentas = [...(finalFormData.cuentas || []), tempCuenta]
@@ -300,7 +323,9 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
                 name="correo"
                 value={formData?.correo}
                 onChange={handleInputChange}
-                invalid={formData?.correo ? !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.correo) : false}
+                invalid={
+                  formData?.correo ? !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.correo) : false
+                }
                 feedbackInvalid="Ingrese un formato de correo válido."
               />
             </CCol>
@@ -322,7 +347,7 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
                 className="d-flex justify-content-between align-items-center mb-2 p-2 rounded"
               >
                 <span>
-                  {b.numero_telefono} {b.banco && `- ${b.banco}`}
+                  {b.numero_telefono} {b.billetera && `- ${b.billetera}`}
                 </span>
                 <CButton
                   color="danger"
@@ -345,14 +370,14 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
                 <CCol md={6}>
                   <CFormSelect
                     size="sm"
-                    value={tempBilletera.id_banco}
+                    value={tempBilletera.id_billetera}
                     onChange={(e) =>
-                      setTempBilletera({ ...tempBilletera, id_banco: e.target.value })
+                      setTempBilletera({ ...tempBilletera, id_billetera: e.target.value })
                     }
                   >
-                    <option value="">Seleccione Banco...</option>
-                    {bancosList.map((b) => (
-                      <option key={b.id_banco} value={b.id_banco}>
+                    <option value="">Seleccione Billetera...</option>
+                    {billeterasList.map((b) => (
+                      <option key={b.id_billetera} value={b.id_billetera}>
                         {b.nombre}
                       </option>
                     ))}
@@ -376,8 +401,8 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
                   size="sm"
                   onClick={() => {
                     // Validamos que no envíen campos vacíos
-                    if (!tempBilletera.numero_telefono || !tempBilletera.id_banco) return
-                    
+                    if (!tempBilletera.numero_telefono || !tempBilletera.id_billetera) return
+
                     if (!isValidPhone9(tempBilletera.numero_telefono)) {
                       setLocalError('El número de billetera debe tener exactamente 9 dígitos.')
                       return
@@ -389,7 +414,7 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
                       billeteras: [...(formData.billeteras || []), tempBilletera],
                     })
                     // 2. Limpiamos el temporal para poder agregar otro
-                    setTempBilletera({ numero_telefono: '', id_banco: '' })
+                    setTempBilletera({ numero_telefono: '', id_billetera: '' })
                   }}
                 >
                   <CIcon icon={cilPlus} /> Añadir a la lista
@@ -458,7 +483,7 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
                   size="sm"
                   onClick={() => {
                     if (!tempCuenta.numero_cuenta || !tempCuenta.id_banco) return
-                    
+
                     if (!isValidCuenta(tempCuenta.numero_cuenta)) {
                       setLocalError('El número de cuenta debe tener entre 10 y 30 caracteres.')
                       return
@@ -485,7 +510,13 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
             >
               {isSaving ? (
                 <>
-                  <CSpinner component="span" size="sm" variant="grow" aria-hidden="true" className="me-2" />
+                  <CSpinner
+                    component="span"
+                    size="sm"
+                    variant="grow"
+                    aria-hidden="true"
+                    className="me-2"
+                  />
                   Guardando...
                 </>
               ) : (

@@ -15,6 +15,19 @@ export const bancoService = {
     return data || []
   },
 
+  listarBancos1: async (token) => {
+    // Usamos rpc() para ejecutar el procedimiento almacenado y pasarle el token
+    const { data, error } = await supabase.rpc('sp_listar_bancos1', {
+      p_token: token,
+    })
+
+    if (error) {
+      throw new Error(error.message || 'Error al listar los bancos.')
+    }
+
+    return data || []
+  },
+
   guardarBanco: async (token, banco) => {
     const { data, error } = await supabase.rpc('sp_guardar_banco', {
       p_token: token,

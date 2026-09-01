@@ -293,15 +293,39 @@ CREATE OR REPLACE FUNCTION sp_guardar_cliente_completo(
 DECLARE
     v_empleado UUID;
     v_id_cliente UUID;
+    v_id_existente UUID;
     b JSON;
     c JSON;
 BEGIN
     -- 1. Validar sesión
     SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
 
-    -- 2. Upsert Cliente
-    v_id_cliente := COALESCE((p_cliente->>'id_cliente')::UUID, gen_random_uuid());
+    -- Extraer el ID que viene del frontend (puede ser NULL si es nuevo)
+    v_id_cliente := (p_cliente->>'id_cliente')::UUID;
 
+    -- 2. Verificar si el documento ya existe
+    SELECT id_cliente INTO v_id_existente 
+    FROM clientes 
+    WHERE tipo_documento = (p_cliente->>'tipo_documento')::tipo_documento_cliente
+      AND numero_documento = p_cliente->>'numero_documento';
+
+    -- Si existe un cliente con ese documento
+    IF v_id_existente IS NOT NULL THEN
+        -- Si estamos intentando crear uno nuevo (v_id_cliente es nulo)
+        IF v_id_cliente IS NULL THEN
+            RETURN json_build_object('exito', false, 'mensaje', 'El cliente con este documento ya existe.');
+        -- Si estamos intentando actualizar, pero el documento pertenece a otro cliente
+        ELSIF v_id_cliente != v_id_existente THEN
+            RETURN json_build_object('exito', false, 'mensaje', 'El número de documento ingresado ya está registrado a otro cliente.');
+        END IF;
+    END IF;
+
+    -- Generar UUID si es nuevo
+    IF v_id_cliente IS NULL THEN
+        v_id_cliente := gen_random_uuid();
+    END IF;
+
+    -- 3. Upsert Cliente
     INSERT INTO clientes (
         id_cliente, tipo_cliente, tipo_documento, numero_documento, 
         nombres, apellidos, razon_social, nombre_comercial, digito_verificador, 
@@ -333,10 +357,9 @@ BEGIN
         direccion_fiscal = EXCLUDED.direccion_fiscal,
         correo = EXCLUDED.correo,
         telefono_fijo = EXCLUDED.telefono_fijo,
-        updated_by = v_empleado
-    RETURNING id_cliente INTO v_id_cliente;
+        updated_by = v_empleado;
 
-    -- 3. Billeteras
+    -- 4. Billeteras
     IF p_billeteras IS NOT NULL THEN
         DELETE FROM billeteras_digitales
         WHERE id_cliente = v_id_cliente
@@ -366,7 +389,7 @@ BEGIN
         END IF;
     END IF;
 
-    -- 4. Cuentas
+    -- 5. Cuentas
     IF p_cuentas IS NOT NULL THEN
         -- Eliminar las cuentas que ya no vienen en el JSON
         DELETE FROM cuentas_cliente
@@ -397,7 +420,7 @@ BEGIN
         END IF;
     END IF;
 
-    RETURN json_build_object('exito', true, 'id_cliente', v_id_cliente);
+    RETURN json_build_object('exito', true, 'mensaje', 'Cliente guardado correctamente', 'id_cliente', v_id_cliente);
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 

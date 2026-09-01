@@ -120,19 +120,25 @@ export const guardarCliente = async (datosCliente, token) => {
       p_cuentas: datosCliente.cuentas || [],
     })
 
-    let id_cliente = data
-    if (typeof data === 'object' && data !== null && data.id_cliente) {
-      id_cliente = data.id_cliente
-    } else if (typeof data === 'string' && data.startsWith('{')) {
+    if (error) {
+      console.error('Error desde Supabase al guardar cliente completo:', error)
+      return { exito: false, mensaje: error.message }
+    }
+
+    let parsedData = data
+    if (typeof data === 'string' && data.startsWith('{')) {
       try {
-        const parsed = JSON.parse(data)
-        if (parsed.id_cliente) id_cliente = parsed.id_cliente
+        parsedData = JSON.parse(data)
       } catch (e) {
         console.error('Error parseando respuesta JSON de Supabase:', e)
       }
     }
 
-    return { exito: true, data: id_cliente }
+    if (parsedData && parsedData.exito === false) {
+      return { exito: false, mensaje: parsedData.mensaje || 'Error desconocido al guardar.' }
+    }
+
+    return { exito: true, data: parsedData?.id_cliente }
   } catch (error) {
     console.error('Error al guardar cliente completo:', error)
     return { exito: false, mensaje: error.message }

@@ -30,7 +30,7 @@ import {
 } from '@coreui/react'
 
 import CIcon from '@coreui/icons-react'
-import { cilPlus, cilPencil, cilBan, cilWallet, cilBank } from '@coreui/icons'
+import { cilPlus, cilPencil, cilBan, cilWallet, cilBank, cilUser } from '@coreui/icons'
 
 // Importamos nuestro servicio
 import { listarClientes } from '../../services/clientesService'
@@ -169,7 +169,7 @@ const GestionClientes = () => {
                   </CTableRow>
                 </CTableHead>
                 <CTableBody>
-                  {paginatedClientes.map((cliente) => (
+                  {filteredClientes.map((cliente) => (
                     <CTableRow key={cliente.id_cliente}>
                       <CTableDataCell>
                         <div className="fw-semibold">
@@ -184,13 +184,19 @@ const GestionClientes = () => {
 
                       <CTableDataCell>
                         <div className="fw-semibold">
-                          {cliente.nombres || '-'} {cliente.apellidos || ''}
-                        </div>
-                        {cliente.tipo_cliente === 'JURIDICA' && (
-                          <CBadge color="secondary" className="mt-1">
-                            JURÍDICA
-                          </CBadge>
+                        {cliente.tipo_cliente === 'NATURAL' ? (
+                          <>
+                            <CIcon icon={cilUser} className="me-2" />
+                            {cliente.nombres} {cliente.apellidos}
+                          </>
+                        ) : (
+                          <>
+                            <CIcon icon={cilBank} className="me-2 text-primary" />
+                            {cliente.razon_social}
+                          </>
                         )}
+                        </div>
+                        <div className="small text-muted">{cliente.tipo_cliente}</div>
                       </CTableDataCell>
 
                       <CTableDataCell>
@@ -219,7 +225,7 @@ const GestionClientes = () => {
                               <div>
                                 {cliente.billeteras_digitales.map((b, i) => (
                                   <div key={i}>
-                                    {b.numero_telefono} - {b.banco || 'Banco'}
+                                    {b.numero_telefono} - {b.billetera || 'Billetera'}
                                   </div>
                                 ))}
                               </div>
@@ -283,7 +289,7 @@ const GestionClientes = () => {
                       </CTableDataCell>
                     </CTableRow>
                   ))}
-                  {paginatedClientes.length === 0 && (
+                  {filteredClientes.length === 0 && (
                     <CTableRow>
                       <CTableDataCell colSpan="8" className="text-center text-muted py-4">
                         No hay clientes para mostrar.
@@ -294,6 +300,7 @@ const GestionClientes = () => {
               </CTable>
             )}
 
+            {/* Paginación deshabilitada temporalmente
             {!loading && totalPages > 1 && (
               <div className="mt-4 d-flex justify-content-center">
                 <CPagination>
@@ -324,6 +331,7 @@ const GestionClientes = () => {
                 </CPagination>
               </div>
             )}
+            */}
           </CCardBody>
         </CCard>
       </CCol>

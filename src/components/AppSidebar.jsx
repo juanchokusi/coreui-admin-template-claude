@@ -20,29 +20,7 @@ import {
   CNavGroup,
 } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
-import {
-  cilSettings,
-  cilSpeedometer,
-  cilBuilding,
-  cilHome,
-  cilUser,
-  cilFingerprint,
-  cilCalendar,
-  cilWallet,
-  cilChartPie,
-  cilShieldAlt,
-  cilPuzzle,
-  cilTransfer,
-  cilPeople,
-  cilDescription,
-  cilMoney,
-  cilList,
-  cilBank,
-  cilUserPlus,
-  cilCalendarCheck,
-  cilNotes,
-  cilMenu,
-} from '@coreui/icons'
+import * as iconSet from '@coreui/icons'
 
 import { AppSidebarNav } from './AppSidebarNav'
 
@@ -84,30 +62,6 @@ const AppSidebar = () => {
   const [modalVisible, setModalVisible] = useState(false)
   const [timeoutInput, setTimeoutInput] = useState('10')
 
-  // Mapeador de iconos de BD a CoreUI
-  const iconMap = {
-    cilSpeedometer,
-    cilBuilding,
-    cilHome,
-    cilUser,
-    cilFingerprint,
-    cilCalendar,
-    cilWallet,
-    cilChartPie,
-    cilShieldAlt,
-    cilSettings,
-    cilTransfer,
-    cilPeople,
-    cilDescription,
-    cilMoney,
-    cilList,
-    cilBank,
-    cilUserPlus,
-    cilCalendarCheck,
-    cilNotes,
-    cilMenu,
-  }
-
   // Cargar el menú desde la base de datos al montar o cambiar el token
   useEffect(() => {
     const fetchMenu = async () => {
@@ -130,7 +84,7 @@ const AppSidebar = () => {
 
         // 3. Reestructuramos la lista plana a una estructura jerárquica con buildMenuTree
         // IMPORTANTE: Esto debe hacerse localmente SIEMPRE porque inyecta componentes React (<CIcon />)
-        const formattedItems = buildMenuTree(dbMenu, iconMap)
+        const formattedItems = buildMenuTree(dbMenu, iconSet)
 
         // 4. Guardamos el menú estructurado en el estado
         setMenuItems(formattedItems)
@@ -182,7 +136,7 @@ const AppSidebar = () => {
           {
             component: 'div', // Renderizado como div para admitir eventos personalizados
             name: 'Temporizador',
-            icon: <CIcon icon={cilSettings} customClassName="nav-icon" />,
+            icon: <CIcon icon={iconSet.cilSettings} customClassName="nav-icon" />,
             onClick: () => setModalVisible(true), // Abre el modal de configuración de inactividad
             style: { cursor: 'pointer' },
             className: 'nav-item nav-link',
@@ -287,7 +241,7 @@ const buildMenuTree = (flatList, iconMap) => {
       id_padre: item.id_padre,
       name: item.nombre,
       to: item.ruta,
-      icon: <CIcon icon={iconMap[item.icono] || cilPuzzle} customClassName="nav-icon" />,
+      icon: <CIcon icon={iconMap[item.icono] || iconMap.cilPuzzle} customClassName="nav-icon" />,
       items: [], // Lista temporal para los sub-ítems
       component: CNavItem, // Por defecto asumimos que es una opción simple
     }

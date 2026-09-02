@@ -1,9 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState, useCallback } from 'react'
 import { useSession } from '../hooks/useSession'
+import { useNavigate } from 'react-router-dom'
 
 const InactivityTimeout = ({ children }) => {
-  const { token, logoutSession } = useSession()
+  const { logoutSession } = useSession()
   const timerRef = useRef(null)
+  const navigate = useNavigate()
 
   // Estado local para el tiempo límite en minutos, cargado desde localStorage (por defecto 10 minutos)
   const [timeoutMinutes, setTimeoutMinutes] = useState(() => {
@@ -14,30 +16,30 @@ const InactivityTimeout = ({ children }) => {
   // Convertimos los minutos a milisegundos
   const TIMEOUT_IN_MS = timeoutMinutes * 60 * 1000
 
-  const resetTimer = () => {
+  const resetTimer = useCallback(() => {
     // 1. Si hay un timer activo, límpialo usando clearTimeout(timerRef.current)
     if (timerRef.current) {
       clearTimeout(timerRef.current)
     }
 
-    // 2. Si el usuario está logueado (tiene token), inicia un nuevo setTimeout
-    if (token) {
+    // 2. Si el usuario está logueado (tiene token en sessionStorage), inicia un nuevo setTimeout
+    const currentToken = sessionStorage.getItem('session_token')
+    if (currentToken) {
       timerRef.current = setTimeout(() => {
         console.log('Sesión expirada por inactividad')
         logoutSession() // Cierra la sesión
+        navigate('/login', { replace: true }) // Redirige a la pantalla de login
       }, TIMEOUT_IN_MS)
     }
-  }
+  }, [logoutSession, navigate, TIMEOUT_IN_MS])
 
   useEffect(() => {
     // Eventos que consideraremos como "actividad"
     const events = ['mousemove', 'keydown', 'mousedown', 'scroll', 'touchstart']
 
-    // 3. Si hay token, agregamos los listeners de eventos para reiniciar el timer
-    if (token) {
-      resetTimer()
-      events.forEach((event) => window.addEventListener(event, resetTimer))
-    }
+    // 3. Agregamos los listeners de eventos para reiniciar el timer (incondicionalmente)
+    resetTimer()
+    events.forEach((event) => window.addEventListener(event, resetTimer))
 
     // Escuchador de evento personalizado para actualizar el timeout inmediatamente
     const handleTimeoutChange = () => {
@@ -54,7 +56,7 @@ const InactivityTimeout = ({ children }) => {
       events.forEach((event) => window.removeEventListener(event, resetTimer))
       window.removeEventListener('inactivity-timeout-changed', handleTimeoutChange)
     }
-  }, [token, TIMEOUT_IN_MS]) // Dependemos del token y de TIMEOUT_IN_MS para reiniciar el timer inmediatamente si cambia el valor
+  }, [resetTimer]) 
 
   return children
 }

@@ -31,6 +31,7 @@ import {
 } from '../../../utils/validaciones'
 import { useSession } from '../../../hooks/useSession'
 import { supabase } from '../../../services/supabase'
+import { toUpperCaseText } from '../../../utils/validaciones'
 
 // Recibimos "props" desde el padre (AdminClientes)
 const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData, error }) => {
@@ -50,14 +51,19 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
       if (formData.tipo_documento === 'DNI' && !isPartialDNI(value)) return
       if (formData.tipo_documento === 'RUC' && !isPartialRUC(value)) return
     }
+    let finalValue = value
 
     if (name === 'nombres' || name === 'apellidos') {
       if (!isPartialNameOrLastName(value)) return
+      finalValue = toUpperCaseText(value)
     }
     if (name === 'telefono_fijo' && !isPartialPhone(value)) return
-    if (name === 'direccion_fiscal' && !isPartialAddress(value)) return
+    if (name === 'direccion_fiscal') {
+      if (!isPartialAddress(value)) return
+      finalValue = toUpperCaseText(value)
+    }
     if (name === 'digito_verificador' && !isPartialDigitoVerificador(value)) return
-    setFormData({ ...formData, [name]: value })
+    setFormData({ ...formData, [name]: finalValue })
   }
 
   const { token } = useSession()

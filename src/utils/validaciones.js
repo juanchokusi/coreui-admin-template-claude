@@ -126,3 +126,8 @@ export const isPartialDigitoVerificador = (val) => {
   const regex = /^\d{0,1}$/
   return regex.test(val)
 }
+// Convierte el texto a mayúsculas
+export const toUpperCaseText = (val) => {
+  if (!val) return ''
+  return val.toUpperCase()
+}

@@ -36,6 +36,7 @@ import { cilPlus, cilPencil, cilBan, cilWallet, cilBank, cilUser } from '@coreui
 import { listarClientes } from '../../services/clientesService'
 import SidebarCliente from './componentes/SidebarCliente'
 import { useSession } from '../../hooks/useSession'
+import { toUpperCaseText } from '../../utils/validaciones'
 
 const GestionClientes = () => {
   // 1. Estados Reactivos
@@ -91,13 +92,21 @@ const GestionClientes = () => {
 
   const [formData, setFormData] = useState(estadoInicial)
 
-  // Función genérica para actualizar el estado del formulario al escribir
+  // 2. Modifica el handleInputChange existente:
   const handleInputChange = (e) => {
     const { name, value } = e.target
-    setFormData({ ...formData, [name]: value })
+
+    // Guardamos el valor original
+    let finalValue = value
+    // Si el campo es nombres o apellidos, lo convertimos a mayúsculas
+    if (name === 'nombres' || name === 'apellidos') {
+      finalValue = toUpperCaseText(value)
+    }
+    // Ahora guardamos el valor final en el estado (aplícalo según sea tu setFormData)
+    setFormData({ ...formData, [name]: finalValue })
   }
 
-  // 2. Cargar listado de clientes
+  //Cargar listado de clientes
   const cargarClientes = async () => {
     try {
       setLoading(true)
@@ -125,10 +134,13 @@ const GestionClientes = () => {
         <CCard className="mb-4">
           <CCardHeader className="d-flex justify-content-between align-items-center">
             <strong>Gestión de Clientes</strong>
-            <CButton color="primary" onClick={() => {
-              setFormData(estadoInicial)
-              setSidebarVisible(true)
-            }}>
+            <CButton
+              color="primary"
+              onClick={() => {
+                setFormData(estadoInicial)
+                setSidebarVisible(true)
+              }}
+            >
               <CIcon icon={cilPlus} className="me-2" />
               Nuevo Cliente
             </CButton>
@@ -184,17 +196,17 @@ const GestionClientes = () => {
 
                       <CTableDataCell>
                         <div className="fw-semibold">
-                        {cliente.tipo_cliente === 'NATURAL' ? (
-                          <>
-                            <CIcon icon={cilUser} className="me-2" />
-                            {cliente.nombres} {cliente.apellidos}
-                          </>
-                        ) : (
-                          <>
-                            <CIcon icon={cilBank} className="me-2 text-primary" />
-                            {cliente.razon_social}
-                          </>
-                        )}
+                          {cliente.tipo_cliente === 'NATURAL' ? (
+                            <>
+                              <CIcon icon={cilUser} className="me-2" />
+                              {cliente.nombres} {cliente.apellidos}
+                            </>
+                          ) : (
+                            <>
+                              <CIcon icon={cilBank} className="me-2 text-primary" />
+                              {cliente.razon_social}
+                            </>
+                          )}
                         </div>
                         <div className="small text-muted">{cliente.tipo_cliente}</div>
                       </CTableDataCell>

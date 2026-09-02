@@ -67,6 +67,50 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
 -- ============================================================================
+-- Función para buscar clientes por Nombres y Apellidos
+-- Retorna múltiples resultados
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_buscar_clientes_por_nombre(p_nombres VARCHAR, p_apellidos VARCHAR, p_token UUID DEFAULT NULL)
+RETURNS TABLE (
+    id_cliente UUID,
+    tipo_documento tipo_documento_cliente,
+    numero_documento VARCHAR,
+    nombres VARCHAR,
+    apellidos VARCHAR,
+    cuentas JSON,
+    billeteras JSON
+) AS $$
+BEGIN
+    RETURN QUERY
+    SELECT 
+        c.id_cliente, 
+        c.tipo_documento, 
+        c.numero_documento, 
+        c.nombres, 
+        c.apellidos, 
+        (
+            SELECT COALESCE(json_agg(
+                json_build_object('id_cuenta', cc.id_cuenta_cliente, 'numero_cuenta', cc.numero_cuenta, 'id_banco', cc.id_banco, 'abreviatura_banco', b.abreviatura)
+            ), '[]'::json)
+            FROM cuentas_cliente cc 
+            JOIN bancos b ON cc.id_banco = b.id_banco
+            WHERE cc.id_cliente = c.id_cliente
+        ) AS cuentas,
+        (
+            SELECT COALESCE(json_agg(
+                json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)
+            ), '[]'::json)
+            FROM billeteras_digitales bd 
+            JOIN billeteras b ON bd.id_billetera = b.id_billetera
+            WHERE bd.id_cliente = c.id_cliente
+        ) AS billeteras
+    FROM clientes c
+    WHERE c.nombres ILIKE '%' || REPLACE(p_nombres, ' ', '%') || '%' 
+      AND c.apellidos ILIKE '%' || REPLACE(p_apellidos, ' ', '%') || '%';
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
 -- Función para registrar una remesa (INSERT)
 -- ============================================================================
 CREATE OR REPLACE FUNCTION sp_guardar_remesa(

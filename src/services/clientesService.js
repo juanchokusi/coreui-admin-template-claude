@@ -60,6 +60,41 @@ export const buscarCliente = async (termino, tipoBusqueda = 'DNI', token = null)
     return null
   }
 }
+
+// Exportamos una función asíncrona que busca múltiples clientes por nombres y apellidos
+export const buscarClientesPorNombreYApellido = async (nombres, apellidos, token = null) => {
+  try {
+    console.log(
+      `Ejecutando sp_buscar_clientes_por_nombre con nombres: ${nombres}, apellidos: ${apellidos}`,
+    )
+
+    const response = await supabase.rpc('sp_buscar_clientes_por_nombre', {
+      p_nombres: nombres,
+      p_apellidos: apellidos,
+      p_token: token,
+    })
+
+    console.log('Respuesta cruda de Supabase (por nombre):', response)
+
+    const { data, error } = response
+
+    if (error) {
+      console.error('Error desde Supabase al buscar clientes por nombre:', error)
+      return [] 
+    }
+
+    if (!data || data.length === 0) {
+      console.log('La consulta por nombre fue exitosa pero no retornó datos.')
+      return []
+    }
+
+    return Array.isArray(data) ? data : [data]
+  } catch (error) {
+    console.error('Error de conexión o código en buscarClientesPorNombreYApellido:', error)
+    return []
+  }
+}
+
 // Exportamos una función para crear rápidamente un cliente usando el RPC (Procedimiento Almacenado)
 export const crearClienteRapido = async (datosCliente, empleadoId = null) => {
   try {

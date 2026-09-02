@@ -15,12 +15,14 @@ import {
   CModalTitle,
   CModalBody,
   CModalFooter,
+  CFormSwitch,
 } from '@coreui/react'
 import BuscadorCliente from './BuscadorCliente'
+import BuscadorNombresApellidos from './BuscadorNombresApellidos'
 import { branchService } from '../../../services/branchService'
 import { remesasService } from '../../../services/remesasService'
 import { useSession } from '../../../hooks/useSession'
-import { isValidSalario, isPartialSalario } from '../../../utils/validaciones'
+import { isValidSalario, isPartialSalario, toUpperCaseText } from '../../../utils/validaciones'
 
 const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
   // Estados para capturar los clientes seleccionados
@@ -35,10 +37,14 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
   const [sucursalDestino, setSucursalDestino] = useState('')
   const [sucursalesDisponibles, setSucursalesDisponibles] = useState([])
   const [mensajeAlerta, setMensajeAlerta] = useState(null)
-  
+
   // Estados para cuentas/billeteras del beneficiario
   const [idCuentaCliente, setIdCuentaCliente] = useState(null)
   const [idBilleteraDigital, setIdBilleteraDigital] = useState(null)
+
+  // Estados para alternar tipo de búsqueda
+  const [buscarRemitentePorNombre, setBuscarRemitentePorNombre] = useState(false)
+  const [buscarBeneficiarioPorNombre, setBuscarBeneficiarioPorNombre] = useState(false)
 
   // Estado para el modal de resumen
   const [modalResumenVisible, setModalResumenVisible] = useState(false)
@@ -71,15 +77,24 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
 
     // VALIDACIONES
     if (!remitente || !beneficiario) {
-      setMensajeAlerta({ tipo: 'danger', texto: 'Debes seleccionar un remitente y un beneficiario.' })
+      setMensajeAlerta({
+        tipo: 'danger',
+        texto: 'Debes seleccionar un remitente y un beneficiario.',
+      })
       return
     }
     if (!isValidSalario(monto) || Number(monto) <= 0) {
-      setMensajeAlerta({ tipo: 'danger', texto: 'El monto ingresado no es válido. Debe ser un número mayor a 0.' })
+      setMensajeAlerta({
+        tipo: 'danger',
+        texto: 'El monto ingresado no es válido. Debe ser un número mayor a 0.',
+      })
       return
     }
     if (!isValidSalario(comision) || Number(comision) < 0) {
-      setMensajeAlerta({ tipo: 'danger', texto: 'La comisión ingresada no es válida. Debe ser un número mayor o igual a 0.' })
+      setMensajeAlerta({
+        tipo: 'danger',
+        texto: 'La comisión ingresada no es válida. Debe ser un número mayor o igual a 0.',
+      })
       return
     }
     if (!sucursalDestino) {
@@ -87,11 +102,17 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
       return
     }
     if (canalCobro === 'CUENTA_BANCARIA' && !idCuentaCliente) {
-      setMensajeAlerta({ tipo: 'danger', texto: 'Debes seleccionar una cuenta bancaria del beneficiario.' })
+      setMensajeAlerta({
+        tipo: 'danger',
+        texto: 'Debes seleccionar una cuenta bancaria del beneficiario.',
+      })
       return
     }
     if (canalCobro === 'BILLETERA_DIGITAL' && !idBilleteraDigital) {
-      setMensajeAlerta({ tipo: 'danger', texto: 'Debes seleccionar una billetera digital del beneficiario.' })
+      setMensajeAlerta({
+        tipo: 'danger',
+        texto: 'Debes seleccionar una billetera digital del beneficiario.',
+      })
       return
     }
 
@@ -119,7 +140,10 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
       // Guardar en base de datos
       const idRemesa = await remesasService.guardarRemesa(token, payload)
 
-      setMensajeAlerta({ tipo: 'success', texto: `¡Remesa registrada con éxito! ID de Transacción: ${idRemesa}` })
+      setMensajeAlerta({
+        tipo: 'success',
+        texto: `¡Remesa registrada con éxito! ID de Transacción: ${idRemesa}`,
+      })
 
       // Opcional: Aquí podríamos limpiar el formulario o redirigir al comprobante
       setMonto('')
@@ -131,7 +155,7 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
       if (onGuardadoExitoso) {
         onGuardadoExitoso()
       }
-      
+
       // Limpiar datos
       setRemitente(null)
       setBeneficiario(null)
@@ -140,10 +164,12 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
       setCanalCobro('EFECTIVO')
       setSucursalDestino('')
       setModalResumenVisible(false)
-
     } catch (error) {
       console.error('Error al guardar:', error)
-      setMensajeAlerta({ tipo: 'danger', texto: 'Hubo un error al guardar la remesa: ' + error.message })
+      setMensajeAlerta({
+        tipo: 'danger',
+        texto: 'Hubo un error al guardar la remesa: ' + error.message,
+      })
       setModalResumenVisible(false)
     } finally {
       setCargando(false)
@@ -161,21 +187,49 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
       <h6 className="text-medium-emphasis mb-3">1. Datos de los Clientes</h6>
       <CCard className="mb-4">
         <CCardBody>
-          {/* Reutilizamos el buscador para el Remitente */}
-          <BuscadorCliente
-            label="Buscar Remitente"
-            onClienteSeleccionado={(cliente) => setRemitente(cliente)}
-          />
+          <div className="d-flex justify-content-end mb-2">
+            <CFormSwitch 
+              label="Búsqueda avanzada por nombres" 
+              checked={buscarRemitentePorNombre}
+              onChange={() => setBuscarRemitentePorNombre(!buscarRemitentePorNombre)}
+            />
+          </div>
+          {!buscarRemitentePorNombre ? (
+            <BuscadorCliente
+              label="Buscar Remitente"
+              onClienteSeleccionado={(cliente) => setRemitente(cliente)}
+            />
+          ) : (
+            <BuscadorNombresApellidos
+              label="Buscar Remitente"
+              onClienteSeleccionado={(cliente) => setRemitente(cliente)}
+            />
+          )}
 
           <hr className="my-3" />
 
-          {/* Reutilizamos el buscador para el Beneficiario */}
-          <BuscadorCliente
-            label="Buscar Beneficiario"
-            onClienteSeleccionado={(cliente) => setBeneficiario(cliente)}
-            onCuentaSeleccionada={(id) => setIdCuentaCliente(id)}
-            onBilleteraSeleccionada={(id) => setIdBilleteraDigital(id)}
-          />
+          <div className="d-flex justify-content-end mb-2">
+            <CFormSwitch 
+              label="Búsqueda avanzada por nombres" 
+              checked={buscarBeneficiarioPorNombre}
+              onChange={() => setBuscarBeneficiarioPorNombre(!buscarBeneficiarioPorNombre)}
+            />
+          </div>
+          {!buscarBeneficiarioPorNombre ? (
+            <BuscadorCliente
+              label="Buscar Beneficiario"
+              onClienteSeleccionado={(cliente) => setBeneficiario(cliente)}
+              onCuentaSeleccionada={(id) => setIdCuentaCliente(id)}
+              onBilleteraSeleccionada={(id) => setIdBilleteraDigital(id)}
+            />
+          ) : (
+            <BuscadorNombresApellidos
+              label="Buscar Beneficiario"
+              onClienteSeleccionado={(cliente) => setBeneficiario(cliente)}
+              onCuentaSeleccionada={(id) => setIdCuentaCliente(id)}
+              onBilleteraSeleccionada={(id) => setIdBilleteraDigital(id)}
+            />
+          )}
         </CCardBody>
       </CCard>
 
@@ -185,7 +239,7 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
             label="Observaciones (Opcional)"
             placeholder="Algún detalle extra sobre el envío..."
             value={observaciones}
-            onChange={(e) => setObservaciones(e.target.value)}
+            onChange={(e) => setObservaciones(toUpperCaseText(e.target.value))}
             rows={2}
           />
         </CCol>
@@ -259,7 +313,11 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
       </div>
 
       {/* Modal de Resumen */}
-      <CModal visible={modalResumenVisible} onClose={() => setModalResumenVisible(false)} alignment="center">
+      <CModal
+        visible={modalResumenVisible}
+        onClose={() => setModalResumenVisible(false)}
+        alignment="center"
+      >
         <CModalHeader>
           <CModalTitle>Resumen de la Remesa</CModalTitle>
         </CModalHeader>
@@ -267,13 +325,16 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
           <p>Por favor, confirme los detalles de la remesa antes de guardarla.</p>
           <ul className="list-group mb-3">
             <li className="list-group-item">
-              <strong>Remitente:</strong> {remitente?.nombres || remitente?.razon_social} {remitente?.apellidos}
+              <strong>Remitente:</strong> {remitente?.nombres || remitente?.razon_social}{' '}
+              {remitente?.apellidos}
             </li>
             <li className="list-group-item">
-              <strong>Beneficiario:</strong> {beneficiario?.nombres || beneficiario?.razon_social} {beneficiario?.apellidos}
+              <strong>Beneficiario:</strong> {beneficiario?.nombres || beneficiario?.razon_social}{' '}
+              {beneficiario?.apellidos}
             </li>
             <li className="list-group-item">
-              <strong>Destino:</strong> {sucursalesDisponibles.find(s => s.id_sucursal === sucursalDestino)?.nombre}
+              <strong>Destino:</strong>{' '}
+              {sucursalesDisponibles.find((s) => s.id_sucursal === sucursalDestino)?.nombre}
             </li>
             <li className="list-group-item">
               <strong>Canal de Cobro:</strong> {canalCobro}
@@ -281,10 +342,8 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
           </ul>
           <div className="alert alert-info">
             <h5 className="alert-heading text-center mb-0">
-              <strong>Total a Cobrar: </strong> 
-              <span className="fs-4">
-                S/ {(Number(monto) + Number(comision)).toFixed(2)}
-              </span>
+              <strong>Total a Cobrar: </strong>
+              <span className="fs-4">S/ {(Number(monto) + Number(comision)).toFixed(2)}</span>
             </h5>
             <div className="text-center mt-2">
               (Monto: S/ {Number(monto).toFixed(2)} + Comisión: S/ {Number(comision).toFixed(2)})
@@ -292,7 +351,11 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
           </div>
         </CModalBody>
         <CModalFooter>
-          <CButton color="secondary" onClick={() => setModalResumenVisible(false)} disabled={cargando}>
+          <CButton
+            color="secondary"
+            onClick={() => setModalResumenVisible(false)}
+            disabled={cargando}
+          >
             Cancelar
           </CButton>
           <CButton color="primary" onClick={confirmarGuardarRemesa} disabled={cargando}>

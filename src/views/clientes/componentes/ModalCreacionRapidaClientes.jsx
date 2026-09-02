@@ -32,6 +32,7 @@ import {
 import { guardarCliente } from '../../../services/clientesService'
 import { useSession } from '../../../hooks/useSession'
 import { supabase } from '../../../services/supabase'
+import { toUpperCaseText } from '../../../utils/validaciones'
 
 const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExistente }) => {
   // Estados para cada campo del formulario
@@ -76,20 +77,28 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
       setDigitoVerificador(clienteExistente.digito_verificador || '')
       setNombres(clienteExistente.nombres || clienteExistente.razon_social || '')
       setApellidos(clienteExistente.apellidos || '')
-      
-      setBilleteras(clienteExistente.billeteras ? clienteExistente.billeteras.map(b => ({
-        id_billetera: b.id_billetera,
-        numero_telefono: b.numero_telefono,
-        banco: b.abreviatura_banco,
-        id_banco: b.id_banco
-      })) : [])
-      
-      setCuentas(clienteExistente.cuentas ? clienteExistente.cuentas.map(c => ({
-        id_cuenta: c.id_cuenta,
-        numero_cuenta: c.numero_cuenta,
-        banco: c.abreviatura_banco,
-        id_banco: c.id_banco
-      })) : [])
+
+      setBilleteras(
+        clienteExistente.billeteras
+          ? clienteExistente.billeteras.map((b) => ({
+              id_billetera: b.id_billetera,
+              numero_telefono: b.numero_telefono,
+              banco: b.abreviatura_banco,
+              id_banco: b.id_banco,
+            }))
+          : [],
+      )
+
+      setCuentas(
+        clienteExistente.cuentas
+          ? clienteExistente.cuentas.map((c) => ({
+              id_cuenta: c.id_cuenta,
+              numero_cuenta: c.numero_cuenta,
+              banco: c.abreviatura_banco,
+              id_banco: c.id_banco,
+            }))
+          : [],
+      )
     } else if (!clienteExistente && visible) {
       setTipoDocumento('DNI')
       setNumeroDocumento('')
@@ -195,7 +204,9 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
   return (
     <CModal visible={visible} onClose={() => setVisible(false)} alignment="center">
       <CModalHeader>
-        <CModalTitle>{clienteExistente ? 'Editar Cliente' : 'Creación Rápida de Cliente'}</CModalTitle>
+        <CModalTitle>
+          {clienteExistente ? 'Editar Cliente' : 'Creación Rápida de Cliente'}
+        </CModalTitle>
       </CModalHeader>
       <CModalBody>
         <CForm>
@@ -259,7 +270,7 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
                 disabled={!!clienteExistente}
                 onChange={(e) => {
                   const val = e.target.value
-                  if (isPartialNameOrLastName(val)) setNombres(val)
+                  if (isPartialNameOrLastName(val)) setNombres(toUpperCaseText(val))
                 }}
               />
             </CCol>
@@ -270,7 +281,7 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
                 disabled={!!clienteExistente && tipoDocumento !== 'RUC'}
                 onChange={(e) => {
                   const val = e.target.value
-                  if (isPartialNameOrLastName(val)) setApellidos(val)
+                  if (isPartialNameOrLastName(val)) setApellidos(toUpperCaseText(val))
                 }}
               />
             </CCol>

@@ -62,7 +62,6 @@ const AgentesBancariosAdmin = () => {
     id_agente: null,
     nombre_agente: '',
     id_empresa: '',
-    id_sucursal: '',
     id_banco: '',
     numero_cuenta: '',
     activo: true,
@@ -74,17 +73,15 @@ const AgentesBancariosAdmin = () => {
   const cargarCatalogos = async () => {
     if (!token) return
     try {
-      const [empresasData, sucursalesData, bancosData] = await Promise.all([
+      const [empresasData, bancosData] = await Promise.all([
         companyService.listarEmpresas(token),
-        branchService.listarSucursales(token),
         bancoService.listarBancos(token),
       ])
       setEmpresas(empresasData)
-      setSucursales(sucursalesData)
       setBancos(bancosData)
     } catch (error) {
       console.error(error)
-      mostrarAlerta('danger', 'Error al cargar los catálogos (empresas, sucursales, bancos)')
+      mostrarAlerta('danger', 'Error al cargar los catálogos (empresas, bancos)')
     }
   }
 
@@ -134,7 +131,6 @@ const AgentesBancariosAdmin = () => {
       else if (!isValidNameOrLastName(valorReal)) errorMensaje = 'Solo letras y números.'
     }
     if (name === 'id_empresa' && !valorReal) errorMensaje = 'Seleccione una empresa.'
-    if (name === 'id_sucursal' && !valorReal) errorMensaje = 'Seleccione una sucursal.'
     if (name === 'id_banco' && !valorReal) errorMensaje = 'Seleccione un banco.'
     if (name === 'numero_cuenta') {
       if (!valorReal.trim()) errorMensaje = 'El número de cuenta es obligatorio.'
@@ -153,7 +149,6 @@ const AgentesBancariosAdmin = () => {
       id_agente: null,
       nombre_agente: '',
       id_empresa: '',
-      id_sucursal: '',
       id_banco: '',
       numero_cuenta: '',
       activo: true,
@@ -168,7 +163,6 @@ const AgentesBancariosAdmin = () => {
       id_agente: agente.id_agente,
       nombre_agente: agente.nombre_agente || '',
       id_empresa: agente.id_empresa || '',
-      id_sucursal: agente.id_sucursal || '',
       id_banco: agente.id_banco || '',
       numero_cuenta: agente.numero_cuenta || '',
       activo: agente.activo,
@@ -184,7 +178,6 @@ const AgentesBancariosAdmin = () => {
     const nuevosErrores = {}
     if (!(formData.nombre_agente || '').trim()) nuevosErrores.nombre_agente = 'El nombre es obligatorio.'
     if (!formData.id_empresa) nuevosErrores.id_empresa = 'Seleccione una empresa.'
-    if (!formData.id_sucursal) nuevosErrores.id_sucursal = 'Seleccione una sucursal.'
     if (!formData.id_banco) nuevosErrores.id_banco = 'Seleccione un banco.'
     if (!isValidCuenta(formData.numero_cuenta || '')) nuevosErrores.numero_cuenta = 'Cuenta inválida (solo números/guiones, 10-30 caracteres).'
 
@@ -196,7 +189,6 @@ const AgentesBancariosAdmin = () => {
     }
 
     try {
-      // Como sucursal es obligatorio, no enviamos nulo
       const payload = {
         ...formData,
       }
@@ -329,25 +321,6 @@ const AgentesBancariosAdmin = () => {
                 ))}
               </CFormSelect>
               <CFormFeedback invalid>{errores.id_empresa}</CFormFeedback>
-            </div>
-
-            <div className="mb-3">
-              <CFormSelect
-                label="Sucursal *"
-                name="id_sucursal"
-                value={formData.id_sucursal}
-                onChange={handleChange}
-                invalid={!!errores.id_sucursal}
-              >
-                <option value="">-- Seleccione Sucursal --</option>
-                {/* Opcional: filtrar sucursales según la empresa seleccionada */}
-                {sucursales.map((suc) => (
-                  <option key={suc.id_sucursal} value={suc.id_sucursal}>
-                    {suc.nombre}
-                  </option>
-                ))}
-              </CFormSelect>
-              <CFormFeedback invalid>{errores.id_sucursal}</CFormFeedback>
             </div>
 
             <div className="mb-3">

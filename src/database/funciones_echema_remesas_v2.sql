@@ -626,7 +626,7 @@ BEGIN
         a.nombre_agente,
         a.id_empresa, 
         e.razon_social AS empresa_razon_social,
-        a.id_sucursal, 
+        aas.id_sucursal, 
         s.nombre AS sucursal_nombre,
         a.id_banco, 
         b.nombre AS banco_nombre,
@@ -635,7 +635,8 @@ BEGIN
         a.activo
     FROM agentes_bancarios a
     JOIN empresas e ON a.id_empresa = e.id_empresa
-    LEFT JOIN sucursales s ON a.id_sucursal = s.id_sucursal
+    LEFT JOIN asignacion_agentes_sucursales aas ON a.id_agente = aas.id_agente AND aas.estado = 'ACTIVO'
+    LEFT JOIN sucursales s ON aas.id_sucursal = s.id_sucursal
     JOIN bancos b ON a.id_banco = b.id_banco
     ORDER BY a.created_at DESC;
 END;
@@ -650,7 +651,6 @@ CREATE OR REPLACE FUNCTION sp_guardar_agente_bancario(
     p_id_agente UUID,
     p_nombre_agente VARCHAR,
     p_id_empresa UUID,
-    p_id_sucursal UUID,
     p_id_banco UUID,
     p_numero_cuenta VARCHAR,
     p_activo BOOLEAN
@@ -658,35 +658,30 @@ CREATE OR REPLACE FUNCTION sp_guardar_agente_bancario(
 RETURNS JSON AS $$
 DECLARE
     v_empleado UUID;
-    v_id_nuevo UUID;
 BEGIN
-    -- Validar sesión
+    -- 1. Validar sesión
     SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
 
+    -- 2. Insertar o actualizar
     IF p_id_agente IS NULL THEN
-        -- Es un registro nuevo
         INSERT INTO agentes_bancarios (
-            nombre_agente, id_empresa, id_sucursal, id_banco, numero_cuenta, activo, created_by, updated_by
+            nombre_agente, id_empresa, id_banco, numero_cuenta, activo, created_by, updated_by
         ) VALUES (
-            p_nombre_agente, p_id_empresa, p_id_sucursal, p_id_banco, p_numero_cuenta, p_activo, v_empleado, v_empleado
-        )
-        RETURNING id_agente INTO v_id_nuevo;
-        
-        RETURN json_build_object('exito', true, 'mensaje', 'Agente creado correctamente', 'id_agente', v_id_nuevo);
+            p_nombre_agente, p_id_empresa, p_id_banco, p_numero_cuenta, p_activo, v_empleado, v_empleado
+        ) RETURNING id_agente INTO p_id_agente;
     ELSE
-        -- Es una actualización
         UPDATE agentes_bancarios
         SET nombre_agente = p_nombre_agente,
             id_empresa = p_id_empresa,
-            id_sucursal = p_id_sucursal,
             id_banco = p_id_banco,
             numero_cuenta = p_numero_cuenta,
             activo = p_activo,
-            updated_by = v_empleado
+            updated_by = v_empleado,
+            updated_at = NOW()
         WHERE id_agente = p_id_agente;
-        
-        RETURN json_build_object('exito', true, 'mensaje', 'Agente actualizado correctamente', 'id_agente', p_id_agente);
     END IF;
+
+    RETURN json_build_object('exito', true, 'mensaje', 'Agente guardado correctamente', 'id_agente', p_id_agente);
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
@@ -775,3 +770,222 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
+
+-- ============================================================================
+-- 5) MÓDULO DE ASIGNACIONES (Agentes y Cuentas)
+-- ============================================================================
+
+-- ============================================================================
+-- sp_listar_asignaciones_agentes_sucursal
+-- Lista los agentes asignados a una sucursal específica
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_listar_asignaciones_agentes_sucursal(
+    p_token UUID,
+    p_id_sucursal UUID
+)
+RETURNS TABLE (
+    id_asignacion_agente UUID,
+    id_agente UUID,
+    nombre_agente VARCHAR,
+    id_banco UUID,
+    banco_nombre VARCHAR,
+    numero_cuenta VARCHAR,
+    estado VARCHAR
+) AS $$
+DECLARE
+    v_empleado UUID;
+BEGIN
+    -- Validar sesión
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    RETURN QUERY
+    SELECT 
+        aas.id_asignacion_agente,
+        a.id_agente,
+        a.nombre_agente,
+        b.id_banco,
+        b.nombre AS banco_nombre,
+        a.numero_cuenta,
+        aas.estado::VARCHAR
+    FROM asignacion_agentes_sucursales aas
+    JOIN agentes_bancarios a ON aas.id_agente = a.id_agente
+    JOIN bancos b ON a.id_banco = b.id_banco
+    WHERE aas.id_sucursal = p_id_sucursal
+      AND aas.estado = 'ACTIVO';
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- sp_guardar_asignaciones_agentes_sucursal
+-- Asigna múltiples agentes a una sucursal (sincronización completa)
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_guardar_asignaciones_agentes_sucursal(
+    p_token UUID,
+    p_id_sucursal UUID,
+    p_agentes JSON -- Arreglo de objetos con al menos "id_agente"
+)
+RETURNS JSON AS $$
+DECLARE
+    v_empleado UUID;
+    v_agente JSON;
+    v_id_agente UUID;
+    v_ids_enviados UUID[] := '{}';
+BEGIN
+    -- 1. Validar sesión
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    -- 2. Recorrer el JSON y guardar o actualizar
+    IF p_agentes IS NOT NULL AND json_array_length(p_agentes) > 0 THEN
+        FOR v_agente IN SELECT * FROM json_array_elements(p_agentes)
+        LOOP
+            v_id_agente := (v_agente->>'id_agente')::UUID;
+            v_ids_enviados := array_append(v_ids_enviados, v_id_agente);
+            
+            -- Desactivar de cualquier otra sucursal para mantener exclusividad
+            UPDATE asignacion_agentes_sucursales
+            SET estado = 'INACTIVO', updated_by = v_empleado
+            WHERE id_agente = v_id_agente AND id_sucursal != p_id_sucursal AND estado = 'ACTIVO';
+            
+            IF EXISTS (SELECT 1 FROM asignacion_agentes_sucursales WHERE id_agente = v_id_agente AND id_sucursal = p_id_sucursal) THEN
+                UPDATE asignacion_agentes_sucursales
+                SET estado = 'ACTIVO', updated_by = v_empleado
+                WHERE id_agente = v_id_agente AND id_sucursal = p_id_sucursal;
+            ELSE
+                INSERT INTO asignacion_agentes_sucursales (id_agente, id_sucursal, estado, created_by, updated_by)
+                VALUES (v_id_agente, p_id_sucursal, 'ACTIVO', v_empleado, v_empleado);
+            END IF;
+        END LOOP;
+    END IF;
+
+    -- 3. Desactivar los que no vinieron en la lista
+    IF array_length(v_ids_enviados, 1) > 0 THEN
+        UPDATE asignacion_agentes_sucursales
+        SET estado = 'INACTIVO', updated_by = v_empleado
+        WHERE id_sucursal = p_id_sucursal
+          AND id_agente != ALL(v_ids_enviados);
+    ELSE
+        -- Si el arreglo viene vacío, se desactivan todos los de esa sucursal
+        UPDATE asignacion_agentes_sucursales
+        SET estado = 'INACTIVO', updated_by = v_empleado
+        WHERE id_sucursal = p_id_sucursal;
+    END IF;
+
+    RETURN json_build_object('exito', true, 'mensaje', 'Asignaciones guardadas correctamente');
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- sp_listar_asignaciones_cuentas_empleado
+-- Lista las cuentas de empresa asignadas a un empleado específico
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_listar_asignaciones_cuentas_empleado(
+    p_token UUID,
+    p_id_empleado_destino UUID
+)
+RETURNS TABLE (
+    id_asignacion_cuenta UUID,
+    id_cuenta_empresa UUID,
+    numero_cuenta VARCHAR,
+    id_banco UUID,
+    banco_nombre VARCHAR,
+    estado VARCHAR
+) AS $$
+DECLARE
+    v_empleado UUID;
+BEGIN
+    -- Validar sesión
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    RETURN QUERY
+    SELECT 
+        ace.id_asignacion_cuenta,
+        ce.id_cuenta_empresa,
+        ce.numero_cuenta,
+        b.id_banco,
+        b.nombre AS banco_nombre,
+        ace.estado::VARCHAR
+    FROM asignacion_cuenta_empleado ace
+    JOIN cuentas_empresa ce ON ace.id_cuenta_empresa = ce.id_cuenta_empresa
+    JOIN bancos b ON ce.id_banco = b.id_banco
+    WHERE ace.id_empleado = p_id_empleado_destino
+      AND ace.estado = 'ACTIVO';
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- sp_guardar_asignaciones_cuentas_empleado
+-- Asigna una sola cuenta de empresa a un empleado (relación 1 a 1)
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_guardar_asignaciones_cuentas_empleado(
+    p_token UUID,
+    p_id_empleado_destino UUID,
+    p_id_cuenta_empresa UUID -- Puede ser NULL si se desea quitar la asignación
+)
+RETURNS JSON AS $$
+DECLARE
+    v_empleado UUID;
+BEGIN
+    -- 1. Validar sesión
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    -- 2. Desactivar cualquier cuenta que el empleado tuviera asignada previamente
+    UPDATE asignacion_cuenta_empleado
+    SET estado = 'INACTIVO', updated_by = v_empleado
+    WHERE id_empleado = p_id_empleado_destino AND estado = 'ACTIVO';
+
+    -- 3. Si se envía una cuenta, asignarla de forma exclusiva
+    IF p_id_cuenta_empresa IS NOT NULL THEN
+        -- Desactivar esta cuenta de cualquier otro empleado que la tenga asignada
+        UPDATE asignacion_cuenta_empleado
+        SET estado = 'INACTIVO', updated_by = v_empleado
+        WHERE id_cuenta_empresa = p_id_cuenta_empresa AND estado = 'ACTIVO';
+
+        -- Insertar o reactivar la asignación
+        IF EXISTS (SELECT 1 FROM asignacion_cuenta_empleado WHERE id_cuenta_empresa = p_id_cuenta_empresa AND id_empleado = p_id_empleado_destino) THEN
+            UPDATE asignacion_cuenta_empleado
+            SET estado = 'ACTIVO', updated_by = v_empleado
+            WHERE id_cuenta_empresa = p_id_cuenta_empresa AND id_empleado = p_id_empleado_destino;
+        ELSE
+            INSERT INTO asignacion_cuenta_empleado (id_cuenta_empresa, id_empleado, estado, created_by, updated_by)
+            VALUES (p_id_cuenta_empresa, p_id_empleado_destino, 'ACTIVO', v_empleado, v_empleado);
+        END IF;
+    END IF;
+
+    RETURN json_build_object('exito', true, 'mensaje', 'Asignación de cuenta guardada correctamente');
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- sp_listar_cuentas_empresa
+-- Lista todas las cuentas de empresa activas (o todas)
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_listar_cuentas_empresa(p_token UUID)
+RETURNS TABLE (
+    id_cuenta_empresa UUID,
+    id_empresa UUID,
+    id_banco UUID,
+    banco_nombre VARCHAR,
+    banco_abreviatura VARCHAR,
+    numero_cuenta VARCHAR,
+    activo BOOLEAN
+) AS $$
+DECLARE
+    v_empleado UUID;
+BEGIN
+    -- Validar sesión
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    RETURN QUERY
+    SELECT 
+        ce.id_cuenta_empresa,
+        ce.id_empresa,
+        ce.id_banco,
+        b.nombre AS banco_nombre,
+        b.abreviatura AS banco_abreviatura,
+        ce.numero_cuenta,
+        ce.activo
+    FROM cuentas_empresa ce
+    JOIN bancos b ON ce.id_banco = b.id_banco
+    ORDER BY ce.created_at DESC;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;

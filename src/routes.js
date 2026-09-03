@@ -15,6 +15,7 @@ const BancosAdmin = React.lazy(() => import('./views/admin/BancosAdmin'))
 const AgentesBancariosAdmin = React.lazy(() => import('./views/admin/AgentesBancariosAdmin'))
 const BilleterasAdmin = React.lazy(() => import('./views/admin/BilleterasAdmin'))
 const TipoTransaccionAdmin = React.lazy(() => import('./views/admin/TipoTransaccionAdmin'))
+const AsignacionesAdmin = React.lazy(() => import('./views/admin/AsignacionesAdmin'))
 
 // Componentes de Página Completa (Rutas Públicas)
 const Login = React.lazy(() => import('./views/pages/login/Login'))
@@ -45,7 +46,7 @@ export const protectedRoutes = [
     name: 'Administración de Tipos de Transacción',
     element: TipoTransaccionAdmin,
   },
-
+  { path: '/asignaciones', name: 'Asignaciones', element: AsignacionesAdmin },
   // Remesas
   { path: '/remesas/recepcion', name: 'Recepción de Remesas', element: ReceptorRemesas },
   { path: '/remesas/entrega', name: 'Entrega de Remesas', element: Blank },
@@ -55,8 +56,6 @@ export const protectedRoutes = [
   // Caja y Agencia
   { path: '/caja/cajas', name: 'Gestión de Cajas', element: Blank },
   { path: '/caja/operaciones-agente', name: 'Operaciones Agente', element: Blank },
-  { path: '/caja/asignacion', name: 'Asignación Empleados', element: Blank },
-  { path: '/caja/asignacion-agente-sucursal', name: 'Asignar Agente a Sucursal', element: Blank },
 
   // Clientes
   { path: '/clientes/gestion', name: 'Gestión de Clientes', element: AdminClientes },

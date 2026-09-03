@@ -19,7 +19,6 @@ export const agenteBancarioService = {
       p_id_agente: agente.id_agente || null,
       p_nombre_agente: agente.nombre_agente,
       p_id_empresa: agente.id_empresa,
-      p_id_sucursal: agente.id_sucursal || null,
       p_id_banco: agente.id_banco,
       p_numero_cuenta: agente.numero_cuenta,
       p_activo: agente.activo !== false,

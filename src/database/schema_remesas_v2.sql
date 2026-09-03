@@ -228,7 +228,6 @@ create table agentes_bancarios (
     id_agente       uuid primary key default gen_random_uuid(),
     nombre_agente   varchar(100) not null,
     id_empresa      uuid not null references empresas(id_empresa),
-    id_sucursal     uuid references sucursales(id_sucursal),
     id_banco        uuid not null references bancos(id_banco),
     numero_cuenta   varchar(50) not null,
     activo          boolean not null default true,

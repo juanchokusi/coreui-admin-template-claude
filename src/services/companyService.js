@@ -47,4 +47,17 @@ export const companyService = {
 
     return true
   },
+
+  /** Obtiene todas las cuentas de empresa registradas */
+  listarCuentasEmpresa: async (token) => {
+    const { data, error } = await supabase.rpc('sp_listar_cuentas_empresa', {
+      p_token: token,
+    })
+
+    if (error) {
+      throw new Error(error.message || 'Error al listar las cuentas de empresa.')
+    }
+
+    return data || []
+  },
 }

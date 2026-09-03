@@ -64,6 +64,7 @@ const TablaRemesasDia = ({ refreshKey }) => {
     return (
       (remesa.remitente_nombre || '').toLowerCase().includes(termino) ||
       (remesa.beneficiario_nombre || '').toLowerCase().includes(termino) ||
+      (remesa.codigo_remesa || '').toLowerCase().includes(termino) ||
       (remesa.estado || '').toLowerCase().includes(termino) ||
       (remesa.monto || '').toString().includes(termino)
     )
@@ -83,6 +84,7 @@ const TablaRemesasDia = ({ refreshKey }) => {
         <CTableHead>
           <CTableRow>
             <CTableHeaderCell>Hora</CTableHeaderCell>
+            <CTableHeaderCell>Código</CTableHeaderCell>
             <CTableHeaderCell>Remitente</CTableHeaderCell>
             <CTableHeaderCell>Beneficiario</CTableHeaderCell>
             <CTableHeaderCell>Origen / Destino</CTableHeaderCell>
@@ -94,7 +96,7 @@ const TablaRemesasDia = ({ refreshKey }) => {
         <CTableBody>
           {remesasFiltradas.length === 0 && (
             <CTableRow>
-              <CTableDataCell colSpan="7" className="text-center text-muted">
+              <CTableDataCell colSpan="8" className="text-center text-muted">
                 {busqueda
                   ? 'No se encontraron remesas con ese término.'
                   : 'No hay remesas registradas hoy para esta sucursal.'}
@@ -105,6 +107,9 @@ const TablaRemesasDia = ({ refreshKey }) => {
           {remesasFiltradas.map((remesa) => (
             <CTableRow key={remesa.id_remesa}>
               <CTableDataCell>{remesa.hora}</CTableDataCell>
+              <CTableDataCell>
+                <strong>{remesa.codigo_remesa || '-'}</strong>
+              </CTableDataCell>
               <CTableDataCell>{remesa.remitente_nombre}</CTableDataCell>
               <CTableDataCell>{remesa.beneficiario_nombre}</CTableDataCell>
               <CTableDataCell>

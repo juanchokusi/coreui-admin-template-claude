@@ -7,7 +7,7 @@ export const remesasService = {
       console.warn('Llamando a guardar remesa sin token (bypass temporal)')
       const { data, error } = await supabase.from('remesas').insert([datosRemesa]).select()
       if (error) throw new Error(error.message)
-      return data[0]?.id_remesa
+      return { id_remesa: data[0]?.id_remesa, codigo_remesa: data[0]?.codigo_remesa }
     }
 
     // Llamamos al RPC oficial con el token
@@ -29,7 +29,7 @@ export const remesasService = {
       throw new Error(error.message || 'Error al guardar la remesa en BD.')
     }
 
-    return data // Retorna el UUID generado
+    return data // Retorna el objeto JSON con id_remesa y codigo_remesa
   },
 
   listarRemesasDelDia: async (token) => {

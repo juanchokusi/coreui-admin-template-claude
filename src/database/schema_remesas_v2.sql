@@ -284,8 +284,63 @@ comment on table asignacion_agentes_sucursales is 'Asignación de agentes a sucu
 -- 7) MÓDULO DE REMESAS
 -- ----------------------------------------------------------------------------
 
+create or replace function fn_generar_codigo_remesa()
+returns varchar(10) as $$
+declare
+    letras text := 'ABCDEFGHJKMNPQRSTVWXYZ';
+    numeros text := '23456789';
+    codigo_letras text := '';
+    codigo_numeros text := '';
+    i integer;
+begin
+    -- 3 letras aleatorias
+    for i in 1..3 loop
+        codigo_letras := codigo_letras || substr(letras, trunc(random() * length(letras))::integer + 1, 1);
+    end loop;
+    
+    -- 6 números aleatorios
+    for i in 1..6 loop
+        codigo_numeros := codigo_numeros || substr(numeros, trunc(random() * length(numeros))::integer + 1, 1);
+    end loop;
+    
+    return codigo_letras || '-' || codigo_numeros;
+end;
+$$ language plpgsql;
+
+CREATE OR REPLACE FUNCTION fn_set_codigo_remesa()
+RETURNS trigger AS $$
+DECLARE
+    nuevo_codigo varchar(10);
+    codigo_existe boolean;
+BEGIN
+    IF NEW.codigo_remesa IS NULL THEN
+        LOOP
+            -- 1. Generamos un código
+            nuevo_codigo := fn_generar_codigo_remesa();
+            
+            -- 2. Verificamos si ese código ya existe en la tabla remesas
+            SELECT EXISTS (
+                SELECT 1 FROM remesas WHERE codigo_remesa = nuevo_codigo
+            ) INTO codigo_existe;
+            
+            -- 3. Si no existe, lo asignamos y salimos del bucle
+            IF NOT codigo_existe THEN
+                NEW.codigo_remesa := nuevo_codigo;
+                EXIT;
+            END IF;
+            
+            -- Si existe, el bucle vuelve a empezar y genera uno nuevo automáticamente
+        END LOOP;
+    END IF;
+    
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+
 create table remesas (
     id_remesa       uuid primary key default gen_random_uuid(),
+    codigo_remesa   varchar(10) unique not null,
     id_empresa      uuid not null references empresas(id_empresa),
     id_remitente    uuid not null references clientes(id_cliente),
     id_beneficiario uuid not null references clientes(id_cliente),
@@ -384,6 +439,9 @@ create trigger trg_updated_at_turnos_agente
 create trigger trg_updated_at_remesas
     before update on remesas for each row execute function fn_set_updated_at();
 
+create trigger trg_set_codigo_remesa
+    before insert on remesas for each row execute function fn_set_codigo_remesa();
+
 create trigger trg_updated_at_numeracion_comprobantes
     before update on numeracion_comprobantes for each row execute function fn_set_updated_at();
 
@@ -421,6 +479,7 @@ create index idx_transacciones_agente_turno on transacciones_agente(id_turno_age
 create index idx_asignacion_agentes_sucursales on asignacion_agentes_sucursales(id_agente, id_sucursal);
 
 create index idx_remesas_empresa on remesas(id_empresa);
+create index idx_remesas_codigo on remesas(codigo_remesa);
 create index idx_remesas_remitente on remesas(id_remitente);
 create index idx_remesas_beneficiario on remesas(id_beneficiario);
 create index idx_remesas_sucursales on remesas(id_sucursal_origen, id_sucursal_destino);

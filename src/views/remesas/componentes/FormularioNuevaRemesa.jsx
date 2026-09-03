@@ -138,11 +138,16 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
 
     try {
       // Guardar en base de datos
-      const idRemesa = await remesasService.guardarRemesa(token, payload)
+      const respuesta = await remesasService.guardarRemesa(token, payload)
+      
+      const idRemesa = typeof respuesta === 'object' ? respuesta.id_remesa : respuesta
+      const codigoRemesa = typeof respuesta === 'object' ? respuesta.codigo_remesa : null
 
       setMensajeAlerta({
         tipo: 'success',
-        texto: `¡Remesa registrada con éxito! ID de Transacción: ${idRemesa}`,
+        texto: codigoRemesa 
+          ? `¡Remesa registrada con éxito! Código: ${codigoRemesa}` 
+          : `¡Remesa registrada con éxito! ID de Transacción: ${idRemesa}`,
       })
 
       // Opcional: Aquí podríamos limpiar el formulario o redirigir al comprobante
@@ -184,10 +189,10 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
         </CAlert>
       )}
       {/* SECCIÓN 1: Actores de la remesa */}
-      <h6 className="text-medium-emphasis mb-3">1. Datos de los Clientes</h6>
-      <CCard className="mb-4">
-        <CCardBody>
-          <div className="d-flex justify-content-end mb-2">
+      <h6 className="text-medium-emphasis mb-2">1. Datos de los Clientes</h6>
+      <CCard className="mb-2">
+        <CCardBody className="py-2">
+          <div className="d-flex justify-content-end mb-1">
             <CFormSwitch 
               label="Búsqueda avanzada por nombres" 
               checked={buscarRemitentePorNombre}
@@ -206,9 +211,9 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
             />
           )}
 
-          <hr className="my-3" />
+          <hr className="my-2" />
 
-          <div className="d-flex justify-content-end mb-2">
+          <div className="d-flex justify-content-end mb-1">
             <CFormSwitch 
               label="Búsqueda avanzada por nombres" 
               checked={buscarBeneficiarioPorNombre}
@@ -233,24 +238,26 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
         </CCardBody>
       </CCard>
 
-      <CRow className="mb-3">
+      <CRow className="mb-1">
         <CCol xs={12}>
           <CFormTextarea
-            label="Observaciones (Opcional)"
+            label={<span className="small">Observaciones (Opcional)</span>}
+            size="sm"
             placeholder="Algún detalle extra sobre el envío..."
             value={observaciones}
             onChange={(e) => setObservaciones(toUpperCaseText(e.target.value))}
-            rows={2}
+            rows={1}
           />
         </CCol>
       </CRow>
 
       {/* SECCIÓN 2: Detalles de la operación */}
-      <h6 className="text-medium-emphasis mb-3">2. Detalles de la Remesa</h6>
-      <CRow className="mb-3">
+      <h6 className="text-medium-emphasis mb-1 mt-2">2. Detalles de la Remesa</h6>
+      <CRow className="mb-1">
         <CCol xs={12}>
           <CFormSelect
-            label="Sucursal de Destino"
+            label={<span className="small">Sucursal de Destino</span>}
+            size="sm"
             value={sucursalDestino}
             onChange={(e) => setSucursalDestino(e.target.value)}
             required
@@ -264,11 +271,12 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
           </CFormSelect>
         </CCol>
       </CRow>
-      <CRow className="mb-3">
+      <CRow className="mb-1">
         <CCol xs={6}>
           <CFormInput
             type="text"
-            label="Monto a Enviar"
+            size="sm"
+            label={<span className="small">Monto a Enviar</span>}
             placeholder="0.00"
             value={monto}
             onChange={(e) => {
@@ -280,7 +288,8 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
         <CCol xs={6}>
           <CFormInput
             type="text"
-            label="Comisión"
+            size="sm"
+            label={<span className="small">Comisión</span>}
             placeholder="0.00"
             value={comision}
             onChange={(e) => {
@@ -291,10 +300,11 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
         </CCol>
       </CRow>
 
-      <CRow className="mb-4">
+      <CRow className="mb-2">
         <CCol xs={12}>
           <CFormSelect
-            label="Canal de Cobro"
+            label={<span className="small">Canal de Cobro</span>}
+            size="sm"
             value={canalCobro}
             onChange={(e) => setCanalCobro(e.target.value)}
           >
@@ -317,48 +327,50 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
         visible={modalResumenVisible}
         onClose={() => setModalResumenVisible(false)}
         alignment="center"
+        size="sm"
       >
-        <CModalHeader>
-          <CModalTitle>Resumen de la Remesa</CModalTitle>
+        <CModalHeader className="py-2">
+          <CModalTitle className="fs-6">Resumen de la Remesa</CModalTitle>
         </CModalHeader>
-        <CModalBody>
-          <p>Por favor, confirme los detalles de la remesa antes de guardarla.</p>
-          <ul className="list-group mb-3">
-            <li className="list-group-item">
+        <CModalBody className="py-2">
+          <p className="mb-2 small">Confirme los detalles antes de guardar.</p>
+          <ul className="list-group mb-2 list-group-flush small">
+            <li className="list-group-item py-1 px-0">
               <strong>Remitente:</strong> {remitente?.nombres || remitente?.razon_social}{' '}
               {remitente?.apellidos}
             </li>
-            <li className="list-group-item">
+            <li className="list-group-item py-1 px-0">
               <strong>Beneficiario:</strong> {beneficiario?.nombres || beneficiario?.razon_social}{' '}
               {beneficiario?.apellidos}
             </li>
-            <li className="list-group-item">
+            <li className="list-group-item py-1 px-0">
               <strong>Destino:</strong>{' '}
               {sucursalesDisponibles.find((s) => s.id_sucursal === sucursalDestino)?.nombre}
             </li>
-            <li className="list-group-item">
-              <strong>Canal de Cobro:</strong> {canalCobro}
+            <li className="list-group-item py-1 px-0 border-bottom-0">
+              <strong>Canal:</strong> {canalCobro}
             </li>
           </ul>
-          <div className="alert alert-info">
-            <h5 className="alert-heading text-center mb-0">
+          <div className="alert alert-info py-2 mb-0">
+            <h6 className="alert-heading text-center mb-0">
               <strong>Total a Cobrar: </strong>
-              <span className="fs-4">S/ {(Number(monto) + Number(comision)).toFixed(2)}</span>
-            </h5>
-            <div className="text-center mt-2">
-              (Monto: S/ {Number(monto).toFixed(2)} + Comisión: S/ {Number(comision).toFixed(2)})
+              <span className="fs-5">S/ {(Number(monto) + Number(comision)).toFixed(2)}</span>
+            </h6>
+            <div className="text-center mt-1" style={{ fontSize: '0.75rem' }}>
+              (Monto: S/ {Number(monto).toFixed(2)} + Com.: S/ {Number(comision).toFixed(2)})
             </div>
           </div>
         </CModalBody>
-        <CModalFooter>
+        <CModalFooter className="py-1">
           <CButton
             color="secondary"
+            size="sm"
             onClick={() => setModalResumenVisible(false)}
             disabled={cargando}
           >
             Cancelar
           </CButton>
-          <CButton color="primary" onClick={confirmarGuardarRemesa} disabled={cargando}>
+          <CButton color="primary" size="sm" onClick={confirmarGuardarRemesa} disabled={cargando}>
             {cargando ? 'Guardando...' : 'Confirmar y Guardar'}
           </CButton>
         </CModalFooter>

@@ -10,6 +10,7 @@ const ReceptorRemesas = () => {
 
   const handleRemesaGuardada = () => {
     setRefreshKey((prev) => prev + 1)
+    setVisible(false)
   }
 
   return (

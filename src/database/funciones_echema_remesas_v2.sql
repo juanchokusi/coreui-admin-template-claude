@@ -125,11 +125,12 @@ CREATE OR REPLACE FUNCTION sp_guardar_remesa(
     p_id_cuenta_cliente UUID DEFAULT NULL,
     p_id_billetera_digital UUID DEFAULT NULL,
     p_observacion VARCHAR DEFAULT NULL
-) RETURNS UUID AS $$
+) RETURNS JSON AS $$
 DECLARE
     v_empleado UUID;
     v_empresa  UUID;
     v_id_remesa UUID;
+    v_codigo_remesa VARCHAR;
 BEGIN
     -- Validamos sesión
     SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
@@ -149,9 +150,9 @@ BEGIN
         p_id_cuenta_cliente, p_id_billetera_digital, 
         p_observacion, v_empleado
     )
-    RETURNING id_remesa INTO v_id_remesa;
+    RETURNING id_remesa, codigo_remesa INTO v_id_remesa, v_codigo_remesa;
 
-    RETURN v_id_remesa;
+    RETURN json_build_object('id_remesa', v_id_remesa, 'codigo_remesa', v_codigo_remesa);
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
@@ -163,6 +164,7 @@ CREATE OR REPLACE FUNCTION sp_listar_remesas_dia(
     p_token UUID
 ) RETURNS TABLE (
     id_remesa UUID,
+    codigo_remesa VARCHAR,
     hora VARCHAR,
     remitente_nombre VARCHAR,
     beneficiario_nombre VARCHAR,
@@ -188,6 +190,7 @@ BEGIN
     RETURN QUERY
     SELECT 
         r.id_remesa,
+        r.codigo_remesa::VARCHAR,
         to_char(r.created_at, 'HH24:MI')::VARCHAR AS hora,
         (c_rem.nombres || ' ' || c_rem.apellidos)::VARCHAR AS remitente_nombre,
         (c_ben.nombres || ' ' || c_ben.apellidos)::VARCHAR AS beneficiario_nombre,

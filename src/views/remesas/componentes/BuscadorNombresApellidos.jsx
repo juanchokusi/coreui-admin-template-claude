@@ -86,10 +86,7 @@ const BuscadorNombresApellidos = ({ label, onClienteSeleccionado, onCuentaSelecc
   const handleSeleccionarCliente = (cliente) => {
     setClienteEncontrado(cliente)
     setResultados([]) // Limpiamos la lista una vez seleccionado
-    setMensaje({
-      tipo: 'success',
-      texto: `Cliente seleccionado: ${cliente.nombres} ${cliente.apellidos}`,
-    })
+    setMensaje(null) // Quitamos el mensaje porque lo mostramos destacado arriba
 
     if (onClienteSeleccionado) {
       onClienteSeleccionado(cliente)
@@ -97,11 +94,11 @@ const BuscadorNombresApellidos = ({ label, onClienteSeleccionado, onCuentaSelecc
   }
 
   return (
-    <div className="mb-3">
-      <CFormLabel>{label || 'Buscar por Nombres y Apellidos'}</CFormLabel>
+    <div className="mb-1">
+      <span className="small d-block fw-semibold mb-1">{label || 'Buscar por Nombres y Apellidos'}</span>
       
       {!clienteEncontrado ? (
-        <CInputGroup className="mb-2">
+        <CInputGroup size="sm" className="mb-1">
           <CFormInput
             placeholder="Nombres"
             value={nombres}
@@ -114,25 +111,25 @@ const BuscadorNombresApellidos = ({ label, onClienteSeleccionado, onCuentaSelecc
             onChange={handleApellidosChange}
             onKeyDown={(e) => e.key === 'Enter' && handleBuscar()}
           />
-          <CButton type="button" color="secondary" onClick={handleBuscar} disabled={cargando}>
+          <CButton type="button" color="secondary" size="sm" onClick={handleBuscar} disabled={cargando}>
             {cargando ? <CSpinner size="sm" /> : 'Buscar'}
           </CButton>
         </CInputGroup>
       ) : (
-        <CInputGroup className="mb-2">
-           <CFormInput
-            value={`${clienteEncontrado.nombres} ${clienteEncontrado.apellidos} - ${clienteEncontrado.numero_documento}`}
-            disabled
-          />
+        <div className="d-flex align-items-stretch mb-1 gap-2">
+           <div className="form-control bg-light flex-grow-1 d-flex flex-column py-2 border-success">
+             <span className="fw-bold fs-6 text-dark m-0 lh-1">{clienteEncontrado.nombres} {clienteEncontrado.apellidos}</span>
+             <span className="small text-muted mt-1 lh-1">{clienteEncontrado.tipo_documento}: {clienteEncontrado.numero_documento}</span>
+           </div>
            <CButton type="button" color="danger" variant="outline" onClick={resetResultados}>
             Cambiar
           </CButton>
-        </CInputGroup>
+        </div>
       )}
 
       {/* Lista de resultados */}
       {!clienteEncontrado && resultados.length > 0 && (
-        <CListGroup className="mb-3" style={{ maxHeight: '200px', overflowY: 'auto' }}>
+        <CListGroup className="mb-1" style={{ maxHeight: '150px', overflowY: 'auto' }}>
           {resultados.map((cliente) => (
             <CListGroupItem 
               key={cliente.id_cliente} 
@@ -152,10 +149,10 @@ const BuscadorNombresApellidos = ({ label, onClienteSeleccionado, onCuentaSelecc
 
       {/* MOSTRAMOS SELECTS SOLO SI ENCONTRAMOS AL CLIENTE */}
       {clienteEncontrado && (
-        <div className="mt-3">
+        <div className="mt-1 w-100">
           {/* Cuentas */}
           {clienteEncontrado.cuentas && clienteEncontrado.cuentas.length > 0 && (
-            <div className="mb-2">
+            <div className="mb-1">
               <CFormSelect size="sm" onChange={(e) => onCuentaSeleccionada && onCuentaSeleccionada(e.target.value)}>
                 <option value="">Seleccione una cuenta (Opcional)</option>
                 {clienteEncontrado.cuentas.map((cuenta) => (
@@ -169,18 +166,18 @@ const BuscadorNombresApellidos = ({ label, onClienteSeleccionado, onCuentaSelecc
 
           {/* Billeteras */}
           {clienteEncontrado.billeteras && clienteEncontrado.billeteras.length > 0 && (
-            <div className="mb-2">
+            <div className="mb-1 mt-1">
               <CFormSelect size="sm" onChange={(e) => onBilleteraSeleccionada && onBilleteraSeleccionada(e.target.value)}>
                 <option value="">Seleccione una billetera (Opcional)</option>
                 {clienteEncontrado.billeteras.map((billetera) => (
-                  <option key={billetera.id_billetera} value={billetera.id_billetera}>
-                    {billetera.abreviatura_banco} - {billetera.numero_telefono}
+                  <option key={billetera.id_billetera_digital} value={billetera.id_billetera_digital}>
+                    {billetera.nombre_billetera} - {billetera.numero_telefono}
                   </option>
                 ))}
               </CFormSelect>
             </div>
           )}
-          <div className="mt-2 text-end">
+          <div className="mt-1 text-end">
             <CButton color="info" size="sm" variant="outline" onClick={() => setModalVisible(true)}>
               + Agregar Cuenta/Billetera
             </CButton>
@@ -190,14 +187,14 @@ const BuscadorNombresApellidos = ({ label, onClienteSeleccionado, onCuentaSelecc
 
       {/* Mensajes */}
       {mensaje && (
-        <div className="mt-2">
+        <div className="mt-1">
           {mensaje.tipo === 'success' ? (
-            <CAlert color="success" className="p-2 mb-0">
+            <CAlert color="success" className="p-1 px-2 mb-0 small">
               {mensaje.texto}
             </CAlert>
           ) : (
             <div className="d-flex align-items-center gap-2">
-              <CAlert color="warning" className="p-2 mb-0 flex-grow-1">
+              <CAlert color="warning" className="p-1 px-2 mb-0 flex-grow-1 small">
                 {mensaje.texto}
               </CAlert>
               <CButton color="primary" size="sm" onClick={() => setModalVisible(true)}>

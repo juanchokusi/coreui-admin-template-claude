@@ -653,7 +653,8 @@ CREATE OR REPLACE FUNCTION sp_guardar_agente_bancario(
     p_id_empresa UUID,
     p_id_banco UUID,
     p_numero_cuenta VARCHAR,
-    p_activo BOOLEAN
+    p_activo BOOLEAN,
+    p_id_sucursal UUID DEFAULT NULL
 )
 RETURNS JSON AS $$
 DECLARE
@@ -662,7 +663,7 @@ BEGIN
     -- 1. Validar sesión
     SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
 
-    -- 2. Insertar o actualizar
+    -- 2. Insertar o actualizar agente
     IF p_id_agente IS NULL THEN
         INSERT INTO agentes_bancarios (
             nombre_agente, id_empresa, id_banco, numero_cuenta, activo, created_by, updated_by
@@ -679,6 +680,23 @@ BEGIN
             updated_by = v_empleado,
             updated_at = NOW()
         WHERE id_agente = p_id_agente;
+    END IF;
+
+    -- 3. Asignar sucursal (relación 1 a 1 para el agente)
+    -- Desactivar cualquier sucursal que el agente tuviera asignada previamente
+    UPDATE asignacion_agentes_sucursales
+    SET estado = 'INACTIVO', updated_by = v_empleado
+    WHERE id_agente = p_id_agente AND estado = 'ACTIVO';
+
+    IF p_id_sucursal IS NOT NULL THEN
+        IF EXISTS (SELECT 1 FROM asignacion_agentes_sucursales WHERE id_agente = p_id_agente AND id_sucursal = p_id_sucursal) THEN
+            UPDATE asignacion_agentes_sucursales
+            SET estado = 'ACTIVO', updated_by = v_empleado
+            WHERE id_agente = p_id_agente AND id_sucursal = p_id_sucursal;
+        ELSE
+            INSERT INTO asignacion_agentes_sucursales (id_agente, id_sucursal, estado, created_by, updated_by)
+            VALUES (p_id_agente, p_id_sucursal, 'ACTIVO', v_empleado, v_empleado);
+        END IF;
     END IF;
 
     RETURN json_build_object('exito', true, 'mensaje', 'Agente guardado correctamente', 'id_agente', p_id_agente);
@@ -989,3 +1007,61 @@ BEGIN
     ORDER BY ce.created_at DESC;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- fn_generar_codigo_remesa
+-- Genera un código único tipo LLL-NNNNNN (ej. ABX-123456) sin usar I, O, 0
+-- ============================================================================
+create or replace function fn_generar_codigo_remesa()
+returns varchar(10) as $$
+declare
+    letras text := 'ABCDEFGHJKMNPQRSTVWXYZ';
+    numeros text := '23456789';
+    codigo_letras text := '';
+    codigo_numeros text := '';
+    i integer;
+begin
+    -- 3 letras aleatorias
+    for i in 1..3 loop
+        codigo_letras := codigo_letras || substr(letras, trunc(random() * length(letras))::integer + 1, 1);
+    end loop;
+    
+    -- 6 números aleatorios
+    for i in 1..6 loop
+        codigo_numeros := codigo_numeros || substr(numeros, trunc(random() * length(numeros))::integer + 1, 1);
+    end loop;
+    
+    return codigo_letras || '-' || codigo_numeros;
+end;
+$$ language plpgsql;
+
+CREATE OR REPLACE FUNCTION fn_set_codigo_remesa()
+RETURNS trigger AS $$
+DECLARE
+    nuevo_codigo varchar(10);
+    codigo_existe boolean;
+BEGIN
+    IF NEW.codigo_remesa IS NULL THEN
+        LOOP
+            -- 1. Generamos un código
+            nuevo_codigo := fn_generar_codigo_remesa();
+            
+            -- 2. Verificamos si ese código ya existe en la tabla remesas
+            SELECT EXISTS (
+                SELECT 1 FROM remesas WHERE codigo_remesa = nuevo_codigo
+            ) INTO codigo_existe;
+            
+            -- 3. Si no existe, lo asignamos y salimos del bucle
+            IF NOT codigo_existe THEN
+                NEW.codigo_remesa := nuevo_codigo;
+                EXIT;
+            END IF;
+            
+            -- Si existe, el bucle vuelve a empezar y genera uno nuevo automáticamente
+        END LOOP;
+    END IF;
+    
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+

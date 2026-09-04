@@ -64,6 +64,7 @@ const AgentesBancariosAdmin = () => {
     id_empresa: '',
     id_banco: '',
     numero_cuenta: '',
+    id_sucursal: '',
     activo: true,
   })
 
@@ -73,12 +74,14 @@ const AgentesBancariosAdmin = () => {
   const cargarCatalogos = async () => {
     if (!token) return
     try {
-      const [empresasData, bancosData] = await Promise.all([
+      const [empresasData, bancosData, sucursalesData] = await Promise.all([
         companyService.listarEmpresas(token),
         bancoService.listarBancos(token),
+        branchService.listarSucursales(token),
       ])
       setEmpresas(empresasData)
       setBancos(bancosData)
+      setSucursales(sucursalesData)
     } catch (error) {
       console.error(error)
       mostrarAlerta('danger', 'Error al cargar los catálogos (empresas, bancos)')
@@ -151,6 +154,7 @@ const AgentesBancariosAdmin = () => {
       id_empresa: '',
       id_banco: '',
       numero_cuenta: '',
+      id_sucursal: '',
       activo: true,
     })
     setErrores({})
@@ -165,6 +169,7 @@ const AgentesBancariosAdmin = () => {
       id_empresa: agente.id_empresa || '',
       id_banco: agente.id_banco || '',
       numero_cuenta: agente.numero_cuenta || '',
+      id_sucursal: agente.id_sucursal || '',
       activo: agente.activo,
     })
     setErrores({})
@@ -339,6 +344,22 @@ const AgentesBancariosAdmin = () => {
                 ))}
               </CFormSelect>
               <CFormFeedback invalid>{errores.id_banco}</CFormFeedback>
+            </div>
+
+            <div className="mb-3">
+              <CFormSelect
+                label="Sucursal"
+                name="id_sucursal"
+                value={formData.id_sucursal}
+                onChange={handleChange}
+              >
+                <option value="">-- Sin Sucursal --</option>
+                {sucursales.map((suc) => (
+                  <option key={suc.id_sucursal} value={suc.id_sucursal}>
+                    {suc.nombre}
+                  </option>
+                ))}
+              </CFormSelect>
             </div>
 
             <div className="mb-3">

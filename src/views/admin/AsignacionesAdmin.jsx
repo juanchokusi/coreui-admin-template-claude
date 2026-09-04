@@ -322,12 +322,12 @@ const AsignacionesAdmin = () => {
             )}
           </div>
 
-          <h6 className="text-success border-bottom pb-2">Agentes Disponibles (Sin asignar o de otra sucursal)</h6>
+          <h6 className="text-success border-bottom pb-2">Agentes Disponibles (Sin asignar)</h6>
           <div className="list-group">
-            {agentesDisponibles.filter(a => a.activo && !agentesAsignados.includes(a.id_agente)).length === 0 ? (
-              <div className="text-center text-muted p-3">No hay otros agentes disponibles.</div>
+            {agentesDisponibles.filter(a => a.activo && !agentesAsignados.includes(a.id_agente) && !a.id_sucursal).length === 0 ? (
+              <div className="text-center text-muted p-3">No hay agentes libres.</div>
             ) : (
-              agentesDisponibles.filter(a => a.activo && !agentesAsignados.includes(a.id_agente)).map(agente => (
+              agentesDisponibles.filter(a => a.activo && !agentesAsignados.includes(a.id_agente) && !a.id_sucursal).map(agente => (
                 <label key={agente.id_agente} className="list-group-item d-flex justify-content-between align-items-center list-group-item-action cursor-pointer">
                   <div>
                     <div className="fw-bold">{agente.nombre_agente}</div>

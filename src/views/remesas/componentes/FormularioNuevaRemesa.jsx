@@ -32,6 +32,7 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
   // Estados para los datos de la remesa
   const [monto, setMonto] = useState('')
   const [comision, setComision] = useState('')
+  const [porcentajeComision, setPorcentajeComision] = useState('CUSTOM')
   const [observaciones, setObservaciones] = useState('')
   const [canalCobro, setCanalCobro] = useState('EFECTIVO')
   const [sucursalDestino, setSucursalDestino] = useState('')
@@ -69,6 +70,41 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
     }
     cargarSucursales()
   }, [])
+
+  // Funciones de Monto y Comisión
+  const handleMontoChange = (e) => {
+    const val = e.target.value
+    if (isPartialSalario(val)) {
+      setMonto(val)
+      if (porcentajeComision !== 'CUSTOM') {
+        const parsedMonto = Number(val)
+        const parsedPorc = Number(porcentajeComision)
+        if (!isNaN(parsedMonto) && !isNaN(parsedPorc)) {
+          setComision((parsedMonto * (parsedPorc / 100)).toFixed(2))
+        }
+      }
+    }
+  }
+
+  const handlePorcentajeChange = (e) => {
+    const val = e.target.value
+    setPorcentajeComision(val)
+    if (val !== 'CUSTOM') {
+      const parsedMonto = Number(monto)
+      const parsedPorc = Number(val)
+      if (!isNaN(parsedMonto) && !isNaN(parsedPorc)) {
+        setComision((parsedMonto * (parsedPorc / 100)).toFixed(2))
+      }
+    }
+  }
+
+  const handleComisionChange = (e) => {
+    const val = e.target.value
+    if (isPartialSalario(val)) {
+      setComision(val)
+      setPorcentajeComision('CUSTOM')
+    }
+  }
 
   const handleGuardarRemesa = async (e) => {
     e.preventDefault() // Evita que la página se recargue al enviar el formulario
@@ -139,20 +175,21 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
     try {
       // Guardar en base de datos
       const respuesta = await remesasService.guardarRemesa(token, payload)
-      
+
       const idRemesa = typeof respuesta === 'object' ? respuesta.id_remesa : respuesta
       const codigoRemesa = typeof respuesta === 'object' ? respuesta.codigo_remesa : null
 
       setMensajeAlerta({
         tipo: 'success',
-        texto: codigoRemesa 
-          ? `¡Remesa registrada con éxito! Código: ${codigoRemesa}` 
-          : `¡Remesa registrada con éxito! ID de Transacción: ${idRemesa}`,
+        texto: codigoRemesa
+          ? `Registrada con éxito! Código: ${codigoRemesa}`
+          : `¡Registrada con éxito! ID de Transacción: ${idRemesa}`,
       })
 
       // Opcional: Aquí podríamos limpiar el formulario o redirigir al comprobante
       setMonto('')
       setComision('')
+      setPorcentajeComision('CUSTOM')
       setObservaciones('')
       // setRemitente(null)
       // setBeneficiario(null)
@@ -173,7 +210,7 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
       console.error('Error al guardar:', error)
       setMensajeAlerta({
         tipo: 'danger',
-        texto: 'Hubo un error al guardar la remesa: ' + error.message,
+        texto: 'Hubo un error al guardar la Giro: ' + error.message,
       })
       setModalResumenVisible(false)
     } finally {
@@ -192,30 +229,10 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
       <h6 className="text-medium-emphasis mb-2">1. Datos de los Clientes</h6>
       <CCard className="mb-2">
         <CCardBody className="py-2">
+          {/* Buscar Beneficiario (AHORA PRIMERO) */}
           <div className="d-flex justify-content-end mb-1">
-            <CFormSwitch 
-              label="Búsqueda avanzada por nombres" 
-              checked={buscarRemitentePorNombre}
-              onChange={() => setBuscarRemitentePorNombre(!buscarRemitentePorNombre)}
-            />
-          </div>
-          {!buscarRemitentePorNombre ? (
-            <BuscadorCliente
-              label="Buscar Remitente"
-              onClienteSeleccionado={(cliente) => setRemitente(cliente)}
-            />
-          ) : (
-            <BuscadorNombresApellidos
-              label="Buscar Remitente"
-              onClienteSeleccionado={(cliente) => setRemitente(cliente)}
-            />
-          )}
-
-          <hr className="my-2" />
-
-          <div className="d-flex justify-content-end mb-1">
-            <CFormSwitch 
-              label="Búsqueda avanzada por nombres" 
+            <CFormSwitch
+              label="Búsqueda avanzada por nombres"
               checked={buscarBeneficiarioPorNombre}
               onChange={() => setBuscarBeneficiarioPorNombre(!buscarBeneficiarioPorNombre)}
             />
@@ -235,28 +252,39 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
               onBilleteraSeleccionada={(id) => setIdBilleteraDigital(id)}
             />
           )}
+
+          <hr className="my-2" />
+
+          {/* Buscar Remitente (AHORA SEGUNDO) */}
+          <div className="d-flex justify-content-end mb-1">
+            <CFormSwitch
+              label="Búsqueda avanzada por nombres"
+              checked={buscarRemitentePorNombre}
+              onChange={() => setBuscarRemitentePorNombre(!buscarRemitentePorNombre)}
+            />
+          </div>
+          {!buscarRemitentePorNombre ? (
+            <BuscadorCliente
+              label="Buscar Remitente"
+              onClienteSeleccionado={(cliente) => setRemitente(cliente)}
+            />
+          ) : (
+            <BuscadorNombresApellidos
+              label="Buscar Remitente"
+              onClienteSeleccionado={(cliente) => setRemitente(cliente)}
+            />
+          )}
         </CCardBody>
       </CCard>
 
-      <CRow className="mb-1">
-        <CCol xs={12}>
-          <CFormTextarea
-            label={<span className="small">Observaciones (Opcional)</span>}
-            size="sm"
-            placeholder="Algún detalle extra sobre el envío..."
-            value={observaciones}
-            onChange={(e) => setObservaciones(toUpperCaseText(e.target.value))}
-            rows={1}
-          />
-        </CCol>
-      </CRow>
-
       {/* SECCIÓN 2: Detalles de la operación */}
-      <h6 className="text-medium-emphasis mb-1 mt-2">2. Detalles de la Remesa</h6>
-      <CRow className="mb-1">
+      <h6 className="text-medium-emphasis mb-1 mt-2">2. Detalles del Giro</h6>
+      
+      {/* Sucursal Destino */}
+      <CRow className="mb-2">
         <CCol xs={12}>
           <CFormSelect
-            label={<span className="small">Sucursal de Destino</span>}
+            label={<span className="small fw-bold">Sucursal de Destino</span>}
             size="sm"
             value={sucursalDestino}
             onChange={(e) => setSucursalDestino(e.target.value)}
@@ -269,41 +297,73 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
               </option>
             ))}
           </CFormSelect>
+
+          {/* Tarjeta de sucursal seleccionada (Bloque destacado) */}
+          {sucursalDestino && (
+            <CCard className="mt-2 bg-light border-info" style={{ borderLeft: '4px solid #39f' }}>
+              <CCardBody className="p-2 d-flex justify-content-between align-items-center">
+                <div>
+                  <h6 className="mb-0 text-info">
+                    {sucursalesDisponibles.find(s => s.id_sucursal === sucursalDestino)?.nombre}
+                  </h6>
+                  <small className="text-muted">
+                    {sucursalesDisponibles.find(s => s.id_sucursal === sucursalDestino)?.direccion || 'Sin dirección registrada'}
+                  </small>
+                </div>
+                <CButton size="sm" color="secondary" variant="outline" onClick={() => setSucursalDestino('')}>
+                  Quitar
+                </CButton>
+              </CCardBody>
+            </CCard>
+          )}
         </CCol>
       </CRow>
-      <CRow className="mb-1">
-        <CCol xs={6}>
+
+      {/* Monto y Comisión */}
+      <CRow className="mb-2 align-items-end">
+        <CCol xs={4}>
           <CFormInput
             type="text"
-            size="sm"
-            label={<span className="small">Monto a Enviar</span>}
+            className="fs-5 fw-bold text-primary"
+            label={<span className="small fw-bold">Monto a Enviar</span>}
             placeholder="0.00"
             value={monto}
-            onChange={(e) => {
-              if (isPartialSalario(e.target.value)) setMonto(e.target.value)
-            }}
+            onChange={handleMontoChange}
             required
           />
         </CCol>
-        <CCol xs={6}>
+        <CCol xs={4}>
+          <CFormSelect
+            label={<span className="small fw-bold">% Comisión</span>}
+            value={porcentajeComision}
+            onChange={handlePorcentajeChange}
+            size="sm"
+            className="mb-1"
+          >
+            <option value="CUSTOM">Manual</option>
+            {[1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10].map(p => (
+              <option key={p} value={p}>{p}%</option>
+            ))}
+          </CFormSelect>
+        </CCol>
+        <CCol xs={4}>
           <CFormInput
             type="text"
-            size="sm"
-            label={<span className="small">Comisión</span>}
+            className="fs-5 fw-bold text-success"
+            label={<span className="small fw-bold">Comisión</span>}
             placeholder="0.00"
             value={comision}
-            onChange={(e) => {
-              if (isPartialSalario(e.target.value)) setComision(e.target.value)
-            }}
+            onChange={handleComisionChange}
             required
           />
         </CCol>
       </CRow>
 
+      {/* Canal de Cobro */}
       <CRow className="mb-2">
         <CCol xs={12}>
           <CFormSelect
-            label={<span className="small">Canal de Cobro</span>}
+            label={<span className="small fw-bold">Canal de Cobro</span>}
             size="sm"
             value={canalCobro}
             onChange={(e) => setCanalCobro(e.target.value)}
@@ -315,10 +375,24 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
         </CCol>
       </CRow>
 
+      {/* Observaciones */}
+      <CRow className="mb-3">
+        <CCol xs={12}>
+          <CFormTextarea
+            label={<span className="small fw-bold">Observaciones (Opcional)</span>}
+            size="sm"
+            placeholder="Algún detalle extra sobre el Giro..."
+            value={observaciones}
+            onChange={(e) => setObservaciones(toUpperCaseText(e.target.value))}
+            rows={1}
+          />
+        </CCol>
+      </CRow>
+
       {/* Botón de envío */}
       <div className="d-grid gap-2">
         <CButton type="submit" color="primary" size="lg">
-          Revisar y Registrar Remesa
+          Revisar y Registrar Giro
         </CButton>
       </div>
 
@@ -330,7 +404,7 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
         size="sm"
       >
         <CModalHeader className="py-2">
-          <CModalTitle className="fs-6">Resumen de la Remesa</CModalTitle>
+          <CModalTitle className="fs-6">Resumen del Giro</CModalTitle>
         </CModalHeader>
         <CModalBody className="py-2">
           <p className="mb-2 small">Confirme los detalles antes de guardar.</p>

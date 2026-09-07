@@ -19,7 +19,7 @@ const PanelNuevaRemesa = ({ visible, setVisible, onGuardadoExitoso }) => {
       className="w-50" // Usamos una clase de utilidad para darle más ancho (50% de la pantalla)
     >
       <COffcanvasHeader>
-        <COffcanvasTitle>Registrar Nueva Remesa</COffcanvasTitle>
+        <COffcanvasTitle>Registrar Nuevo Giro</COffcanvasTitle>
         <CCloseButton className="text-reset" onClick={() => setVisible(false)} />
       </COffcanvasHeader>
 

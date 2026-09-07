@@ -19,11 +19,11 @@ const ReceptorRemesas = () => {
         <CCol xs={12}>
           <CCard className="mb-4">
             <CCardHeader className="d-flex justify-content-between align-items-center">
-              <strong>Recepción de Remesas del Día</strong>
+              <strong>Recepción de Giros del Día</strong>
 
               {/* 2. Al hacer clic, cambiamos el estado 'visible' a true */}
               <CButton color="primary" onClick={() => setVisible(true)}>
-                Nueva Remesa
+                Nuevo Giro
               </CButton>
             </CCardHeader>
             <CCardBody>

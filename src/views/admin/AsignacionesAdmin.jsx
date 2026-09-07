@@ -59,6 +59,12 @@ const AsignacionesAdmin = () => {
   const [empleadoSeleccionado, setEmpleadoSeleccionado] = useState(null)
   const [cuentaAsignada, setCuentaAsignada] = useState(null) // UUID
 
+  // Confirmación mediante Modal pequeño
+  const [confirmState, setConfirmState] = useState({ visible: false, message: '', onConfirm: null })
+  
+  // Error interno del modal de Cuentas
+  const [modalCuentasError, setModalCuentasError] = useState('')
+
   useEffect(() => {
     cargarDatosBase()
   }, [token])
@@ -92,6 +98,7 @@ const AsignacionesAdmin = () => {
   const handleAbrirAsignarAgentes = async (sucursal) => {
     setError('')
     setSuccess('')
+    setConfirmState({ visible: false, message: '', onConfirm: null })
     setSucursalSeleccionada(sucursal)
     try {
       const asignados = await asignacionesService.listarAsignacionesAgentesSucursal(token, sucursal.id_sucursal)
@@ -108,6 +115,28 @@ const AsignacionesAdmin = () => {
         ? prev.filter(id => id !== idAgente) 
         : [...prev, idAgente]
     )
+  }
+
+  const handleQuitarAgente = (idAgente) => {
+    setConfirmState({
+      visible: true,
+      message: '¿Está seguro que desea quitar este agente de la sucursal?',
+      onConfirm: () => {
+        toggleAgente(idAgente);
+        setConfirmState({ visible: false, message: '', onConfirm: null });
+      }
+    });
+  }
+
+  const handleAsignarAgente = (idAgente) => {
+    setConfirmState({
+      visible: true,
+      message: '¿Está seguro que desea asignar este agente a la sucursal?',
+      onConfirm: () => {
+        toggleAgente(idAgente);
+        setConfirmState({ visible: false, message: '', onConfirm: null });
+      }
+    });
   }
 
   const handleGuardarAgentes = async () => {
@@ -133,6 +162,8 @@ const AsignacionesAdmin = () => {
   const handleAbrirAsignarCuentas = async (empleado) => {
     setError('')
     setSuccess('')
+    setModalCuentasError('')
+    setConfirmState({ visible: false, message: '', onConfirm: null })
     setEmpleadoSeleccionado(empleado)
     try {
       const asignadas = await asignacionesService.listarAsignacionesCuentasEmpleado(token, empleado.id_empleado)
@@ -146,6 +177,35 @@ const AsignacionesAdmin = () => {
   const handleSeleccionarCuenta = (idCuenta) => {
     // Si selecciona la misma, la deseleccionamos para permitir dejarlo sin cuenta
     setCuentaAsignada(prev => prev === idCuenta ? null : idCuenta)
+  }
+
+  const handleQuitarCuenta = (idCuenta) => {
+    setConfirmState({
+      visible: true,
+      message: '¿Está seguro que desea quitar la cuenta asignada a este empleado?',
+      onConfirm: () => {
+        handleSeleccionarCuenta(idCuenta);
+        setConfirmState({ visible: false, message: '', onConfirm: null });
+        setModalCuentasError('');
+      }
+    });
+  }
+
+  const handleAsignarCuenta = (idCuenta) => {
+    if (cuentaAsignada) {
+      setModalCuentasError('El empleado ya tiene una cuenta asignada. Debe quitarla primero para poder asignar una nueva.');
+      return;
+    }
+    
+    setConfirmState({
+      visible: true,
+      message: '¿Está seguro que desea asignar esta cuenta al empleado?',
+      onConfirm: () => {
+        setCuentaAsignada(idCuenta);
+        setConfirmState({ visible: false, message: '', onConfirm: null });
+        setModalCuentasError('');
+      }
+    });
   }
 
   const handleGuardarCuentas = async () => {
@@ -293,28 +353,28 @@ const AsignacionesAdmin = () => {
       </CCol>
 
       {/* MODAL: ASIGNAR AGENTES A SUCURSAL */}
-      <CModal visible={modalAgentesVisible} onClose={() => setModalAgentesVisible(false)} size="lg">
+      <CModal visible={modalAgentesVisible} onClose={() => { setModalAgentesVisible(false); setConfirmState({ visible: false, message: '', onConfirm: null }) }} size="lg">
         <CModalHeader>
           <CModalTitle>Asignar Agentes a: <span className="text-primary">{sucursalSeleccionada?.nombre}</span></CModalTitle>
         </CModalHeader>
         <CModalBody>
-          <p className="text-muted small mb-4">
+          <p className="text-muted small mb-2">
             Seleccione los agentes bancarios operativos que estarán disponibles para esta sucursal.
             Recuerde que un agente solo puede estar asignado activamente a una sucursal a la vez.
           </p>
           
-          <h6 className="text-primary mt-3 border-bottom pb-2">Agentes Asignados a la Sucursal</h6>
-          <div className="list-group mb-4">
+          <h6 className="text-primary mt-2 border-bottom pb-1">Agentes Asignados a la Sucursal</h6>
+          <div className="list-group mb-2">
             {agentesDisponibles.filter(a => a.activo && agentesAsignados.includes(a.id_agente)).length === 0 ? (
-              <div className="text-center text-muted p-3">Esta sucursal no tiene agentes asignados.</div>
+              <div className="text-center text-muted p-2">Esta sucursal no tiene agentes asignados.</div>
             ) : (
               agentesDisponibles.filter(a => a.activo && agentesAsignados.includes(a.id_agente)).map(agente => (
-                <label key={agente.id_agente} className="list-group-item d-flex justify-content-between align-items-center list-group-item-action cursor-pointer bg-light">
+                <label key={agente.id_agente} className="list-group-item d-flex justify-content-between align-items-center list-group-item-action cursor-pointer bg-light py-1 px-2">
                   <div>
                     <div className="fw-bold">{agente.nombre_agente}</div>
                     <small className="text-muted">{agente.banco_nombre} - Cta: {agente.numero_cuenta}</small>
                   </div>
-                  <CButton size="sm" color="danger" variant="outline" onClick={() => toggleAgente(agente.id_agente)}>
+                  <CButton size="sm" color="danger" variant="outline" onClick={() => handleQuitarAgente(agente.id_agente)}>
                     Quitar
                   </CButton>
                 </label>
@@ -322,18 +382,18 @@ const AsignacionesAdmin = () => {
             )}
           </div>
 
-          <h6 className="text-success border-bottom pb-2">Agentes Disponibles (Sin asignar)</h6>
+          <h6 className="text-success border-bottom pb-1">Agentes Disponibles (Sin asignar)</h6>
           <div className="list-group">
             {agentesDisponibles.filter(a => a.activo && !agentesAsignados.includes(a.id_agente) && !a.id_sucursal).length === 0 ? (
-              <div className="text-center text-muted p-3">No hay agentes libres.</div>
+              <div className="text-center text-muted p-2">No hay agentes libres.</div>
             ) : (
               agentesDisponibles.filter(a => a.activo && !agentesAsignados.includes(a.id_agente) && !a.id_sucursal).map(agente => (
-                <label key={agente.id_agente} className="list-group-item d-flex justify-content-between align-items-center list-group-item-action cursor-pointer">
+                <label key={agente.id_agente} className="list-group-item d-flex justify-content-between align-items-center list-group-item-action cursor-pointer py-1 px-2">
                   <div>
                     <div className="fw-bold">{agente.nombre_agente}</div>
                     <small className="text-muted">{agente.banco_nombre} - Cta: {agente.numero_cuenta}</small>
                   </div>
-                  <CButton size="sm" color="success" variant="outline" onClick={() => toggleAgente(agente.id_agente)}>
+                  <CButton size="sm" color="success" variant="outline" onClick={() => handleAsignarAgente(agente.id_agente)}>
                     Asignar
                   </CButton>
                 </label>
@@ -348,31 +408,50 @@ const AsignacionesAdmin = () => {
       </CModal>
 
       {/* MODAL: ASIGNAR CUENTAS A EMPLEADO */}
-      <CModal visible={modalCuentasVisible} onClose={() => setModalCuentasVisible(false)} size="lg">
+      <CModal visible={modalCuentasVisible} onClose={() => { setModalCuentasVisible(false); setConfirmState({ visible: false, message: '', onConfirm: null }); setModalCuentasError(''); }} size="lg">
         <CModalHeader>
           <CModalTitle>Asignar Cuentas a: <span className="text-primary">{empleadoSeleccionado?.nombres} {empleadoSeleccionado?.apellidos}</span></CModalTitle>
         </CModalHeader>
         <CModalBody>
-          <p className="text-muted small mb-4">
+          {modalCuentasError && <CAlert color="danger" dismissible onClose={() => setModalCuentasError('')}>{modalCuentasError}</CAlert>}
+          <p className="text-muted small mb-2">
             Seleccione la cuenta de la empresa que este empleado podrá administrar.
-            Una cuenta solo puede ser operada por un empleado a la vez. (Seleccione nuevamente para desmarcar)
+            Una cuenta solo puede ser operada por un empleado a la vez.
           </p>
-          <div className="list-group">
-            {cuentasDisponibles.filter(c => c.activo).length === 0 ? (
-              <div className="text-center text-muted p-3">No hay cuentas de empresa activas disponibles.</div>
+
+          <h6 className="text-primary mt-2 border-bottom pb-1">Cuenta Asignada al Empleado</h6>
+          <div className="list-group mb-2">
+            {!cuentaAsignada ? (
+              <div className="text-center text-muted p-2">El empleado no tiene cuenta asignada.</div>
             ) : (
-              cuentasDisponibles.filter(c => c.activo).map(cuenta => (
-                <label key={cuenta.id_cuenta_empresa} className="list-group-item d-flex justify-content-between align-items-center list-group-item-action cursor-pointer">
+              cuentasDisponibles.filter(c => c.activo && c.id_cuenta_empresa === cuentaAsignada).map(cuenta => (
+                <label key={cuenta.id_cuenta_empresa} className="list-group-item d-flex justify-content-between align-items-center bg-light py-1 px-2">
                   <div>
                     <div className="fw-bold">{cuenta.banco_nombre}</div>
                     <small className="text-muted">Nro. Cuenta: {cuenta.numero_cuenta}</small>
                   </div>
-                  <CFormCheck 
-                    type="radio"
-                    name="cuentaEmpresaRadio"
-                    checked={cuentaAsignada === cuenta.id_cuenta_empresa}
-                    onChange={() => handleSeleccionarCuenta(cuenta.id_cuenta_empresa)}
-                  />
+                  <CButton size="sm" color="danger" variant="outline" onClick={() => handleQuitarCuenta(cuenta.id_cuenta_empresa)}>
+                    Quitar
+                  </CButton>
+                </label>
+              ))
+            )}
+          </div>
+
+          <h6 className="text-success border-bottom pb-1">Cuentas Disponibles (Sin asignar)</h6>
+          <div className="list-group">
+            {cuentasDisponibles.filter(c => c.activo && c.id_cuenta_empresa !== cuentaAsignada).length === 0 ? (
+              <div className="text-center text-muted p-2">No hay otras cuentas de empresa activas disponibles.</div>
+            ) : (
+              cuentasDisponibles.filter(c => c.activo && c.id_cuenta_empresa !== cuentaAsignada).map(cuenta => (
+                <label key={cuenta.id_cuenta_empresa} className="list-group-item d-flex justify-content-between align-items-center py-1 px-2">
+                  <div>
+                    <div className="fw-bold">{cuenta.banco_nombre}</div>
+                    <small className="text-muted">Nro. Cuenta: {cuenta.numero_cuenta}</small>
+                  </div>
+                  <CButton size="sm" color="success" variant="outline" onClick={() => handleAsignarCuenta(cuenta.id_cuenta_empresa)}>
+                    Asignar
+                  </CButton>
                 </label>
               ))
             )}
@@ -381,6 +460,20 @@ const AsignacionesAdmin = () => {
         <CModalFooter>
           <CButton color="secondary" onClick={() => setModalCuentasVisible(false)}>Cancelar</CButton>
           <CButton color="primary" onClick={handleGuardarCuentas}>Guardar Cambios</CButton>
+        </CModalFooter>
+      </CModal>
+
+      {/* MODAL PEQUEÑO DE CONFIRMACIÓN */}
+      <CModal visible={confirmState.visible} onClose={() => setConfirmState({ visible: false, message: '', onConfirm: null })} size="sm" alignment="center">
+        <CModalHeader>
+          <CModalTitle>Confirmar</CModalTitle>
+        </CModalHeader>
+        <CModalBody>
+          <p className="mb-0 text-center">{confirmState.message}</p>
+        </CModalBody>
+        <CModalFooter className="d-flex justify-content-center">
+          <CButton size="sm" color="secondary" onClick={() => setConfirmState({ visible: false, message: '', onConfirm: null })}>Cancelar</CButton>
+          <CButton size="sm" color="primary" onClick={confirmState.onConfirm}>Confirmar</CButton>
         </CModalFooter>
       </CModal>
 

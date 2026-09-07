@@ -31,6 +31,7 @@ const BuscadorNombresApellidos = ({ label, onClienteSeleccionado, onCuentaSelecc
   const [cargando, setCargando] = useState(false)
   const [resultados, setResultados] = useState([])
   const [clienteEncontrado, setClienteEncontrado] = useState(null)
+  const [clienteResaltado, setClienteResaltado] = useState(null)
 
   const { token } = useSession()
 
@@ -49,6 +50,7 @@ const BuscadorNombresApellidos = ({ label, onClienteSeleccionado, onCuentaSelecc
   const resetResultados = () => {
     setResultados([])
     setClienteEncontrado(null)
+    setClienteResaltado(null)
     setMensaje(null)
   }
 
@@ -70,10 +72,11 @@ const BuscadorNombresApellidos = ({ label, onClienteSeleccionado, onCuentaSelecc
     const clientes = await buscarClientesPorNombreYApellido(nombres, apellidos, token)
 
     if (clientes && clientes.length > 0) {
-      setResultados(clientes)
+      const limitados = clientes.slice(0, 100)
+      setResultados(limitados)
       setMensaje({
         tipo: 'success',
-        texto: `Se encontraron ${clientes.length} coincidencia(s). Seleccione uno de la lista.`,
+        texto: `Se encontraron ${clientes.length > 100 ? '+100' : clientes.length} coincidencia(s). Haga doble click para seleccionar uno de la lista.`,
       })
     } else {
       setMensaje({ tipo: 'warning', texto: 'No se encontraron clientes con esos nombres y apellidos.' })
@@ -129,19 +132,20 @@ const BuscadorNombresApellidos = ({ label, onClienteSeleccionado, onCuentaSelecc
 
       {/* Lista de resultados */}
       {!clienteEncontrado && resultados.length > 0 && (
-        <CListGroup className="mb-1" style={{ maxHeight: '150px', overflowY: 'auto' }}>
+        <CListGroup className="mb-1" style={{ maxHeight: '500px', overflowY: 'auto' }}>
           {resultados.map((cliente) => (
             <CListGroupItem 
               key={cliente.id_cliente} 
               component="button"
+              active={clienteResaltado?.id_cliente === cliente.id_cliente}
               className="d-flex justify-content-between align-items-center"
-              onClick={() => handleSeleccionarCliente(cliente)}
+              onClick={() => setClienteResaltado(cliente)}
+              onDoubleClick={() => handleSeleccionarCliente(cliente)}
             >
               <div>
                 <strong>{cliente.nombres} {cliente.apellidos}</strong>
-                <div className="small text-muted">{cliente.tipo_documento}: {cliente.numero_documento}</div>
+                <div className={`small ${clienteResaltado?.id_cliente === cliente.id_cliente ? 'text-white' : 'text-muted'}`}>{cliente.tipo_documento}: {cliente.numero_documento}</div>
               </div>
-              <CButton color="primary" size="sm" variant="ghost">Seleccionar</CButton>
             </CListGroupItem>
           ))}
         </CListGroup>

@@ -106,7 +106,8 @@ BEGIN
         ) AS billeteras
     FROM clientes c
     WHERE c.nombres ILIKE '%' || REPLACE(p_nombres, ' ', '%') || '%' 
-      AND c.apellidos ILIKE '%' || REPLACE(p_apellidos, ' ', '%') || '%';
+      AND c.apellidos ILIKE '%' || REPLACE(p_apellidos, ' ', '%') || '%'
+    LIMIT 100;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 

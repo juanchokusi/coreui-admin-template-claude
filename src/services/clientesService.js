@@ -26,13 +26,16 @@ export const listarClientes = async (token = null) => {
 export const buscarCliente = async (termino, tipoBusqueda = 'DNI', token = null) => {
   try {
     console.log(
-      `Ejecutando sp_buscar_cliente con termino: ${termino}, tipoBusqueda: ${tipoBusqueda}`,
+      `Ejecutando buscarCliente con termino: ${termino}, tipoBusqueda: ${tipoBusqueda}`,
     )
+
+    // Para buscar por documento, DNI, CE o RUC usan la misma lógica en base de datos
+    const spTipoBusqueda = tipoBusqueda === 'DOCUMENTO' || tipoBusqueda === 'DNI' ? 'DNI' : tipoBusqueda
 
     // Usamos el procedimiento almacenado (RPC) que acabamos de crear y le enviamos el token
     const response = await supabase.rpc('sp_buscar_cliente', {
       p_termino: termino,
-      p_tipo_busqueda: tipoBusqueda,
+      p_tipo_busqueda: spTipoBusqueda,
       p_token: token,
     })
 
@@ -48,6 +51,11 @@ export const buscarCliente = async (termino, tipoBusqueda = 'DNI', token = null)
     if (!data || data.length === 0) {
       console.log('La consulta fue exitosa pero no retornó datos.')
       return null
+    }
+
+    // Retornamos un arreglo en caso de que vengan múltiples, sino el único cliente
+    if (Array.isArray(data) && data.length > 1) {
+      return data
     }
 
     // Si retorna un arreglo (que es lo normal para RETURNS TABLE), tomamos el primer elemento
@@ -126,6 +134,34 @@ export const crearClienteRapido = async (datosCliente, empleadoId = null) => {
     return { exito: false, mensaje: 'Ocurrió un error inesperado al guardar.' }
   }
 }
+
+// Exportamos una función asíncrona que busca múltiples clientes de forma completa
+export const buscarClienteCompleto = async (termino, tipoBusqueda, nombres = '', apellidos = '', token = null) => {
+  try {
+    console.log(
+      `Ejecutando sp_buscar_cliente_completo con tipo: ${tipoBusqueda}, termino: ${termino}, nombres: ${nombres}, apellidos: ${apellidos}`,
+    )
+
+    const response = await supabase.rpc('sp_buscar_cliente_completo', {
+      p_termino: termino,
+      p_tipo_busqueda: tipoBusqueda === 'DOCUMENTO' ? 'DNI' : tipoBusqueda,
+      p_nombres: nombres,
+      p_apellidos: apellidos,
+      p_token: token,
+    })
+
+    if (response.error) {
+      console.error('Error desde Supabase al buscar cliente completo:', response.error)
+      return [] 
+    }
+
+    return response.data || []
+  } catch (error) {
+    console.error('Error en buscarClienteCompleto:', error)
+    return []
+  }
+}
+
 // Función para crear o actualizar un cliente y sus relaciones (billeteras y cuentas) mediante RPC
 export const guardarCliente = async (datosCliente, token) => {
   try {

@@ -14,6 +14,27 @@ export const isPartialDNI = (val) => {
   return regex.test(val)
 }
 
+// Validaciones para Documentos (DNI, CE, RUC)
+export const isValidDocumento = (doc) => {
+  const docRegex = /^[a-zA-Z0-9]{8,15}$/
+  return docRegex.test(doc)
+}
+
+export const isPartialDocumento = (val) => {
+  const regex = /^[a-zA-Z0-9]{0,15}$/
+  return regex.test(val)
+}
+
+// Validaciones para búsqueda por nombres/apellidos (min 2 chars)
+export const isValidSearchName = (name) => {
+  return name.trim().length >= 2
+}
+
+export const isPartialSearchName = (val) => {
+  const regex = /^[a-zA-ZáéíóúÁÉÍÓÚñÑ\s]*$/
+  return regex.test(val)
+}
+
 // Valida que el código del empleado contenga solo letras y números (sin espacios ni caracteres especiales)
 export const isValidEmployeeCode = (code) => {
   const codeRegex = /^[a-zA-Z0-9]+$/
@@ -130,4 +151,15 @@ export const isPartialDigitoVerificador = (val) => {
 export const toUpperCaseText = (val) => {
   if (!val) return ''
   return val.toUpperCase()
+}
+
+// Formatea el valor numérico al estilo ATM (Cajero Automático) con S/. y comas
+export const formatATM = (val) => {
+  if (val === null || val === undefined || val === '') return ''
+  // Extraemos solo los dígitos
+  const digits = String(val).replace(/\D/g, '')
+  if (digits.length === 0) return ''
+  // Convertimos a número dividiendo entre 100 para obtener los dos decimales
+  const amount = parseInt(digits, 10) / 100
+  return 'S/. ' + amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }

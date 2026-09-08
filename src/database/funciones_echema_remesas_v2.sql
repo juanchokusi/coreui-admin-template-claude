@@ -106,8 +106,96 @@ BEGIN
         ) AS billeteras
     FROM clientes c
     WHERE c.nombres ILIKE '%' || REPLACE(p_nombres, ' ', '%') || '%' 
-      AND c.apellidos ILIKE '%' || REPLACE(p_apellidos, ' ', '%') || '%'
-    LIMIT 100;
+      AND c.apellidos ILIKE '%' || REPLACE(p_apellidos, ' ', '%') || '%';
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- Función para buscar clientes COMPLETA (Para el Admin de Clientes)
+-- Retorna todos los campos y permite buscar por múltiples tipos de datos
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_buscar_cliente_completo(p_termino VARCHAR, p_tipo_busqueda VARCHAR, p_nombres VARCHAR DEFAULT '', p_apellidos VARCHAR DEFAULT '', p_token UUID DEFAULT NULL)
+RETURNS TABLE (
+    id_cliente UUID,
+    tipo_cliente tipo_cliente_enum,
+    tipo_documento tipo_documento_cliente,
+    numero_documento VARCHAR,
+    nombres VARCHAR,
+    apellidos VARCHAR,
+    razon_social VARCHAR,
+    nombre_comercial VARCHAR,
+    direccion_fiscal VARCHAR,
+    correo VARCHAR,
+    telefono_fijo VARCHAR,
+    digito_verificador VARCHAR,
+    cuentas JSON,
+    billeteras JSON
+) AS $$
+BEGIN
+    IF p_tipo_busqueda = 'NOMBRES_APELLIDOS' THEN
+        RETURN QUERY
+        SELECT 
+            c.id_cliente, c.tipo_cliente, c.tipo_documento, c.numero_documento, 
+            c.nombres, c.apellidos, c.razon_social, c.nombre_comercial,
+            c.direccion_fiscal, c.correo, c.telefono_fijo, c.digito_verificador,
+            (SELECT COALESCE(json_agg(json_build_object('id_cuenta', cc.id_cuenta_cliente, 'numero_cuenta', cc.numero_cuenta, 'id_banco', cc.id_banco, 'abreviatura_banco', b.abreviatura)), '[]'::json) FROM cuentas_cliente cc JOIN bancos b ON cc.id_banco = b.id_banco WHERE cc.id_cliente = c.id_cliente) AS cuentas,
+            (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras
+        FROM clientes c
+        WHERE c.nombres ILIKE '%' || REPLACE(p_nombres, ' ', '%') || '%' 
+          AND c.apellidos ILIKE '%' || REPLACE(p_apellidos, ' ', '%') || '%';
+    ELSIF p_tipo_busqueda IN ('DNI', 'RUC', 'DOCUMENTO') THEN
+        RETURN QUERY
+        SELECT 
+            c.id_cliente, c.tipo_cliente, c.tipo_documento, c.numero_documento, 
+            c.nombres, c.apellidos, c.razon_social, c.nombre_comercial,
+            c.direccion_fiscal, c.correo, c.telefono_fijo, c.digito_verificador,
+            (SELECT COALESCE(json_agg(json_build_object('id_cuenta', cc.id_cuenta_cliente, 'numero_cuenta', cc.numero_cuenta, 'id_banco', cc.id_banco, 'abreviatura_banco', b.abreviatura)), '[]'::json) FROM cuentas_cliente cc JOIN bancos b ON cc.id_banco = b.id_banco WHERE cc.id_cliente = c.id_cliente) AS cuentas,
+            (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras
+        FROM clientes c
+        WHERE c.numero_documento = p_termino;
+    ELSIF p_tipo_busqueda IN ('TELEFONO', 'BILLETERA') THEN
+        RETURN QUERY
+        SELECT 
+            c.id_cliente, c.tipo_cliente, c.tipo_documento, c.numero_documento, 
+            c.nombres, c.apellidos, c.razon_social, c.nombre_comercial,
+            c.direccion_fiscal, c.correo, c.telefono_fijo, c.digito_verificador,
+            (SELECT COALESCE(json_agg(json_build_object('id_cuenta', cc.id_cuenta_cliente, 'numero_cuenta', cc.numero_cuenta, 'id_banco', cc.id_banco, 'abreviatura_banco', b.abreviatura)), '[]'::json) FROM cuentas_cliente cc JOIN bancos b ON cc.id_banco = b.id_banco WHERE cc.id_cliente = c.id_cliente) AS cuentas,
+            (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras
+        FROM clientes c
+        JOIN billeteras_digitales bd_sub ON bd_sub.id_cliente = c.id_cliente
+        WHERE bd_sub.numero_telefono = p_termino;
+    ELSIF p_tipo_busqueda IN ('CUENTA', 'NRO_CUENTA') THEN
+        RETURN QUERY
+        SELECT 
+            c.id_cliente, c.tipo_cliente, c.tipo_documento, c.numero_documento, 
+            c.nombres, c.apellidos, c.razon_social, c.nombre_comercial,
+            c.direccion_fiscal, c.correo, c.telefono_fijo, c.digito_verificador,
+            (SELECT COALESCE(json_agg(json_build_object('id_cuenta', cc.id_cuenta_cliente, 'numero_cuenta', cc.numero_cuenta, 'id_banco', cc.id_banco, 'abreviatura_banco', b.abreviatura)), '[]'::json) FROM cuentas_cliente cc JOIN bancos b ON cc.id_banco = b.id_banco WHERE cc.id_cliente = c.id_cliente) AS cuentas,
+            (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras
+        FROM clientes c
+        JOIN cuentas_cliente cc_sub ON cc_sub.id_cliente = c.id_cliente
+        WHERE cc_sub.numero_cuenta = p_termino;
+    ELSIF p_tipo_busqueda = 'NOMBRES' THEN
+        RETURN QUERY
+        SELECT 
+            c.id_cliente, c.tipo_cliente, c.tipo_documento, c.numero_documento, 
+            c.nombres, c.apellidos, c.razon_social, c.nombre_comercial,
+            c.direccion_fiscal, c.correo, c.telefono_fijo, c.digito_verificador,
+            (SELECT COALESCE(json_agg(json_build_object('id_cuenta', cc.id_cuenta_cliente, 'numero_cuenta', cc.numero_cuenta, 'id_banco', cc.id_banco, 'abreviatura_banco', b.abreviatura)), '[]'::json) FROM cuentas_cliente cc JOIN bancos b ON cc.id_banco = b.id_banco WHERE cc.id_cliente = c.id_cliente) AS cuentas,
+            (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras
+        FROM clientes c
+        WHERE c.nombres ILIKE '%' || REPLACE(p_termino, ' ', '%') || '%';
+    ELSIF p_tipo_busqueda = 'APELLIDOS' THEN
+        RETURN QUERY
+        SELECT 
+            c.id_cliente, c.tipo_cliente, c.tipo_documento, c.numero_documento, 
+            c.nombres, c.apellidos, c.razon_social, c.nombre_comercial,
+            c.direccion_fiscal, c.correo, c.telefono_fijo, c.digito_verificador,
+            (SELECT COALESCE(json_agg(json_build_object('id_cuenta', cc.id_cuenta_cliente, 'numero_cuenta', cc.numero_cuenta, 'id_banco', cc.id_banco, 'abreviatura_banco', b.abreviatura)), '[]'::json) FROM cuentas_cliente cc JOIN bancos b ON cc.id_banco = b.id_banco WHERE cc.id_cliente = c.id_cliente) AS cuentas,
+            (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras
+        FROM clientes c
+        WHERE c.apellidos ILIKE '%' || REPLACE(p_termino, ' ', '%') || '%';
+    END IF;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
@@ -497,6 +585,29 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
 -- ============================================================================
+-- sp_listar_bancos_activos
+-- Lista los bancos activos saltando RLS mediante validación de token
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_listar_bancos_activos(p_token UUID)
+RETURNS TABLE (
+    id_banco UUID,
+    nombre VARCHAR,
+    abreviatura VARCHAR,
+    activo BOOLEAN
+) AS $$
+DECLARE
+    v_empleado UUID;
+BEGIN
+    -- Validar sesión
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    RETURN QUERY
+    SELECT b.id_banco, b.nombre, b.abreviatura, b.activo
+    FROM bancos b where b.activo = 'TRUE'
+    ORDER BY b.nombre ASC;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+-- ============================================================================
 -- sp_listar_billeteras
 -- Lista las billeteras saltando RLS mediante validación de token
 -- ============================================================================
@@ -519,6 +630,28 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
+-- ============================================================================
+-- sp_listar_billeteras_activas
+-- Lista las billeteras activas saltando RLS mediante validación de token
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_listar_billeteras_activas(p_token UUID)
+RETURNS TABLE (
+    id_billetera UUID,
+    nombre VARCHAR,
+    activo BOOLEAN
+) AS $$
+DECLARE
+    v_empleado UUID;
+BEGIN
+    -- Validar sesión
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    RETURN QUERY
+    SELECT b.id_billetera, b.nombre, b.activo
+    FROM billeteras b where b.activo = 'TRUE'
+    ORDER BY b.nombre ASC;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
 -- ============================================================================
 -- sp_guardar_banco
 -- Crea o actualiza un banco (CRUD)

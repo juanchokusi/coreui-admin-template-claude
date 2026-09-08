@@ -72,7 +72,7 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
 
   useEffect(() => {
     async function fetchData() {
-      const { data: bancos, error: errBancos } = await supabase.rpc('sp_listar_bancos1', {
+      const { data: bancos, error: errBancos } = await supabase.rpc('sp_listar_bancos_activos', {
         p_token: token,
       })
       if (errBancos) {
@@ -82,7 +82,7 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
       }
 
       const { data: billeteras, error: errBilleteras } = await supabase.rpc(
-        'sp_listar_billeteras1',
+        'sp_listar_billeteras_activas',
         { p_token: token },
       )
       if (errBilleteras) {

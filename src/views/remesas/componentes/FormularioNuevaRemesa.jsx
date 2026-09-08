@@ -22,12 +22,16 @@ import BuscadorNombresApellidos from './BuscadorNombresApellidos'
 import { branchService } from '../../../services/branchService'
 import { remesasService } from '../../../services/remesasService'
 import { useSession } from '../../../hooks/useSession'
-import { isValidSalario, isPartialSalario, toUpperCaseText } from '../../../utils/validaciones'
+import { isValidSalario, isPartialSalario, toUpperCaseText, formatATM } from '../../../utils/validaciones'
 
 const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
   // Estados para capturar los clientes seleccionados
   const [remitente, setRemitente] = useState(null)
   const [beneficiario, setBeneficiario] = useState(null)
+  
+  // Keys para forzar el remounting y resetear los buscadores si son iguales
+  const [remitenteKey, setRemitenteKey] = useState(Date.now())
+  const [beneficiarioKey, setBeneficiarioKey] = useState(Date.now() + 1)
 
   // Estados para los datos de la remesa
   const [monto, setMonto] = useState('')
@@ -73,15 +77,21 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
 
   // Funciones de Monto y Comisión
   const handleMontoChange = (e) => {
-    const val = e.target.value
-    if (isPartialSalario(val)) {
-      setMonto(val)
-      if (porcentajeComision !== 'CUSTOM') {
-        const parsedMonto = Number(val)
-        const parsedPorc = Number(porcentajeComision)
-        if (!isNaN(parsedMonto) && !isNaN(parsedPorc)) {
-          setComision((parsedMonto * (parsedPorc / 100)).toFixed(2))
-        }
+    const rawVal = e.target.value.replace(/\D/g, '')
+    if (rawVal === '') {
+      setMonto('')
+      setComision('')
+      return
+    }
+    
+    const numericValue = (parseInt(rawVal, 10) / 100).toFixed(2)
+    setMonto(numericValue)
+
+    if (porcentajeComision !== 'CUSTOM') {
+      const parsedMonto = Number(numericValue)
+      const parsedPorc = Number(porcentajeComision)
+      if (!isNaN(parsedMonto) && !isNaN(parsedPorc)) {
+        setComision((parsedMonto * (parsedPorc / 100)).toFixed(2))
       }
     }
   }
@@ -99,10 +109,33 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
   }
 
   const handleComisionChange = (e) => {
-    const val = e.target.value
-    if (isPartialSalario(val)) {
-      setComision(val)
+    const rawVal = e.target.value.replace(/\D/g, '')
+    if (rawVal === '') {
+      setComision('')
       setPorcentajeComision('CUSTOM')
+      return
+    }
+    
+    const numericValue = (parseInt(rawVal, 10) / 100).toFixed(2)
+    setComision(numericValue)
+    setPorcentajeComision('CUSTOM')
+  }
+
+  const handleSetRemitente = (cliente) => {
+    if (beneficiario && cliente && beneficiario.id_cliente === cliente.id_cliente) {
+      setMensajeAlerta({ tipo: 'danger', texto: 'El Remitente y el Beneficiario no pueden ser la misma persona.' })
+      setRemitenteKey(Date.now()) // Resetea el componente
+    } else {
+      setRemitente(cliente)
+    }
+  }
+
+  const handleSetBeneficiario = (cliente) => {
+    if (remitente && cliente && remitente.id_cliente === cliente.id_cliente) {
+      setMensajeAlerta({ tipo: 'danger', texto: 'El Remitente y el Beneficiario no pueden ser la misma persona.' })
+      setBeneficiarioKey(Date.now()) // Resetea el componente
+    } else {
+      setBeneficiario(cliente)
     }
   }
 
@@ -239,17 +272,51 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
           </div>
           {!buscarBeneficiarioPorNombre ? (
             <BuscadorCliente
+              key={beneficiarioKey}
               label="Buscar Beneficiario"
-              onClienteSeleccionado={(cliente) => setBeneficiario(cliente)}
-              onCuentaSeleccionada={(id) => setIdCuentaCliente(id)}
-              onBilleteraSeleccionada={(id) => setIdBilleteraDigital(id)}
+              onClienteSeleccionado={handleSetBeneficiario}
+              onCuentaSeleccionada={(id) => {
+                setIdCuentaCliente(id)
+                if (id) {
+                  setIdBilleteraDigital(null)
+                  setCanalCobro('CUENTA_BANCARIA')
+                } else if (!idBilleteraDigital) {
+                  setCanalCobro('EFECTIVO')
+                }
+              }}
+              onBilleteraSeleccionada={(id) => {
+                setIdBilleteraDigital(id)
+                if (id) {
+                  setIdCuentaCliente(null)
+                  setCanalCobro('BILLETERA_DIGITAL')
+                } else if (!idCuentaCliente) {
+                  setCanalCobro('EFECTIVO')
+                }
+              }}
             />
           ) : (
             <BuscadorNombresApellidos
+              key={beneficiarioKey}
               label="Buscar Beneficiario"
-              onClienteSeleccionado={(cliente) => setBeneficiario(cliente)}
-              onCuentaSeleccionada={(id) => setIdCuentaCliente(id)}
-              onBilleteraSeleccionada={(id) => setIdBilleteraDigital(id)}
+              onClienteSeleccionado={handleSetBeneficiario}
+              onCuentaSeleccionada={(id) => {
+                setIdCuentaCliente(id)
+                if (id) {
+                  setIdBilleteraDigital(null)
+                  setCanalCobro('CUENTA_BANCARIA')
+                } else if (!idBilleteraDigital) {
+                  setCanalCobro('EFECTIVO')
+                }
+              }}
+              onBilleteraSeleccionada={(id) => {
+                setIdBilleteraDigital(id)
+                if (id) {
+                  setIdCuentaCliente(null)
+                  setCanalCobro('BILLETERA_DIGITAL')
+                } else if (!idCuentaCliente) {
+                  setCanalCobro('EFECTIVO')
+                }
+              }}
             />
           )}
 
@@ -265,13 +332,15 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
           </div>
           {!buscarRemitentePorNombre ? (
             <BuscadorCliente
+              key={remitenteKey}
               label="Buscar Remitente"
-              onClienteSeleccionado={(cliente) => setRemitente(cliente)}
+              onClienteSeleccionado={handleSetRemitente}
             />
           ) : (
             <BuscadorNombresApellidos
+              key={remitenteKey}
               label="Buscar Remitente"
-              onClienteSeleccionado={(cliente) => setRemitente(cliente)}
+              onClienteSeleccionado={handleSetRemitente}
             />
           )}
         </CCardBody>
@@ -326,8 +395,8 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
             type="text"
             className="fs-5 fw-bold text-primary"
             label={<span className="small fw-bold">Monto a Enviar</span>}
-            placeholder="0.00"
-            value={monto}
+            placeholder="S/. 0.00"
+            value={formatATM(monto)}
             onChange={handleMontoChange}
             required
           />
@@ -351,8 +420,8 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
             type="text"
             className="fs-5 fw-bold text-success"
             label={<span className="small fw-bold">Comisión</span>}
-            placeholder="0.00"
-            value={comision}
+            placeholder="S/. 0.00"
+            value={formatATM(comision)}
             onChange={handleComisionChange}
             required
           />

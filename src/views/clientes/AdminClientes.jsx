@@ -35,6 +35,7 @@ import { cilPlus, cilPencil, cilBan, cilWallet, cilBank, cilUser } from '@coreui
 // Importamos nuestro servicio
 import { listarClientes } from '../../services/clientesService'
 import SidebarCliente from './componentes/SidebarCliente'
+import BuscadorCliente from '../remesas/componentes/BuscadorCliente'
 import { useSession } from '../../hooks/useSession'
 import { toUpperCaseText } from '../../utils/validaciones'
 
@@ -48,26 +49,12 @@ const GestionClientes = () => {
   const { token } = useSession()
 
   // Búsqueda y Paginación
-  const [searchTerm, setSearchTerm] = useState('')
   const [currentPage, setCurrentPage] = useState(1)
   const ITEMS_PER_PAGE = 10
 
-  // Filtrado local
-  const filteredClientes = clientes.filter((c) => {
-    const term = searchTerm.toLowerCase()
-    return (
-      c.numero_documento?.toLowerCase().includes(term) ||
-      c.nombres?.toLowerCase().includes(term) ||
-      c.apellidos?.toLowerCase().includes(term) ||
-      c.razon_social?.toLowerCase().includes(term) ||
-      c.nombre_comercial?.toLowerCase().includes(term) ||
-      c.correo?.toLowerCase().includes(term)
-    )
-  })
-
-  // Paginación local
-  const totalPages = Math.ceil(filteredClientes.length / ITEMS_PER_PAGE)
-  const paginatedClientes = filteredClientes.slice(
+  // Paginación directa
+  const totalPages = Math.ceil(clientes.length / ITEMS_PER_PAGE)
+  const paginatedClientes = clientes.slice(
     (currentPage - 1) * ITEMS_PER_PAGE,
     currentPage * ITEMS_PER_PAGE,
   )
@@ -149,16 +136,28 @@ const GestionClientes = () => {
             {error && <div className="text-danger mb-3">{error}</div>}
 
             <CRow className="mb-3">
-              <CCol md={6}>
-                <CFormInput
-                  type="text"
-                  placeholder="Buscar por documento, nombre, razón social, correo..."
-                  value={searchTerm}
-                  onChange={(e) => {
-                    setSearchTerm(e.target.value)
-                    setCurrentPage(1)
+              <CCol md={8}>
+                <BuscadorCliente
+                  label="Buscador de Clientes Avanzado"
+                  modoCompleto={true}
+                  onResultadosObtenidos={(resultados) => {
+                    if (resultados && resultados.length > 0) {
+                      setClientes(resultados)
+                      setCurrentPage(1)
+                    } else {
+                      cargarClientes() // Si no hay resultados o se limpia, recargamos todos
+                    }
                   }}
                 />
+                <CButton 
+                  color="secondary" 
+                  variant="ghost" 
+                  size="sm" 
+                  className="mt-2" 
+                  onClick={cargarClientes}
+                >
+                  Limpiar búsqueda y mostrar todos
+                </CButton>
               </CCol>
             </CRow>
 
@@ -181,7 +180,7 @@ const GestionClientes = () => {
                   </CTableRow>
                 </CTableHead>
                 <CTableBody>
-                  {filteredClientes.map((cliente) => (
+                  {paginatedClientes.map((cliente) => (
                     <CTableRow key={cliente.id_cliente}>
                       <CTableDataCell>
                         <div className="fw-semibold">
@@ -301,7 +300,7 @@ const GestionClientes = () => {
                       </CTableDataCell>
                     </CTableRow>
                   ))}
-                  {filteredClientes.length === 0 && (
+                  {paginatedClientes.length === 0 && (
                     <CTableRow>
                       <CTableDataCell colSpan="8" className="text-center text-muted py-4">
                         No hay clientes para mostrar.

@@ -17,7 +17,8 @@ export const bancoService = {
 
   listarBancos1: async (token) => {
     // Usamos rpc() para ejecutar el procedimiento almacenado y pasarle el token
-    const { data, error } = await supabase.rpc('sp_listar_bancos1', {
+    // este procedimeinto se usa en el modulo remesas, solo lista bancos activos
+    const { data, error } = await supabase.rpc('sp_listar_bancos_activos', {
       p_token: token,
     })
 

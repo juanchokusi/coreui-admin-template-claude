@@ -1199,3 +1199,81 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+-- ============================================================================
+-- sp_verificar_telefono_billetera
+-- Verifica unicidad del número de teléfono, excluyendo el ID del cliente actual
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_verificar_telefono_billetera(
+    p_numero_telefono VARCHAR,
+    p_id_cliente UUID DEFAULT NULL
+) RETURNS JSON AS $$
+DECLARE
+    v_existe BOOLEAN;
+BEGIN
+    SELECT EXISTS(
+        SELECT 1 
+        FROM billeteras_digitales 
+        WHERE numero_telefono = p_numero_telefono 
+        AND (p_id_cliente IS NULL OR id_cliente != p_id_cliente)
+    ) INTO v_existe;
+    
+    IF v_existe THEN
+        RETURN json_build_object('existe', true, 'mensaje', 'El número de teléfono ya está registrado.');
+    ELSE
+        RETURN json_build_object('existe', false, 'mensaje', 'Número disponible.');
+    END IF;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- sp_verificar_cuenta_cliente
+-- Verifica unicidad del número de cuenta, excluyendo el ID del cliente actual
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_verificar_cuenta_cliente(
+    p_numero_cuenta VARCHAR,
+    p_id_cliente UUID DEFAULT NULL
+) RETURNS JSON AS $$
+DECLARE
+    v_existe BOOLEAN;
+BEGIN
+    SELECT EXISTS(
+        SELECT 1 
+        FROM cuentas_cliente 
+        WHERE numero_cuenta = p_numero_cuenta 
+        AND (p_id_cliente IS NULL OR id_cliente != p_id_cliente)
+    ) INTO v_existe;
+    
+    IF v_existe THEN
+        RETURN json_build_object('existe', true, 'mensaje', 'El número de cuenta ya está registrado.');
+    ELSE
+        RETURN json_build_object('existe', false, 'mensaje', 'Número disponible.');
+    END IF;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- sp_verificar_cuenta_empresa
+-- Verifica unicidad del número de cuenta, excluyendo la cuenta actual
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_verificar_cuenta_empresa(
+    p_numero_cuenta VARCHAR,
+    p_id_cuenta_empresa UUID DEFAULT NULL
+) RETURNS JSON AS $$
+DECLARE
+    v_existe BOOLEAN;
+BEGIN
+    SELECT EXISTS(
+        SELECT 1 
+        FROM cuentas_empresa 
+        WHERE numero_cuenta = p_numero_cuenta 
+        AND (p_id_cuenta_empresa IS NULL OR id_cuenta_empresa != p_id_cuenta_empresa)
+    ) INTO v_existe;
+    
+    IF v_existe THEN
+        RETURN json_build_object('existe', true, 'mensaje', 'El número de cuenta ya está registrado en la empresa.');
+    ELSE
+        RETURN json_build_object('existe', false, 'mensaje', 'Número disponible.');
+    END IF;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+

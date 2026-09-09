@@ -149,11 +149,11 @@ const GestionClientes = () => {
                     }
                   }}
                 />
-                <CButton 
-                  color="secondary" 
-                  variant="ghost" 
-                  size="sm" 
-                  className="mt-2" 
+                <CButton
+                  color="secondary"
+                  variant="ghost"
+                  size="sm"
+                  className="mt-2"
                   onClick={cargarClientes}
                 >
                   Limpiar búsqueda y mostrar todos
@@ -229,52 +229,38 @@ const GestionClientes = () => {
                         )}
                       </CTableDataCell>
                       <CTableDataCell>
-                        <CPopover
-                          placement="bottom"
-                          content={
-                            cliente.billeteras_digitales?.length > 0 ? (
-                              <div>
-                                {cliente.billeteras_digitales.map((b, i) => (
-                                  <div key={i}>
-                                    {b.numero_telefono} - {b.billetera || 'Billetera'}
-                                  </div>
-                                ))}
-                              </div>
-                            ) : (
-                              'Sin billeteras'
-                            )
-                          }
-                        >
-                          <CBadge color="info" shape="rounded-pill" style={{ cursor: 'pointer' }}>
-                            {cliente.billeteras_digitales?.length || 0}
-                          </CBadge>
-                        </CPopover>
+                        {!cliente.billeteras_digitales || cliente.billeteras_digitales.length === 0 ? (
+                          <span className="text-muted small">Sin billeteras</span>
+                        ) : cliente.billeteras_digitales.length === 1 ? (
+                          <span className="small fw-semibold">
+                            {cliente.billeteras_digitales[0].billetera || 'Billetera'}-{cliente.billeteras_digitales[0].numero_telefono}
+                          </span>
+                        ) : (
+                          <CFormSelect size="sm" className="small py-0 border-info" style={{ minWidth: '130px', cursor: 'pointer' }}>
+                            {cliente.billeteras_digitales.map((b, i) => (
+                              <option key={i}>
+                                {b.billetera || 'Billetera'}-{b.numero_telefono}
+                              </option>
+                            ))}
+                          </CFormSelect>
+                        )}
                       </CTableDataCell>
                       <CTableDataCell>
-                        <CPopover
-                          placement="bottom"
-                          content={
-                            cliente.cuentas_cliente?.length > 0 ? (
-                              <div>
-                                {cliente.cuentas_cliente.map((c, i) => (
-                                  <div key={i}>
-                                    {c.numero_cuenta} - {c.banco || 'Banco'}
-                                  </div>
-                                ))}
-                              </div>
-                            ) : (
-                              'Sin cuentas'
-                            )
-                          }
-                        >
-                          <CBadge
-                            color="success"
-                            shape="rounded-pill"
-                            style={{ cursor: 'pointer' }}
-                          >
-                            {cliente.cuentas_cliente?.length || 0}
-                          </CBadge>
-                        </CPopover>
+                        {!cliente.cuentas_cliente || cliente.cuentas_cliente.length === 0 ? (
+                          <span className="text-muted small">Sin cuentas</span>
+                        ) : cliente.cuentas_cliente.length === 1 ? (
+                          <span className="small fw-semibold">
+                            {cliente.cuentas_cliente[0].banco || 'Banco'}-{cliente.cuentas_cliente[0].numero_cuenta}
+                          </span>
+                        ) : (
+                          <CFormSelect size="sm" className="small py-0 border-success" style={{ minWidth: '130px', cursor: 'pointer' }}>
+                            {cliente.cuentas_cliente.map((c, i) => (
+                              <option key={i}>
+                                {c.banco || 'Banco'}-{c.numero_cuenta}
+                              </option>
+                            ))}
+                          </CFormSelect>
+                        )}
                       </CTableDataCell>
                       <CTableDataCell>
                         <CButton
@@ -310,39 +296,6 @@ const GestionClientes = () => {
                 </CTableBody>
               </CTable>
             )}
-
-            {/* Paginación deshabilitada temporalmente
-            {!loading && totalPages > 1 && (
-              <div className="mt-4 d-flex justify-content-center">
-                <CPagination>
-                  <CPaginationItem
-                    disabled={currentPage === 1}
-                    onClick={() => setCurrentPage(currentPage - 1)}
-                    style={{ cursor: 'pointer' }}
-                  >
-                    Anterior
-                  </CPaginationItem>
-                  {[...Array(totalPages)].map((_, i) => (
-                    <CPaginationItem
-                      key={i + 1}
-                      active={i + 1 === currentPage}
-                      onClick={() => setCurrentPage(i + 1)}
-                      style={{ cursor: 'pointer' }}
-                    >
-                      {i + 1}
-                    </CPaginationItem>
-                  ))}
-                  <CPaginationItem
-                    disabled={currentPage === totalPages}
-                    onClick={() => setCurrentPage(currentPage + 1)}
-                    style={{ cursor: 'pointer' }}
-                  >
-                    Siguiente
-                  </CPaginationItem>
-                </CPagination>
-              </div>
-            )}
-            */}
           </CCardBody>
         </CCard>
       </CCol>

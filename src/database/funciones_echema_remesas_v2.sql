@@ -508,19 +508,23 @@ BEGIN
         IF json_array_length(p_billeteras) > 0 THEN
             FOR b IN SELECT * FROM json_array_elements(p_billeteras)
             LOOP
-                INSERT INTO billeteras_digitales (
-                    id_billetera_digital, id_cliente, id_billetera, numero_telefono, created_by, updated_by
-                ) VALUES (
-                    COALESCE((b->>'id_billetera_digital')::UUID, gen_random_uuid()),
-                    v_id_cliente,
-                    (b->>'id_billetera')::UUID,
-                    b->>'numero_telefono',
-                    v_empleado, v_empleado
-                )
-                ON CONFLICT (id_billetera_digital) DO UPDATE SET
-                    id_billetera = EXCLUDED.id_billetera,
-                    numero_telefono = EXCLUDED.numero_telefono,
-                    updated_by = v_empleado;
+                IF (b->>'id_billetera_digital') IS NOT NULL THEN
+                    UPDATE billeteras_digitales SET
+                        id_billetera = (b->>'id_billetera')::UUID,
+                        numero_telefono = b->>'numero_telefono',
+                        updated_by = v_empleado
+                    WHERE id_billetera_digital = (b->>'id_billetera_digital')::UUID;
+                ELSE
+                    INSERT INTO billeteras_digitales (
+                        id_billetera_digital, id_cliente, id_billetera, numero_telefono, created_by, updated_by
+                    ) VALUES (
+                        gen_random_uuid(),
+                        v_id_cliente,
+                        (b->>'id_billetera')::UUID,
+                        b->>'numero_telefono',
+                        v_empleado, v_empleado
+                    );
+                END IF;
             END LOOP;
         END IF;
     END IF;
@@ -539,19 +543,23 @@ BEGIN
         IF json_array_length(p_cuentas) > 0 THEN
             FOR c IN SELECT * FROM json_array_elements(p_cuentas)
             LOOP
-                INSERT INTO cuentas_cliente (
-                    id_cuenta_cliente, id_cliente, id_banco, numero_cuenta, created_by, updated_by
-                ) VALUES (
-                    COALESCE((c->>'id_cuenta_cliente')::UUID, gen_random_uuid()),
-                    v_id_cliente,
-                    (c->>'id_banco')::UUID,
-                    c->>'numero_cuenta',
-                    v_empleado, v_empleado
-                )
-                ON CONFLICT (id_cuenta_cliente) DO UPDATE SET
-                    id_banco = EXCLUDED.id_banco,
-                    numero_cuenta = EXCLUDED.numero_cuenta,
-                    updated_by = v_empleado;
+                IF (c->>'id_cuenta_cliente') IS NOT NULL THEN
+                    UPDATE cuentas_cliente SET
+                        id_banco = (c->>'id_banco')::UUID,
+                        numero_cuenta = c->>'numero_cuenta',
+                        updated_by = v_empleado
+                    WHERE id_cuenta_cliente = (c->>'id_cuenta_cliente')::UUID;
+                ELSE
+                    INSERT INTO cuentas_cliente (
+                        id_cuenta_cliente, id_cliente, id_banco, numero_cuenta, created_by, updated_by
+                    ) VALUES (
+                        gen_random_uuid(),
+                        v_id_cliente,
+                        (c->>'id_banco')::UUID,
+                        c->>'numero_cuenta',
+                        v_empleado, v_empleado
+                    );
+                END IF;
             END LOOP;
         END IF;
     END IF;

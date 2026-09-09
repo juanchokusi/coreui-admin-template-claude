@@ -29,4 +29,21 @@ export const billeteraService = {
 
     return data || []
   },
+
+  verificarTelefonoBilletera: async (numeroTelefono, idCliente = null) => {
+    try {
+      const { data, error } = await supabase.rpc('sp_verificar_telefono_billetera', {
+        p_numero_telefono: numeroTelefono,
+        p_id_cliente: idCliente,
+      })
+      if (error) {
+        console.error('Error al verificar teléfono:', error)
+        return { existe: false, mensaje: error.message }
+      }
+      return data || { existe: false, mensaje: 'Error desconocido' }
+    } catch (err) {
+      console.error('Error en verificarTelefonoBilletera:', err)
+      return { existe: false, mensaje: err.message }
+    }
+  },
 }

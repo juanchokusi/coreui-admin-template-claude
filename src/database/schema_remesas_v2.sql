@@ -175,8 +175,7 @@ create table cuentas_empresa (
     created_by      uuid references empleados(id_empleado),
     updated_by      uuid references empleados(id_empleado),
     created_at      timestamp not null default now(),
-    updated_at      timestamp not null default now(),
-    unique (numero_cuenta)
+    updated_at      timestamp not null default now()
 );
 comment on table cuentas_empresa is 'Cuentas bancarias corporativas de la empresa.';
 
@@ -433,16 +432,12 @@ create index idx_remesas_estado on remesas(estado);
 create index idx_comprobantes_empresa on comprobantes(id_empresa);
 create index idx_comprobantes_remesa on comprobantes(id_remesa);
 create index idx_comprobantes_cliente on comprobantes(id_cliente);
-
 -- ==============================================================================
--- 11. APLICAR RESTRICCIONES UNIQUE A LAS TABLAS
+-- 1. APLICAR RESTRICCIONES UNIQUE A LAS TABLAS EXISTENTES
 -- ==============================================================================
-
 ALTER TABLE cuentas_cliente 
 ADD CONSTRAINT cuentas_cliente_numero_cuenta_key UNIQUE (numero_cuenta);
-
 ALTER TABLE billeteras_digitales 
 ADD CONSTRAINT billeteras_digitales_numero_telefono_key UNIQUE (numero_telefono);
-
 ALTER TABLE cuentas_empresa 
 ADD CONSTRAINT cuentas_empresa_numero_cuenta_key UNIQUE (numero_cuenta);

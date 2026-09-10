@@ -30,6 +30,8 @@ import {
 } from '../../../utils/validaciones'
 
 import { guardarCliente } from '../../../services/clientesService'
+import { cuentaClienteService } from '../../../services/cuentaClienteServices'
+import { billeteraService } from '../../../services/billeteraServices'
 import { useSession } from '../../../hooks/useSession'
 import { supabase } from '../../../services/supabase'
 import { toUpperCaseText } from '../../../utils/validaciones'
@@ -54,6 +56,11 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
   // 3. Estados temporales (para mientras el usuario escribe y antes de pulsar "Agregar")
   const [tempBilletera, setTempBilletera] = useState({ numero_telefono: '', id_billetera: '' })
   const [tempCuenta, setTempCuenta] = useState({ numero_cuenta: '', id_banco: '' })
+
+  const [billeteraDuplicada, setBilleteraDuplicada] = useState(false)
+  const [cuentaDuplicada, setCuentaDuplicada] = useState(false)
+  const [isCheckingBilletera, setIsCheckingBilletera] = useState(false)
+  const [isCheckingCuenta, setIsCheckingCuenta] = useState(false)
 
   const [errorMensaje, setErrorMensaje] = useState('')
   const [cargando, setCargando] = useState(false)
@@ -106,6 +113,16 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
       setApellidos('')
       setBilleteras([])
       setCuentas([])
+    }
+
+    if (!visible) {
+      setBilleteraDuplicada(false)
+      setCuentaDuplicada(false)
+      setIsCheckingBilletera(false)
+      setIsCheckingCuenta(false)
+      setTempBilletera({ numero_telefono: '', id_billetera: '' })
+      setTempCuenta({ numero_cuenta: '', id_banco: '' })
+      setErrorMensaje('')
     }
   }, [clienteExistente, visible])
   const handleGuardar = async () => {
@@ -345,8 +362,10 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
                     size="sm"
                     placeholder="Celular (9 dígitos)"
                     value={tempBilletera.numero_telefono}
+                    invalid={billeteraDuplicada}
                     onChange={(e) => {
                       if (isPartialPhone9(e.target.value)) {
+                        setBilleteraDuplicada(false)
                         setTempBilletera({ ...tempBilletera, numero_telefono: e.target.value })
                       }
                     }}
@@ -357,13 +376,37 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
                 <CButton
                   color="success"
                   size="sm"
-                  onClick={() => {
+                  disabled={isCheckingBilletera}
+                  onClick={async () => {
                     // Validamos antes de añadir a la lista
                     if (!tempBilletera.numero_telefono || !tempBilletera.id_billetera) return
+                    
+                    if (billeteraDuplicada) return
+
                     if (!isValidPhone9(tempBilletera.numero_telefono)) {
                       setErrorMensaje('El número de billetera debe tener exactamente 9 dígitos.')
                       return
                     }
+
+                    if (billeteras.some(b => b.numero_telefono === tempBilletera.numero_telefono)) {
+                      setBilleteraDuplicada(true)
+                      setErrorMensaje('Este número de billetera ya está en la lista.')
+                      return
+                    }
+
+                    setIsCheckingBilletera(true)
+                    const check = await billeteraService.verificarTelefonoBilletera(
+                      tempBilletera.numero_telefono,
+                      clienteExistente ? clienteExistente.id_cliente : null
+                    )
+                    setIsCheckingBilletera(false)
+
+                    if (check && check.existe) {
+                      setBilleteraDuplicada(true)
+                      setErrorMensaje(check.mensaje || 'El número de teléfono ya está registrado.')
+                      return
+                    }
+
                     // Buscamos el nombre de la billetera
                     const billObj = billeterasList.find((b) => b.id_billetera === tempBilletera.id_billetera)
                     const nuevaBilletera = { ...tempBilletera, banco: billObj?.nombre }
@@ -373,6 +416,7 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
                     setErrorMensaje('')
                   }}
                 >
+                  {isCheckingBilletera ? <CSpinner component="span" size="sm" aria-hidden="true" className="me-2" /> : null}
                   Añadir a la lista
                 </CButton>
               </div>
@@ -429,9 +473,11 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
                     size="sm"
                     placeholder="Número de cuenta"
                     value={tempCuenta.numero_cuenta}
+                    invalid={cuentaDuplicada}
                     onChange={(e) => {
                       // Validamos en tiempo real para que solo puedan poner números y guiones
                       if (isPartialCuenta(e.target.value)) {
+                        setCuentaDuplicada(false)
                         setTempCuenta({ ...tempCuenta, numero_cuenta: e.target.value })
                       }
                     }}
@@ -442,10 +488,33 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
                 <CButton
                   color="success"
                   size="sm"
-                  onClick={() => {
+                  disabled={isCheckingCuenta}
+                  onClick={async () => {
                     if (!tempCuenta.numero_cuenta || !tempCuenta.id_banco) return
+
+                    if (cuentaDuplicada) return
+
                     if (!isValidCuenta(tempCuenta.numero_cuenta)) {
                       setErrorMensaje('El número de cuenta debe tener entre 10 y 30 caracteres.')
+                      return
+                    }
+
+                    if (cuentas.some(c => c.numero_cuenta === tempCuenta.numero_cuenta)) {
+                      setCuentaDuplicada(true)
+                      setErrorMensaje('Este número de cuenta ya está en la lista.')
+                      return
+                    }
+
+                    setIsCheckingCuenta(true)
+                    const check = await cuentaClienteService.verificarCuentaCliente(
+                      tempCuenta.numero_cuenta,
+                      clienteExistente ? clienteExistente.id_cliente : null
+                    )
+                    setIsCheckingCuenta(false)
+
+                    if (check && check.existe) {
+                      setCuentaDuplicada(true)
+                      setErrorMensaje(check.mensaje || 'El número de cuenta ya está registrado.')
                       return
                     }
 
@@ -457,6 +526,7 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
                     setErrorMensaje('')
                   }}
                 >
+                  {isCheckingCuenta ? <CSpinner component="span" size="sm" aria-hidden="true" className="me-2" /> : null}
                   Añadir Cuenta
                 </CButton>
               </div>

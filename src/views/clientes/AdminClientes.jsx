@@ -231,35 +231,27 @@ const GestionClientes = () => {
                       <CTableDataCell>
                         {!cliente.billeteras_digitales || cliente.billeteras_digitales.length === 0 ? (
                           <span className="text-muted small">Sin billeteras</span>
-                        ) : cliente.billeteras_digitales.length === 1 ? (
-                          <span className="small fw-semibold">
-                            {cliente.billeteras_digitales[0].billetera || 'Billetera'}-{cliente.billeteras_digitales[0].numero_telefono}
-                          </span>
                         ) : (
-                          <CFormSelect size="sm" className="small py-0 border-info" style={{ minWidth: '130px', cursor: 'pointer' }}>
+                          <div className="d-flex flex-column">
                             {cliente.billeteras_digitales.map((b, i) => (
-                              <option key={i}>
-                                {b.billetera || 'Billetera'}-{b.numero_telefono}
-                              </option>
+                              <span key={i} className="small fw-semibold text-nowrap">
+                                {b.billetera || 'Billetera'} - {b.numero_telefono}
+                              </span>
                             ))}
-                          </CFormSelect>
+                          </div>
                         )}
                       </CTableDataCell>
                       <CTableDataCell>
                         {!cliente.cuentas_cliente || cliente.cuentas_cliente.length === 0 ? (
                           <span className="text-muted small">Sin cuentas</span>
-                        ) : cliente.cuentas_cliente.length === 1 ? (
-                          <span className="small fw-semibold">
-                            {cliente.cuentas_cliente[0].banco || 'Banco'}-{cliente.cuentas_cliente[0].numero_cuenta}
-                          </span>
                         ) : (
-                          <CFormSelect size="sm" className="small py-0 border-success" style={{ minWidth: '130px', cursor: 'pointer' }}>
+                          <div className="d-flex flex-column">
                             {cliente.cuentas_cliente.map((c, i) => (
-                              <option key={i}>
-                                {c.banco || 'Banco'}-{c.numero_cuenta}
-                              </option>
+                              <span key={i} className="small fw-semibold text-nowrap">
+                                {c.banco || 'Banco'} - {c.numero_cuenta}
+                              </span>
                             ))}
-                          </CFormSelect>
+                          </div>
                         )}
                       </CTableDataCell>
                       <CTableDataCell>

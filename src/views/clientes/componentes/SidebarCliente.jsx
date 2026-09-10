@@ -16,7 +16,7 @@ import {
 } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
 import { cilPlus, cilPencil } from '@coreui/icons'
-import { guardarCliente } from '../../../services/clientesService'
+import { guardarCliente, buscarCliente, buscarClientesPorNombreYApellido } from '../../../services/clientesService'
 import { cuentaClienteService } from '../../../services/cuentaClienteServices'
 import { billeteraService } from '../../../services/billeteraServices'
 import { bancoService } from '../../../services/bancoServices'
@@ -44,7 +44,9 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
 
   // Estados para mensajes locales
   const [localError, setLocalError] = useState('')
+  const [localWarning, setLocalWarning] = useState('')
   const [localSuccess, setLocalSuccess] = useState('')
+  const [homonimoAdvertido, setHomonimoAdvertido] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
 
   // Estados para validación de duplicidad
@@ -54,6 +56,10 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
   // Estados de carga para las verificaciones
   const [isCheckingBilletera, setIsCheckingBilletera] = useState(false)
   const [isCheckingCuenta, setIsCheckingCuenta] = useState(false)
+
+  // Estados para validación de documento
+  const [documentoDuplicado, setDocumentoDuplicado] = useState(false)
+  const [isCheckingDocumento, setIsCheckingDocumento] = useState(false)
 
   // Función para manejar los inputs (ESTA ES LA VERSIÓN CORRECTA, ADENTRO)
   const handleInputChange = (e) => {
@@ -66,6 +72,8 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
 
     if (name === 'nombres' || name === 'apellidos') {
       if (!isPartialNameOrLastName(value)) return
+      setHomonimoAdvertido(false)
+      setLocalWarning('')
       finalValue = toUpperCaseText(value)
     }
     if (name === 'telefono_fijo' && !isPartialPhone(value)) return
@@ -111,15 +119,24 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
       setTempBilletera({ numero_telefono: '', id_billetera: '' })
       setTempCuenta({ numero_cuenta: '', id_banco: '' })
       setLocalError('')
+      setLocalWarning('')
       setLocalSuccess('')
+      setHomonimoAdvertido(false)
       setBilleteraDuplicada(false)
       setCuentaDuplicada(false)
       setIsCheckingBilletera(false)
       setIsCheckingCuenta(false)
+      setDocumentoDuplicado(false)
+      setIsCheckingDocumento(false)
     }
   }, [visible])
 
   const handleGuardar = async () => {
+    if (documentoDuplicado) {
+      setLocalError('No se puede guardar porque el documento ingresado ya existe.')
+      return
+    }
+
     // Validaciones principales
     if (formData.correo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.correo)) {
       setLocalError('El correo electrónico no es válido.')
@@ -167,7 +184,23 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
       setTempCuenta({ numero_cuenta: '', id_banco: '' }) // Limpiar
     }
 
+    // Validar homónimos antes de guardar
+    if (finalFormData.tipo_cliente === 'NATURAL' && !homonimoAdvertido && finalFormData.nombres && finalFormData.apellidos) {
+      setIsSaving(true)
+      const homonimos = await buscarClientesPorNombreYApellido(finalFormData.nombres, finalFormData.apellidos, token)
+      setIsSaving(false)
+      
+      const otrosHomonimos = homonimos.filter(h => !formData.id_cliente || h.id_cliente !== formData.id_cliente)
+      
+      if (otrosHomonimos.length > 0) {
+        setLocalWarning(`Atención: Ya existe un cliente con el nombre "${finalFormData.nombres} ${finalFormData.apellidos}". Si es una persona distinta, presiona Guardar nuevamente para confirmar.`)
+        setHomonimoAdvertido(true)
+        return
+      }
+    }
+
     setLocalError('')
+    setLocalWarning('')
     setLocalSuccess('')
     setIsSaving(true)
 
@@ -208,6 +241,11 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
         {(error || localError) && (
           <CAlert color="danger" dismissible onClose={() => setLocalError('')}>
             {error || localError}
+          </CAlert>
+        )}
+        {localWarning && (
+          <CAlert color="warning" dismissible onClose={() => setLocalWarning('')}>
+            {localWarning}
           </CAlert>
         )}
         {localSuccess && (
@@ -269,9 +307,35 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
                 size="sm"
                 name="numero_documento"
                 value={formData?.numero_documento}
-                onChange={handleInputChange}
+                onChange={(e) => {
+                  if (documentoDuplicado) setDocumentoDuplicado(false)
+                  if (localError && localError.includes('El documento ya está registrado')) setLocalError('')
+                  handleInputChange(e)
+                }}
+                onBlur={async () => {
+                  if (!formData?.numero_documento || formData.numero_documento.length < 8) return
+                  setIsCheckingDocumento(true)
+                  const cliente = await buscarCliente(formData.numero_documento, 'DOCUMENTO', token)
+                  setIsCheckingDocumento(false)
+                  if (cliente && (!formData.id_cliente || cliente.id_cliente !== formData.id_cliente)) {
+                    setDocumentoDuplicado(true)
+                    const nombre = cliente.tipo_cliente === 'JURIDICA' ? cliente.razon_social : `${cliente.nombres} ${cliente.apellidos}`
+                    setLocalError(`El documento ya está registrado a nombre de: ${nombre}`)
+                  } else {
+                    setDocumentoDuplicado(false)
+                    if (localError && localError.includes('El documento ya está registrado')) {
+                      setLocalError('')
+                    }
+                  }
+                }}
+                invalid={documentoDuplicado}
                 placeholder="Ej: 77788899"
               />
+              {isCheckingDocumento && (
+                <div className="small text-muted mt-1">
+                  <CSpinner size="sm" /> Verificando...
+                </div>
+              )}
             </CCol>
             <CCol md={3}>
               <CFormLabel className="fw-semibold mb-1">Dígito V.</CFormLabel>
@@ -444,6 +508,12 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
                       return
                     }
 
+                    if (formData.billeteras?.some(b => b.numero_telefono === tempBilletera.numero_telefono)) {
+                      setBilleteraDuplicada(true)
+                      setLocalError('Este número de billetera ya está en la lista de este cliente.')
+                      return
+                    }
+
                     setIsCheckingBilletera(true)
                     const check = await billeteraService.verificarTelefonoBilletera(
                       tempBilletera.numero_telefono,
@@ -557,6 +627,12 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
                       return
                     }
 
+                    if (formData.cuentas?.some(c => c.numero_cuenta === tempCuenta.numero_cuenta)) {
+                      setCuentaDuplicada(true)
+                      setLocalError('Este número de cuenta ya está en la lista de este cliente.')
+                      return
+                    }
+
                     setIsCheckingCuenta(true)
                     const check = await cuentaClienteService.verificarCuentaCliente(
                       tempCuenta.numero_cuenta,
@@ -595,7 +671,7 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
 
             <CButton
               color="primary"
-              disabled={isSaving}
+              disabled={isSaving || isCheckingDocumento || documentoDuplicado}
               onClick={() => {
                 handleGuardar()
               }}

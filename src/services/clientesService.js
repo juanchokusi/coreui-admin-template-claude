@@ -175,8 +175,7 @@ export const guardarCliente = async (datosCliente, token) => {
       razon_social: datosCliente.tipo_cliente === 'JURIDICA' ? datosCliente.razon_social : null,
       nombre_comercial:
         datosCliente.tipo_cliente === 'JURIDICA' ? datosCliente.nombre_comercial : null,
-      digito_verificador:
-        datosCliente.tipo_cliente === 'JURIDICA' ? datosCliente.digito_verificador : null,
+      digito_verificador: datosCliente.digito_verificador || null,
       direccion_fiscal: datosCliente.direccion_fiscal || null,
       correo: datosCliente.correo || null,
       telefono_fijo: datosCliente.telefono_fijo || null,

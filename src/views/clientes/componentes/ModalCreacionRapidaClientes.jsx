@@ -32,6 +32,8 @@ import {
 import { guardarCliente } from '../../../services/clientesService'
 import { useSession } from '../../../hooks/useSession'
 import { supabase } from '../../../services/supabase'
+import { bancoService } from '../../../services/bancoServices'
+import { billeteraService } from '../../../services/billeteraServices'
 import { toUpperCaseText } from '../../../utils/validaciones'
 
 const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExistente }) => {
@@ -60,11 +62,19 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
   // Cargar lista de bancos y billeteras cuando el componente se monta
   useEffect(() => {
     async function fetchListas() {
-      const { data: bancos, error: errBancos } = await supabase.rpc('sp_listar_bancos', { p_token: token })
-      if (!errBancos && bancos) setBancosList(bancos)
-      
-      const { data: bill, error: errBill } = await supabase.rpc('sp_listar_billeteras', { p_token: token })
-      if (!errBill && bill) setBilleterasList(bill)
+      try {
+        const bancos = await bancoService.listarBancosActivos(token)
+        if (bancos) setBancosList(bancos)
+      } catch (errBancos) {
+        console.error('Error al cargar bancos:', errBancos)
+      }
+
+      try {
+        const bill = await billeteraService.listarBilleterasActivas(token)
+        if (bill) setBilleterasList(bill)
+      } catch (errBill) {
+        console.error('Error al cargar billeteras:', errBill)
+      }
     }
     fetchListas()
   }, [token])

@@ -36,7 +36,7 @@ create type estado_pago       as enum ('PENDIENTE','PAGADO','ANULADO');
 -- 2) EMPRESAS  (soporte multiempresa)
 -- ----------------------------------------------------------------------------
 create table empresas (
-    id_empresa      uuid primary key default gen_random_uuid(),
+    id_empresa      bigserial primary key,
     razon_social    varchar(150) not null,
     ruc             varchar(20)  not null unique,
     direccion       varchar(200),
@@ -52,15 +52,15 @@ comment on table empresas is 'Cada fila es una empresa del grupo (multiempresa).
 -- 3) SUCURSALES (soporte multisucursal, cada sucursal pertenece a 1 empresa)
 -- ----------------------------------------------------------------------------
 create table sucursales (
-    id_sucursal     uuid primary key default gen_random_uuid(),
-    id_empresa      uuid not null references empresas(id_empresa) on delete cascade,
+    id_sucursal     bigserial primary key,
+    id_empresa      bigint not null references empresas(id_empresa) on delete cascade,
     codigo          varchar(10),
     nombre          varchar(100) not null,
     direccion       varchar(200),
     telefono        varchar(20),
     activo          boolean not null default true,
-    created_by      uuid,
-    updated_by      uuid,
+    created_by bigint,
+    updated_by bigint,
     created_at      timestamp not null default now(),
     updated_at      timestamp not null default now(),
     unique (id_empresa, nombre),
@@ -77,8 +77,8 @@ comment on table sucursales is 'Sucursales/locales físicos de cada empresa.';
 --      huella_id son las 3 formas de identificarse. password_hash es opcional
 --      (por si además quieres exigir clave).
 create table empleados (
-    id_empleado         uuid primary key default gen_random_uuid(),
-    id_empresa          uuid not null references empresas(id_empresa) on delete restrict,
+    id_empleado         bigserial primary key,
+    id_empresa          bigint not null references empresas(id_empresa) on delete restrict,
 
     -- credenciales / identificadores de login
     codigo_empleado     varchar(20)  not null unique,      -- login por código
@@ -105,11 +105,11 @@ create table empleados (
 
     -- control de sesión única (se actualiza por triggers, no manualmente)
     sesion_activa        boolean not null default false,
-    sucursal_actual_id   uuid references sucursales(id_sucursal),
+    sucursal_actual_id   bigint references sucursales(id_sucursal),
 
     activo               boolean not null default true,
-    created_by           uuid references empleados(id_empleado),
-    updated_by           uuid references empleados(id_empleado),
+    created_by           bigint references empleados(id_empleado),
+    updated_by           bigint references empleados(id_empleado),
     created_at           timestamp not null default now(),
     updated_at           timestamp not null default now(),
 
@@ -125,9 +125,9 @@ comment on table empleados is 'Datos generales del trabajador + credenciales de 
 -- 5) EMPLEADO_SUCURSAL (tabla intermedia: qué sucursales puede usar cada empleado)
 -- ----------------------------------------------------------------------------
 create table empleado_sucursal (
-    id_empleado_sucursal  uuid primary key default gen_random_uuid(),
-    id_empleado           uuid not null references empleados(id_empleado) on delete cascade,
-    id_sucursal           uuid not null references sucursales(id_sucursal) on delete cascade,
+    id_empleado_sucursal  bigserial primary key,
+    id_empleado           bigint not null references empleados(id_empleado) on delete cascade,
+    id_sucursal           bigint not null references sucursales(id_sucursal) on delete cascade,
     fecha_asignacion      date not null default current_date,
     activo                boolean not null default true,
     created_at            timestamp not null default now(),
@@ -140,8 +140,8 @@ comment on table empleado_sucursal is 'Relación N a N: un empleado puede tener 
 -- ----------------------------------------------------------------------------
 create table marcaciones (
     id_marcacion        bigserial primary key,
-    id_empleado         uuid not null references empleados(id_empleado) on delete cascade,
-    id_sucursal         uuid not null references sucursales(id_sucursal),
+    id_empleado         bigint not null references empleados(id_empleado) on delete cascade,
+    id_sucursal         bigint not null references sucursales(id_sucursal),
     tipo_marcacion       tipo_marcacion not null,
     metodo_marcacion     metodo_marcacion not null,
     fecha_hora           timestamp not null default now(),
@@ -157,14 +157,14 @@ comment on table marcaciones is 'Cada ingreso/salida/inicio-fin de refrigerio ma
 -- 7) PERMISOS (control de días no laborados por trabajador)
 -- ----------------------------------------------------------------------------
 create table permisos (
-    id_permiso      uuid primary key default gen_random_uuid(),
-    id_empleado     uuid not null references empleados(id_empleado) on delete cascade,
+    id_permiso      bigserial primary key,
+    id_empleado     bigint not null references empleados(id_empleado) on delete cascade,
     tipo_permiso    tipo_permiso not null,
     fecha_inicio    date not null,
     fecha_fin       date not null,
     motivo          varchar(300),
     estado          estado_permiso not null default 'PENDIENTE',
-    aprobado_por    uuid references empleados(id_empleado),
+    aprobado_por    bigint references empleados(id_empleado),
     created_at      timestamp not null default now(),
     updated_at      timestamp not null default now(),
     check (fecha_fin >= fecha_inicio)
@@ -175,8 +175,8 @@ comment on table permisos is 'Solicitudes de permiso/vacaciones/licencia de cada
 -- 8) PAGOS (honorarios y adelantos)
 -- ----------------------------------------------------------------------------
 create table pagos (
-    id_pago         uuid primary key default gen_random_uuid(),
-    id_empleado     uuid not null references empleados(id_empleado) on delete cascade,
+    id_pago         bigserial primary key,
+    id_empleado     bigint not null references empleados(id_empleado) on delete cascade,
     tipo_pago       tipo_pago not null,
     monto           numeric(10,2) not null check (monto > 0),
     periodo         varchar(7),        -- ej '2026-07' para honorarios mensuales
@@ -193,8 +193,8 @@ comment on table pagos is 'Pagos de honorarios mensuales y adelantos de sueldo.'
 -- ----------------------------------------------------------------------------
 create table sesiones (
     id_sesion       bigserial primary key,
-    id_empleado     uuid not null references empleados(id_empleado) on delete cascade,
-    id_sucursal     uuid not null references sucursales(id_sucursal),
+    id_empleado     bigint not null references empleados(id_empleado) on delete cascade,
+    id_sucursal     bigint not null references sucursales(id_sucursal),
     ip_address      varchar(45),
     nombre_pc       varchar(100),
     fecha_login     timestamp not null default now(),
@@ -209,8 +209,8 @@ comment on table sesiones is 'Auditoría de cada login/logout: sucursal, IP, nom
 -- 10) DIAS_NO_LABORADOS (feriados / días no laborables de la empresa)
 -- ----------------------------------------------------------------------------
 create table dias_no_laborados (
-    id_dia_no_laborado  uuid primary key default gen_random_uuid(),
-    id_empresa          uuid references empresas(id_empresa) on delete cascade, -- null = aplica a todas
+    id_dia_no_laborado  bigserial primary key,
+    id_empresa          bigint references empresas(id_empresa) on delete cascade, -- null = aplica a todas
     fecha               date not null,
     motivo              varchar(150) not null,
     created_at          timestamp not null default now(),
@@ -388,12 +388,12 @@ create trigger trg_marcar_sesion_inactiva
 create or replace function sp_login_empleado(
     p_identificador   varchar,        -- valor del código, DNI o huella_id
     p_metodo          metodo_marcacion,
-    p_id_sucursal     uuid,
+    p_id_sucursal bigint,
     p_ip              varchar,
     p_pc              varchar
 ) returns table (
     id_sesion     bigint,
-    id_empleado   uuid,
+    id_empleado bigint,
     nombres       varchar,
     apellidos     varchar,
     rol           rol_empleado
@@ -452,8 +452,8 @@ $$ language plpgsql security definer;
 -- 3) REGISTRAR MARCACIÓN (ingreso / salida / refrigerio)
 -- ----------------------------------------------------------------------------
 create or replace function sp_registrar_marcacion(
-    p_id_empleado    uuid,
-    p_id_sucursal    uuid,
+    p_id_empleado bigint,
+    p_id_sucursal bigint,
     p_tipo           tipo_marcacion,
     p_metodo         metodo_marcacion,
     p_ip             varchar default null
@@ -473,7 +473,7 @@ $$ language plpgsql security definer;
 -- 4) DÍAS LABORADOS en un rango de fechas
 -- ----------------------------------------------------------------------------
 create or replace function fn_dias_laborados(
-    p_id_empleado    uuid,
+    p_id_empleado bigint,
     p_fecha_inicio   date,
     p_fecha_fin      date
 ) returns integer as $$
@@ -494,12 +494,12 @@ $$ language plpgsql;
 -- 5) DÍAS NO LABORADOS (feriados + permisos aprobados) en un rango
 -- ----------------------------------------------------------------------------
 create or replace function fn_dias_no_laborados(
-    p_id_empleado    uuid,
+    p_id_empleado bigint,
     p_fecha_inicio   date,
     p_fecha_fin      date
 ) returns integer as $$
 declare
-    v_id_empresa uuid;
+    v_id_empresa bigint;
     v_feriados   integer;
     v_permisos   integer;
 begin
@@ -526,7 +526,7 @@ $$ language plpgsql;
 -- 6) REPORTE DE ASISTENCIA DE UN DÍA (entrada/salida/refrigerio en columnas)
 -- ----------------------------------------------------------------------------
 create or replace function fn_reporte_asistencia_dia(
-    p_id_empleado  uuid,
+    p_id_empleado bigint,
     p_fecha        date
 ) returns table (
     entrada             timestamp,
@@ -605,7 +605,7 @@ comment on column sesiones.token is
 -- que implementan bcrypt: la contraseña NUNCA se guarda como texto plano,
 -- se guarda un "hash" imposible de revertir.
 create or replace function sp_set_password(
-    p_id_empleado  uuid,
+    p_id_empleado bigint,
     p_password     varchar
 ) returns void as $$
 begin
@@ -623,11 +623,11 @@ comment on function sp_set_password is
 -- 3) LOGIN: ahora valida contraseña (si aplica) y devuelve un token
 -- ----------------------------------------------------------------------------
 -- Borramos la versión anterior porque cambia lo que devuelve (RETURNS TABLE).
-drop function if exists sp_login_empleado(varchar, metodo_marcacion, uuid, varchar, varchar);
+drop function if exists sp_login_empleado(varchar, metodo_marcacion, bigint, varchar, varchar);
 -- También retiramos la versión anterior de seis parámetros antes de crear la
 -- nueva. PostgreSQL permite funciones con el mismo nombre, pero aquí queremos
 -- una sola versión para evitar que React llame a la equivocada.
-drop function if exists sp_login_empleado(varchar, metodo_marcacion, uuid, varchar, varchar, varchar);
+drop function if exists sp_login_empleado(varchar, metodo_marcacion, bigint, varchar, varchar, varchar);
 
 drop function if exists sp_login_empleado(varchar, metodo_marcacion, varchar, varchar, varchar);
 create or replace function sp_login_empleado(
@@ -639,7 +639,7 @@ create or replace function sp_login_empleado(
 ) returns table (
     id_sesion     bigint,
     token         uuid,
-    id_empleado   uuid,
+    id_empleado bigint,
     nombres       varchar,
     apellidos     varchar,
     rol           rol_empleado,
@@ -709,11 +709,11 @@ drop function if exists fn_sesion_actual(uuid);
 create or replace function fn_sesion_actual(p_token uuid)
 returns table (
     id_sesion bigint,
-    id_empleado uuid,
+    id_empleado bigint,
     nombres varchar,
     apellidos varchar,
     rol rol_empleado,
-    id_sucursal uuid,
+    id_sucursal bigint,
     nombre_sucursal varchar,
     nombre_empresa varchar,
     foto_url text
@@ -738,9 +738,9 @@ $$ language plpgsql security definer set search_path = public;
 
 -- Devuelve solamente las sucursales asignadas al empleado que posee el token.
 create or replace function fn_sucursales_por_token(p_token uuid)
-returns table (id_sucursal uuid, nombre varchar, direccion varchar) as $$
+returns table (id_sucursal bigint, nombre varchar, direccion varchar) as $$
 declare
-    v_empleado uuid;
+    v_empleado bigint;
 begin
     select id_empleado into v_empleado from fn_validar_token(p_token);
 
@@ -758,10 +758,10 @@ $$ language plpgsql security definer set search_path = public;
 -- Guarda la sucursal elegida solo si pertenece a las asignadas al empleado.
 create or replace function sp_seleccionar_sucursal(
     p_token uuid,
-    p_id_sucursal uuid
+    p_id_sucursal bigint
 ) returns void as $$
 declare
-    v_empleado uuid;
+    v_empleado bigint;
 begin
     select id_empleado into v_empleado from fn_validar_token(p_token);
 
@@ -792,10 +792,10 @@ $$ language plpgsql security definer set search_path = public;
 -- 4) VALIDAR TOKEN: función "guardia" que usan las demás funciones
 -- ----------------------------------------------------------------------------
 create or replace function fn_validar_token(p_token uuid)
-returns table (id_empleado uuid, id_sucursal uuid, id_sesion bigint) as $$
+returns table (id_empleado bigint, id_sucursal bigint, id_sesion bigint) as $$
 declare
-    v_empleado uuid;
-    v_sucursal uuid;
+    v_empleado bigint;
+    v_sucursal bigint;
     v_sesion   bigint;
 begin
     select s.id_empleado, s.id_sucursal, s.id_sesion
@@ -830,7 +830,7 @@ begin
 end;
 $$ language plpgsql security definer;
 -- Nota: como PostgreSQL permite "sobrecargar" funciones (mismo nombre, distintos
--- parámetros), esta convive con sp_logout_empleado(bigint) creada en el script 02.
+-- parámetros), esta convive con sp_logout_empleado(uuid) creada en el script 02.
 
 
 -- ----------------------------------------------------------------------------
@@ -846,8 +846,8 @@ create or replace function sp_marcar_asistencia_app(
     p_metodo  metodo_marcacion default 'CODIGO'
 ) returns bigint as $$
 declare
-    v_empleado      uuid;
-    v_sucursal      uuid;
+    v_empleado bigint;
+    v_sucursal bigint;
     v_sesion        bigint;
     v_id_marcacion  bigint;
 begin
@@ -898,27 +898,27 @@ grant execute on function sp_logout_empleado(uuid) to anon;
 grant execute on function sp_marcar_asistencia_app(uuid, tipo_marcacion, metodo_marcacion) to anon;
 grant execute on function fn_sesion_actual(uuid) to anon;
 grant execute on function fn_sucursales_por_token(uuid) to anon;
-grant execute on function sp_seleccionar_sucursal(uuid, uuid) to anon;
+grant execute on function sp_seleccionar_sucursal(uuid, bigint) to anon;
 
 -- Funciones que NO se otorgan a "anon" a propósito (quedan solo para uso
 -- interno/administrativo, por ejemplo desde un panel con más privilegios):
---   sp_set_password, sp_registrar_marcacion, sp_logout_empleado(bigint),
+--   sp_set_password, sp_registrar_marcacion, sp_logout_empleado(uuid),
 --   fn_validar_token, cualquier función que reciba id_empleado "a mano".
 
 
 -- ----------------------------------------------------------------------------
 -- 8) Asignar contraseña de prueba a los 10 empleados sembrados en el script 03
 -- ----------------------------------------------------------------------------
-select sp_set_password('30000000-0000-0000-0000-000000000001','Password123');
-select sp_set_password('30000000-0000-0000-0000-000000000002','Password123');
-select sp_set_password('30000000-0000-0000-0000-000000000003','Password123');
-select sp_set_password('30000000-0000-0000-0000-000000000004','Password123');
-select sp_set_password('30000000-0000-0000-0000-000000000005','Password123');
-select sp_set_password('30000000-0000-0000-0000-000000000006','Password123');
-select sp_set_password('30000000-0000-0000-0000-000000000007','Password123');
-select sp_set_password('30000000-0000-0000-0000-000000000008','Password123');
-select sp_set_password('30000000-0000-0000-0000-000000000009','Password123');
-select sp_set_password('30000000-0000-0000-0000-00000000000a','Password123');
+select sp_set_password(1,'Password123');
+select sp_set_password(2,'Password123');
+select sp_set_password(3,'Password123');
+select sp_set_password(4,'Password123');
+select sp_set_password(5,'Password123');
+select sp_set_password(6,'Password123');
+select sp_set_password(7,'Password123');
+select sp_set_password(8,'Password123');
+select sp_set_password(9,'Password123');
+select sp_set_password(10,'Password123');
 
 -- ============================================================================
 -- 05_roles_menu.sql
@@ -953,7 +953,7 @@ alter type rol_empleado rename value 'EMPLEADO' to 'OPERADOR';
 -- 2) MENU_OPCIONES: catálogo de pantallas/opciones de la aplicación
 -- ----------------------------------------------------------------------------
 create table menu_opciones (
-    id_opcion   uuid primary key default gen_random_uuid(),
+    id_opcion   bigserial primary key,
     codigo      varchar(40)  not null unique,  -- identificador usado en el código (ej. 'EMPLEADOS')
     nombre      varchar(80)  not null,          -- texto que se muestra en el menú
     ruta        varchar(100) not null,          -- ruta de React (ej. '/empleados')
@@ -968,9 +968,9 @@ comment on table menu_opciones is 'Catálogo de pantallas/opciones disponibles e
 -- 3) ROL_MENU_OPCION: tabla intermedia rol <-> opción de menú
 -- ----------------------------------------------------------------------------
 create table rol_menu_opcion (
-    id_rol_menu_opcion  uuid primary key default gen_random_uuid(),
+    id_rol_menu_opcion  bigserial primary key,
     rol                 rol_empleado not null,
-    id_opcion           uuid not null references menu_opciones(id_opcion) on delete cascade,
+    id_opcion           bigint not null references menu_opciones(id_opcion) on delete cascade,
     puede_editar        boolean not null default false, -- ver vs. ver+editar
     created_at          timestamp not null default now(),
     unique (rol, id_opcion)
@@ -982,16 +982,16 @@ comment on table rol_menu_opcion is 'Qué opciones de menú puede ver (y editar)
 -- 4) DATOS DE EJEMPLO: opciones de menú típicas de este sistema
 -- ----------------------------------------------------------------------------
 insert into menu_opciones (id_opcion, codigo, nombre, ruta, icono, orden) values
-('80000000-0000-0000-0000-000000000001','DASHBOARD',      'Panel Principal',      '/dashboard',     'LayoutDashboard', 1),
-('80000000-0000-0000-0000-000000000002','EMPRESAS',       'Empresas',             '/empresas',      'Building2',        2),
-('80000000-0000-0000-0000-000000000003','SUCURSALES',     'Sucursales',           '/sucursales',    'Store',            3),
-('80000000-0000-0000-0000-000000000004','EMPLEADOS',      'Empleados',            '/empleados',     'Users',            4),
-('80000000-0000-0000-0000-000000000005','ASISTENCIA',     'Marcar Asistencia',    '/asistencia',    'Fingerprint',      5),
-('80000000-0000-0000-0000-000000000006','PERMISOS',       'Permisos',             '/permisos',      'CalendarOff',      6),
-('80000000-0000-0000-0000-000000000007','PAGOS',          'Pagos',                '/pagos',         'Wallet',           7),
-('80000000-0000-0000-0000-000000000008','REPORTES',       'Reportes',             '/reportes',      'BarChart3',        8),
-('80000000-0000-0000-0000-000000000009','USUARIOS_ROLES', 'Usuarios y Roles',     '/usuarios',      'ShieldCheck',      9),
-('80000000-0000-0000-0000-00000000000a','CONFIGURACION',  'Configuracion',        '/configuracion', 'Settings',         10);
+(1,'DASHBOARD',      'Panel Principal',      '/dashboard',     'LayoutDashboard', 1),
+(2,'EMPRESAS',       'Empresas',             '/empresas',      'Building2',        2),
+(3,'SUCURSALES',     'Sucursales',           '/sucursales',    'Store',            3),
+(4,'EMPLEADOS',      'Empleados',            '/empleados',     'Users',            4),
+(5,'ASISTENCIA',     'Marcar Asistencia',    '/asistencia',    'Fingerprint',      5),
+(6,'PERMISOS',       'Permisos',             '/permisos',      'CalendarOff',      6),
+(7,'PAGOS',          'Pagos',                '/pagos',         'Wallet',           7),
+(8,'REPORTES',       'Reportes',             '/reportes',      'BarChart3',        8),
+(9,'USUARIOS_ROLES', 'Usuarios y Roles',     '/usuarios',      'ShieldCheck',      9),
+(10,'CONFIGURACION',  'Configuracion',        '/configuracion', 'Settings',         10);
 
 -- ----------------------------------------------------------------------------
 -- 5) DATOS DE EJEMPLO: qué ve cada rol
@@ -1003,18 +1003,18 @@ select 'ADMIN', id_opcion, true from menu_opciones;
 -- SUPERVISOR: ve su operación diaria (empleados, asistencia, permisos, pagos,
 -- reportes) pero NO administra empresas/sucursales/usuarios/config.
 insert into rol_menu_opcion (rol, id_opcion, puede_editar) values
-('SUPERVISOR','80000000-0000-0000-0000-000000000001', false), -- Dashboard
-('SUPERVISOR','80000000-0000-0000-0000-000000000004', true),  -- Empleados (puede editar)
-('SUPERVISOR','80000000-0000-0000-0000-000000000005', true),  -- Asistencia
-('SUPERVISOR','80000000-0000-0000-0000-000000000006', true),  -- Permisos (puede aprobar)
-('SUPERVISOR','80000000-0000-0000-0000-000000000007', false), -- Pagos (solo ver)
-('SUPERVISOR','80000000-0000-0000-0000-000000000008', false); -- Reportes
+('SUPERVISOR',1, false), -- Dashboard
+('SUPERVISOR',4, true),  -- Empleados (puede editar)
+('SUPERVISOR',5, true),  -- Asistencia
+('SUPERVISOR',6, true),  -- Permisos (puede aprobar)
+('SUPERVISOR',7, false), -- Pagos (solo ver)
+('SUPERVISOR',8, false); -- Reportes
 
 -- OPERADOR: solo su panel personal y marcar su propia asistencia/permisos.
 insert into rol_menu_opcion (rol, id_opcion, puede_editar) values
-('OPERADOR','80000000-0000-0000-0000-000000000001', false), -- Dashboard (su resumen)
-('OPERADOR','80000000-0000-0000-0000-000000000005', true),  -- Asistencia (marcar la suya)
-('OPERADOR','80000000-0000-0000-0000-000000000006', true);  -- Permisos (solicitar los suyos)
+('OPERADOR',1, false), -- Dashboard (su resumen)
+('OPERADOR',5, true),  -- Asistencia (marcar la suya)
+('OPERADOR',6, true);  -- Permisos (solicitar los suyos)
 
 
 -- ============================================================================
@@ -1042,7 +1042,7 @@ create or replace function fn_menu_por_token(p_token uuid)
 returns table (codigo varchar, nombre varchar, ruta varchar, icono varchar,
                orden int, puede_editar boolean) as $$
 declare
-    v_empleado uuid;
+    v_empleado bigint;
     v_rol      rol_empleado;
 begin
     select f.id_empleado into v_empleado from fn_validar_token(p_token) f;
@@ -1058,7 +1058,7 @@ $$ language plpgsql security definer;
 create or replace function fn_tiene_permiso(p_token uuid, p_codigo_opcion varchar)
 returns boolean as $$
 declare
-    v_empleado uuid;
+    v_empleado bigint;
     v_rol      rol_empleado;
     v_existe   boolean;
 begin
@@ -1084,11 +1084,11 @@ $$ language plpgsql security definer;
 --      la seguridad real siempre debe validarse también en el backend/BD.
 create or replace function sp_aprobar_permiso(
     p_token       uuid,
-    p_id_permiso  uuid,
+    p_id_permiso bigint,
     p_estado      estado_permiso   -- 'APROBADO' o 'RECHAZADO'
 ) returns void as $$
 declare
-    v_empleado uuid;
+    v_empleado bigint;
     v_rol      rol_empleado;
 begin
     select f.id_empleado into v_empleado from fn_validar_token(p_token) f;
@@ -1121,7 +1121,7 @@ revoke all on menu_opciones, rol_menu_opcion from anon, authenticated;
 -- Exponemos solo las funciones que React necesita llamar directamente:
 grant execute on function fn_menu_por_token(uuid) to anon;
 grant execute on function fn_tiene_permiso(uuid, varchar) to anon;
-grant execute on function sp_aprobar_permiso(uuid, uuid, estado_permiso) to anon;
+grant execute on function sp_aprobar_permiso(uuid, bigint, estado_permiso) to anon;
 
 -- fn_menu_por_rol NO se otorga a anon: es una función interna que usa
 -- fn_menu_por_token; no necesita ser llamada directamente desde el navegador.
@@ -1135,7 +1135,7 @@ grant execute on function sp_aprobar_permiso(uuid, uuid, estado_permiso) to anon
 drop function if exists fn_listar_empleados_por_token(uuid);
 create or replace function fn_listar_empleados_por_token(p_token uuid)
 returns table (
-    id_empleado       uuid,
+    id_empleado bigint,
     nombres           varchar,
     apellidos         varchar,
     tipo_documento    tipo_documento,
@@ -1159,8 +1159,8 @@ returns table (
     actualizado_por   varchar
 ) as $$
 declare
-    v_empleado_caller uuid;
-    v_empresa_caller  uuid;
+    v_empleado_caller bigint;
+    v_empresa_caller bigint;
     v_rol_caller      rol_empleado;
 begin
     -- Validamos sesión del llamante
@@ -1191,7 +1191,7 @@ $$ language plpgsql security definer set search_path = public;
 drop function if exists sp_guardar_empleado;
 create or replace function sp_guardar_empleado(
     p_token             uuid,
-    p_id_empleado       uuid, -- Si es NULL, se genera uno nuevo (INSERT)
+    p_id_empleado bigint, -- Si es NULL, se genera uno nuevo (INSERT)
     p_nombres           varchar,
     p_apellidos         varchar,
     p_tipo_doc          tipo_documento,
@@ -1210,12 +1210,12 @@ create or replace function sp_guardar_empleado(
     p_fecha_cese        date default null,
     p_salario           numeric default 0,
     p_foto_url          text default null
-) returns uuid as $$
+) returns bigint as $$
 declare
-    v_empleado_caller uuid;
-    v_empresa_caller  uuid;
+    v_empleado_caller bigint;
+    v_empresa_caller bigint;
     v_rol_caller      rol_empleado;
-    v_id_retorno      uuid;
+    v_id_retorno bigint;
 begin
     -- Validamos sesión del llamante
     select f.id_empleado into v_empleado_caller from fn_validar_token(p_token) f;
@@ -1278,11 +1278,11 @@ $$ language plpgsql security definer set search_path = public;
 -- 8.3) Desactivar empleado
 create or replace function sp_desactivar_empleado(
     p_token         uuid,
-    p_id_empleado   uuid
+    p_id_empleado bigint
 ) returns void as $$
 declare
-    v_empleado_caller uuid;
-    v_empresa_caller  uuid;
+    v_empleado_caller bigint;
+    v_empresa_caller bigint;
     v_rol_caller      rol_empleado;
 begin
     -- Validamos sesión del llamante
@@ -1309,14 +1309,14 @@ $$ language plpgsql security definer set search_path = public;
 -- 8.3b) Asignar sucursales a empleado
 create or replace function sp_asignar_sucursales_empleado(
     p_token         uuid,
-    p_id_empleado   uuid,
-    p_sucursales    uuid[]
+    p_id_empleado bigint,
+    p_sucursales bigint[]
 ) returns void as $$
 declare
-    v_empleado_caller uuid;
-    v_empresa_caller  uuid;
+    v_empleado_caller bigint;
+    v_empresa_caller bigint;
     v_rol_caller      rol_empleado;
-    v_sucursal_id     uuid;
+    v_sucursal_id bigint;
 begin
     -- Validamos llamante
     select f.id_empleado into v_empleado_caller from fn_validar_token(p_token) f;
@@ -1343,11 +1343,11 @@ end;
 $$ language plpgsql security definer set search_path = public;
 
 -- 8.3c) Listar sucursales asignadas a un empleado
-create or replace function fn_listar_sucursales_empleado(p_token uuid, p_id_empleado uuid)
-returns table (id_sucursal uuid) as $$
+create or replace function fn_listar_sucursales_empleado(p_token uuid, p_id_empleado bigint)
+returns table (id_sucursal bigint) as $$
 declare
-    v_empleado_caller uuid;
-    v_empresa_caller  uuid;
+    v_empleado_caller bigint;
+    v_empresa_caller bigint;
     v_rol_caller      rol_empleado;
 begin
     select f.id_empleado into v_empleado_caller from fn_validar_token(p_token) f;
@@ -1369,53 +1369,53 @@ $$ language plpgsql security definer set search_path = public;
 
 -- 8.4) Conceder permisos de ejecución
 grant execute on function fn_listar_empleados_por_token(uuid) to anon;
-grant execute on function sp_guardar_empleado(uuid, uuid, varchar, varchar, tipo_documento, varchar, varchar, rol_empleado, boolean, varchar, date, character, varchar, varchar, varchar, varchar, date, date, numeric, text) to anon;
-grant execute on function sp_desactivar_empleado(uuid, uuid) to anon;
-grant execute on function sp_asignar_sucursales_empleado(uuid, uuid, uuid[]) to anon;
-grant execute on function fn_listar_sucursales_empleado(uuid, uuid) to anon;
+grant execute on function sp_guardar_empleado(bigint, bigint, varchar, varchar, tipo_documento, varchar, varchar, rol_empleado, boolean, varchar, date, character, varchar, varchar, varchar, varchar, date, date, numeric, text) to anon;
+grant execute on function sp_desactivar_empleado(bigint, bigint) to anon;
+grant execute on function sp_asignar_sucursales_empleado(bigint, bigint, bigint[]) to anon;
+grant execute on function fn_listar_sucursales_empleado(uuid, bigint) to anon;
 
 -- Agrupamiento de Opciones en el Sidebar
 -- Para organizar el menú en grupos, necesitamos agregar una relación de parentesco (Padre-Hijo). 
 -- 
 -- 1. Agregar columna id_padre
-ALTER TABLE menu_opciones ADD COLUMN id_padre UUID REFERENCES menu_opciones(id_opcion) ON DELETE SET NULL;
+ALTER TABLE menu_opciones ADD COLUMN id_padre bigint references menu_opciones(id_opcion) ON DELETE SET NULL;
 
 -- 2. Insertar grupos cabecera (orden 10 y 20 respectivamente)
 INSERT INTO menu_opciones (id_opcion, codigo, nombre, ruta, icono, orden) VALUES
-('90000000-0000-0000-0000-000000000001', 'GRUPO_ADMIN', 'Administración', '', 'Building2', 10),
-('90000000-0000-0000-0000-000000000002', 'GRUPO_OPER',  'Operaciones',    '', 'Fingerprint', 20);
+(21, 'GRUPO_ADMIN', 'Administración', '', 'Building2', 10),
+(22, 'GRUPO_OPER',  'Operaciones',    '', 'Fingerprint', 20);
 
 -- 3. Asignar los hijos a sus respectivos grupos
 -- Hijos de Administración: Empresas, Sucursales, Empleados, Usuarios y Roles
-UPDATE menu_opciones SET id_padre = '90000000-0000-0000-0000-000000000001' 
+UPDATE menu_opciones SET id_padre = 21 
 WHERE codigo IN ('EMPRESAS', 'SUCURSALES', 'EMPLEADOS', 'USUARIOS_ROLES');
 
 -- Hijos de Operaciones: Asistencia, Permisos, Pagos, Reportes
-UPDATE menu_opciones SET id_padre = '90000000-0000-0000-0000-000000000002' 
+UPDATE menu_opciones SET id_padre = 22 
 WHERE codigo IN ('ASISTENCIA', 'PERMISOS', 'PAGOS', 'REPORTES');
 
 -- 4. Dar permisos a los roles sobre los grupos cabecera
 -- ADMIN ve ambos grupos
 INSERT INTO rol_menu_opcion (rol, id_opcion, puede_editar) VALUES
-('ADMIN', '90000000-0000-0000-0000-000000000001', false),
-('ADMIN', '90000000-0000-0000-0000-000000000002', false);
+('ADMIN', 21, false),
+('ADMIN', 22, false);
 
 -- SUPERVISOR ve el grupo Operaciones y el grupo Administración (ya que tiene empleados)
 INSERT INTO rol_menu_opcion (rol, id_opcion, puede_editar) VALUES
-('SUPERVISOR', '90000000-0000-0000-0000-000000000001', false),
-('SUPERVISOR', '90000000-0000-0000-0000-000000000002', false);
+('SUPERVISOR', 21, false),
+('SUPERVISOR', 22, false);
 
 -- OPERADOR ve el grupo Operaciones (donde tiene asistencia y permisos)
 INSERT INTO rol_menu_opcion (rol, id_opcion, puede_editar) VALUES
-('OPERADOR', '90000000-0000-0000-0000-000000000002', false);
+('OPERADOR', 22, false);
 
 
 -- 5. Actualizar funciones RPC para retornar id_opcion e id_padre
 DROP FUNCTION IF EXISTS fn_menu_por_rol(rol_empleado);
 CREATE OR REPLACE FUNCTION fn_menu_por_rol(p_rol rol_empleado)
 RETURNS TABLE (
-    id_opcion UUID,
-    id_padre UUID,
+    id_opcion bigint,
+    id_padre bigint,
     codigo VARCHAR,
     nombre VARCHAR,
     ruta VARCHAR,
@@ -1437,8 +1437,8 @@ $$ LANGUAGE plpgsql;
 DROP FUNCTION IF EXISTS fn_menu_por_token(uuid);
 CREATE OR REPLACE FUNCTION fn_menu_por_token(p_token uuid)
 RETURNS TABLE (
-    id_opcion UUID,
-    id_padre UUID,
+    id_opcion bigint,
+    id_padre bigint,
     codigo VARCHAR,
     nombre VARCHAR,
     ruta VARCHAR,
@@ -1447,7 +1447,7 @@ RETURNS TABLE (
     puede_editar BOOLEAN
 ) AS $$
 DECLARE
-    v_empleado UUID;
+    v_empleado bigint;
     v_rol      rol_empleado;
 BEGIN
     SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
@@ -1467,8 +1467,8 @@ GRANT EXECUTE ON FUNCTION fn_menu_por_token(uuid) TO anon;
 -- 9.1) Listar todos los menús y submenús (incluyendo roles asignados)
 CREATE OR REPLACE FUNCTION fn_listar_todas_opciones_menu(p_token UUID)
 RETURNS TABLE (
-    id_opcion UUID,
-    id_padre UUID,
+    id_opcion bigint,
+    id_padre bigint,
     codigo VARCHAR,
     nombre VARCHAR,
     ruta VARCHAR,
@@ -1478,7 +1478,7 @@ RETURNS TABLE (
     roles TEXT[]
 ) AS $$
 DECLARE
-    v_empleado UUID;
+    v_empleado bigint;
     v_rol      rol_empleado;
 BEGIN
     -- Validamos token y obtenemos el rol del usuario que llama
@@ -1508,25 +1508,25 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
-GRANT EXECUTE ON FUNCTION fn_listar_todas_opciones_menu(UUID) TO anon;
+GRANT EXECUTE ON FUNCTION fn_listar_todas_opciones_menu(uuid) TO anon;
 
 -- 9.2) Guardar (Insert/Update) opción de menú y sincronizar roles
 CREATE OR REPLACE FUNCTION sp_guardar_opcion_menu(
     p_token         UUID,
-    p_id_opcion     UUID, -- Si es NULL crea una nueva opción
+    p_id_opcion bigint, -- Si es NULL crea una nueva opción
     p_codigo        VARCHAR,
     p_nombre        VARCHAR,
     p_ruta          VARCHAR,
     p_icono         VARCHAR,
     p_orden         INT,
     p_activo        BOOLEAN,
-    p_id_padre      UUID,
+    p_id_padre bigint,
     p_roles         TEXT[] -- Array de roles a asociar
-) RETURNS UUID AS $$
+) returns bigint AS $$
 DECLARE
-    v_empleado    UUID;
+    v_empleado bigint;
     v_rol         rol_empleado;
-    v_id_retorno  UUID;
+    v_id_retorno bigint;
     r_rol_str     TEXT;
 BEGIN
     -- 1. Validar sesión del llamante y rol ADMIN
@@ -1575,16 +1575,16 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
-GRANT EXECUTE ON FUNCTION sp_guardar_opcion_menu(UUID, UUID, VARCHAR, VARCHAR, VARCHAR, VARCHAR, INT, BOOLEAN, UUID, TEXT[]) TO anon;
+GRANT EXECUTE ON FUNCTION sp_guardar_opcion_menu(bigint, bigint, VARCHAR, VARCHAR, VARCHAR, VARCHAR, INT, BOOLEAN, bigint, TEXT[]) TO anon;
 
 
 -- 9.3) Eliminar opción de menú de forma segura
 CREATE OR REPLACE FUNCTION sp_eliminar_opcion_menu(
     p_token     UUID,
-    p_id_opcion UUID
+    p_id_opcion bigint
 ) RETURNS BOOLEAN AS $$
 DECLARE
-    v_empleado UUID;
+    v_empleado bigint;
     v_rol      rol_empleado;
 BEGIN
     -- 1. Validar sesión del llamante y rol ADMIN
@@ -1603,7 +1603,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
-GRANT EXECUTE ON FUNCTION sp_eliminar_opcion_menu(UUID, UUID) TO anon;
+GRANT EXECUTE ON FUNCTION sp_eliminar_opcion_menu(bigint, bigint) TO anon;
 
 
 -- ----------------------------------------------------------------------------
@@ -1613,13 +1613,13 @@ GRANT EXECUTE ON FUNCTION sp_eliminar_opcion_menu(UUID, UUID) TO anon;
 -- posee el token, siempre que estén activas.
 CREATE OR REPLACE FUNCTION fn_listar_todas_sucursales_por_token(p_token UUID)
 RETURNS TABLE (
-    id_sucursal UUID,
+    id_sucursal bigint,
     nombre VARCHAR,
     direccion VARCHAR
 ) AS $$
 DECLARE
-    v_empleado UUID;
-    v_empresa  UUID;
+    v_empleado bigint;
+    v_empresa bigint;
 BEGIN
     -- Validamos token
     SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
@@ -1635,7 +1635,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
-GRANT EXECUTE ON FUNCTION fn_listar_todas_sucursales_por_token(UUID) TO anon;
+GRANT EXECUTE ON FUNCTION fn_listar_todas_sucursales_por_token(bigint) TO anon;
 
 
 -- ----------------------------------------------------------------------------
@@ -1645,7 +1645,7 @@ GRANT EXECUTE ON FUNCTION fn_listar_todas_sucursales_por_token(UUID) TO anon;
 -- A) Listar todas las sucursales (activas e inactivas) de la empresa
 CREATE OR REPLACE FUNCTION fn_listar_sucursales_crud(p_token UUID)
 RETURNS TABLE (
-    id_sucursal UUID,
+    id_sucursal bigint,
     codigo VARCHAR(10),
     nombre VARCHAR,
     direccion VARCHAR,
@@ -1655,8 +1655,8 @@ RETURNS TABLE (
     actualizado_por VARCHAR
 ) AS $$
 DECLARE
-    v_empleado UUID;
-    v_empresa  UUID;
+    v_empleado bigint;
+    v_empresa bigint;
     v_rol      rol_empleado;
 BEGIN
     -- Validamos sesión del llamante
@@ -1680,24 +1680,24 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
-GRANT EXECUTE ON FUNCTION fn_listar_sucursales_crud(UUID) TO anon;
+GRANT EXECUTE ON FUNCTION fn_listar_sucursales_crud(bigint) TO anon;
 
 
 -- B) Guardar (Insert/Update) sucursal segura
 CREATE OR REPLACE FUNCTION sp_guardar_sucursal(
     p_token       UUID,
-    p_id_sucursal UUID, -- Si es NULL es INSERT, sino UPDATE
+    p_id_sucursal bigint, -- Si es NULL es INSERT, sino UPDATE
     p_codigo      VARCHAR(10),
     p_nombre      VARCHAR,
     p_direccion   VARCHAR,
     p_telefono    VARCHAR,
     p_activo      BOOLEAN
-) RETURNS UUID AS $$
+) returns bigint AS $$
 DECLARE
-    v_empleado   UUID;
-    v_empresa    UUID;
+    v_empleado bigint;
+    v_empresa bigint;
     v_rol        rol_empleado;
-    v_id_retorno UUID;
+    v_id_retorno bigint;
 BEGIN
     -- Validamos sesión del llamante
     SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
@@ -1737,17 +1737,17 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
-GRANT EXECUTE ON FUNCTION sp_guardar_sucursal(UUID, UUID, VARCHAR, VARCHAR, VARCHAR, VARCHAR, BOOLEAN) TO anon;
+GRANT EXECUTE ON FUNCTION sp_guardar_sucursal(bigint, bigint, VARCHAR, VARCHAR, VARCHAR, VARCHAR, BOOLEAN) TO anon;
 
 
 -- C) Desactivar sucursal (Eliminación lógica)
 CREATE OR REPLACE FUNCTION sp_desactivar_sucursal(
     p_token         UUID,
-    p_id_sucursal   UUID
+    p_id_sucursal bigint
 ) RETURNS VOID AS $$
 DECLARE
-    v_empleado UUID;
-    v_empresa  UUID;
+    v_empleado bigint;
+    v_empresa bigint;
     v_rol      rol_empleado;
 BEGIN
     -- Validamos sesión del llamante
@@ -1771,7 +1771,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
-GRANT EXECUTE ON FUNCTION sp_desactivar_sucursal(UUID, UUID) TO anon;
+GRANT EXECUTE ON FUNCTION sp_desactivar_sucursal(bigint, bigint) TO anon;
 
 
 -- ============================================================================
@@ -1815,7 +1815,7 @@ USING (bucket_id = 'avatars');
 -- A) Listar todas las empresas (activas e inactivas)
 CREATE OR REPLACE FUNCTION fn_listar_empresas_crud(p_token UUID)
 RETURNS TABLE (
-    id_empresa UUID,
+    id_empresa bigint,
     razon_social VARCHAR(150),
     ruc VARCHAR(20),
     direccion VARCHAR(200),
@@ -1824,7 +1824,7 @@ RETURNS TABLE (
     activo BOOLEAN
 ) AS $$
 DECLARE
-    v_empleado UUID;
+    v_empleado bigint;
     v_rol      rol_empleado;
 BEGIN
     -- Validamos sesión del llamante
@@ -1846,18 +1846,18 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 -- B) Guardar (Insert/Update) empresa segura
 CREATE OR REPLACE FUNCTION sp_guardar_empresa(
     p_token         UUID,
-    p_id_empresa    UUID,
+    p_id_empresa bigint,
     p_razon_social  VARCHAR,
     p_ruc           VARCHAR,
     p_direccion     VARCHAR,
     p_telefono      VARCHAR,
     p_email         VARCHAR,
     p_activo        BOOLEAN
-) RETURNS UUID AS $$
+) returns bigint AS $$
 DECLARE
-    v_empleado   UUID;
+    v_empleado bigint;
     v_rol        rol_empleado;
-    v_id_retorno UUID;
+    v_id_retorno bigint;
 BEGIN
     -- Validamos sesión del llamante
     SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
@@ -1899,10 +1899,10 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 -- C) Desactivar empresa (Eliminación lógica)
 CREATE OR REPLACE FUNCTION sp_desactivar_empresa(
     p_token         UUID,
-    p_id_empresa    UUID
+    p_id_empresa bigint
 ) RETURNS VOID AS $$
 DECLARE
-    v_empleado UUID;
+    v_empleado bigint;
     v_rol      rol_empleado;
 BEGIN
     -- Validamos sesión del llamante
@@ -1926,7 +1926,7 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
 -- Permisos de ejecución
-GRANT EXECUTE ON FUNCTION fn_listar_empresas_crud(UUID) TO anon;
-GRANT EXECUTE ON FUNCTION sp_guardar_empresa(UUID, UUID, VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, BOOLEAN) TO anon;
-GRANT EXECUTE ON FUNCTION sp_desactivar_empresa(UUID, UUID) TO anon;
+GRANT EXECUTE ON FUNCTION fn_listar_empresas_crud(bigint) TO anon;
+GRANT EXECUTE ON FUNCTION sp_guardar_empresa(bigint, bigint, VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, BOOLEAN) TO anon;
+GRANT EXECUTE ON FUNCTION sp_desactivar_empresa(bigint, bigint) TO anon;
 

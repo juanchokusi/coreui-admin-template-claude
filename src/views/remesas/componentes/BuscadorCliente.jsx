@@ -20,6 +20,7 @@ import {
   isPartialSearchName,
   isPartialPhone,
   isPartialCuenta,
+  toUpperCaseText,
 } from '../../../utils/validaciones'
 
 const BuscadorCliente = ({
@@ -66,11 +67,15 @@ const BuscadorCliente = ({
   }
 
   const handleBusquedaChange = (e) => {
-    const val = e.target.value
+    let val = e.target.value
     // VALIDACIONES EN TIEMPO REAL
-    if (tipoBusqueda === 'DOCUMENTO' && !isPartialDocumento(val)) return
-    if (tipoBusqueda === 'TELEFONO' && !isPartialPhone(val)) return
-    if (tipoBusqueda === 'CUENTA' && !isPartialCuenta(val)) return
+    if (tipoBusqueda === 'DOCUMENTO') {
+      if (!isPartialDocumento(val)) return
+      val = toUpperCaseText(val)
+    } else {
+      if (tipoBusqueda === 'TELEFONO' && !isPartialPhone(val)) return
+      if (tipoBusqueda === 'CUENTA' && !isPartialCuenta(val)) return
+    }
 
     setBusqueda(val)
   }
@@ -78,13 +83,13 @@ const BuscadorCliente = ({
   const handleBusquedaNombresChange = (e) => {
     const val = e.target.value
     if (!isPartialSearchName(val)) return
-    setBusquedaNombres(val)
+    setBusquedaNombres(toUpperCaseText(val))
   }
 
   const handleBusquedaApellidosChange = (e) => {
     const val = e.target.value
     if (!isPartialSearchName(val)) return
-    setBusquedaApellidos(val)
+    setBusquedaApellidos(toUpperCaseText(val))
   }
 
   const handleBuscar = async () => {

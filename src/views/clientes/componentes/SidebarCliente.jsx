@@ -16,7 +16,10 @@ import {
 } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
 import { cilPlus, cilPencil } from '@coreui/icons'
-import { guardarCliente } from '../../../services/clientesService'
+import { guardarCliente, buscarCliente, buscarClientesPorNombreYApellido } from '../../../services/clientesService'
+import { cuentaClienteService } from '../../../services/cuentaClienteServices'
+import { billeteraService } from '../../../services/billeteraServices'
+import { bancoService } from '../../../services/bancoServices'
 import {
   isPartialDNI,
   isPartialRUC,
@@ -41,8 +44,22 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
 
   // Estados para mensajes locales
   const [localError, setLocalError] = useState('')
+  const [localWarning, setLocalWarning] = useState('')
   const [localSuccess, setLocalSuccess] = useState('')
+  const [homonimoAdvertido, setHomonimoAdvertido] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
+
+  // Estados para validación de duplicidad
+  const [billeteraDuplicada, setBilleteraDuplicada] = useState(false)
+  const [cuentaDuplicada, setCuentaDuplicada] = useState(false)
+  
+  // Estados de carga para las verificaciones
+  const [isCheckingBilletera, setIsCheckingBilletera] = useState(false)
+  const [isCheckingCuenta, setIsCheckingCuenta] = useState(false)
+
+  // Estados para validación de documento
+  const [documentoDuplicado, setDocumentoDuplicado] = useState(false)
+  const [isCheckingDocumento, setIsCheckingDocumento] = useState(false)
 
   // Función para manejar los inputs (ESTA ES LA VERSIÓN CORRECTA, ADENTRO)
   const handleInputChange = (e) => {
@@ -55,6 +72,8 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
 
     if (name === 'nombres' || name === 'apellidos') {
       if (!isPartialNameOrLastName(value)) return
+      setHomonimoAdvertido(false)
+      setLocalWarning('')
       finalValue = toUpperCaseText(value)
     }
     if (name === 'telefono_fijo' && !isPartialPhone(value)) return
@@ -72,13 +91,13 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
 
   useEffect(() => {
     async function fetchData() {
-      const { data: bancos, error: errBancos } = await supabase.rpc('sp_listar_bancos_activos', {
-        p_token: token,
-      })
-      if (errBancos) {
-        console.error('Error al cargar bancos mediante RPC:', errBancos)
-      } else if (bancos) {
-        setBancosList(bancos)
+      try {
+        const bancos = await bancoService.listarBancosActivos(token)
+        if (bancos) {
+          setBancosList(bancos)
+        }
+      } catch (errBancos) {
+        console.error('Error al cargar bancos:', errBancos)
       }
 
       const { data: billeteras, error: errBilleteras } = await supabase.rpc(
@@ -100,11 +119,24 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
       setTempBilletera({ numero_telefono: '', id_billetera: '' })
       setTempCuenta({ numero_cuenta: '', id_banco: '' })
       setLocalError('')
+      setLocalWarning('')
       setLocalSuccess('')
+      setHomonimoAdvertido(false)
+      setBilleteraDuplicada(false)
+      setCuentaDuplicada(false)
+      setIsCheckingBilletera(false)
+      setIsCheckingCuenta(false)
+      setDocumentoDuplicado(false)
+      setIsCheckingDocumento(false)
     }
   }, [visible])
 
   const handleGuardar = async () => {
+    if (documentoDuplicado) {
+      setLocalError('No se puede guardar porque el documento ingresado ya existe.')
+      return
+    }
+
     // Validaciones principales
     if (formData.correo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.correo)) {
       setLocalError('El correo electrónico no es válido.')
@@ -152,7 +184,23 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
       setTempCuenta({ numero_cuenta: '', id_banco: '' }) // Limpiar
     }
 
+    // Validar homónimos antes de guardar
+    if (finalFormData.tipo_cliente === 'NATURAL' && !homonimoAdvertido && finalFormData.nombres && finalFormData.apellidos) {
+      setIsSaving(true)
+      const homonimos = await buscarClientesPorNombreYApellido(finalFormData.nombres, finalFormData.apellidos, token)
+      setIsSaving(false)
+      
+      const otrosHomonimos = homonimos.filter(h => !formData.id_cliente || h.id_cliente !== formData.id_cliente)
+      
+      if (otrosHomonimos.length > 0) {
+        setLocalWarning(`Atención: Ya existe un cliente con el nombre "${finalFormData.nombres} ${finalFormData.apellidos}". Si es una persona distinta, presiona Guardar nuevamente para confirmar.`)
+        setHomonimoAdvertido(true)
+        return
+      }
+    }
+
     setLocalError('')
+    setLocalWarning('')
     setLocalSuccess('')
     setIsSaving(true)
 
@@ -195,18 +243,24 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
             {error || localError}
           </CAlert>
         )}
+        {localWarning && (
+          <CAlert color="warning" dismissible onClose={() => setLocalWarning('')}>
+            {localWarning}
+          </CAlert>
+        )}
         {localSuccess && (
           <CAlert color="success" dismissible onClose={() => setLocalSuccess('')}>
             {localSuccess}
           </CAlert>
         )}
 
-        <CForm>
-          <h6 className="text-muted mb-3 border-bottom pb-2">1. Datos Básicos</h6>
-          <CRow className="mb-3">
+        <CForm className="small">
+          <h6 className="fw-bold text-primary mb-2 border-bottom pb-1">1. Datos Básicos</h6>
+          <CRow className="mb-2">
             <CCol md={12}>
-              <CFormLabel>Tipo de Cliente</CFormLabel>
+              <CFormLabel className="fw-semibold mb-1">Tipo de Cliente</CFormLabel>
               <CFormSelect
+                size="sm"
                 name="tipo_cliente"
                 value={formData?.tipo_cliente || 'NATURAL'}
                 onChange={(e) => {
@@ -232,10 +286,11 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
             </CCol>
           </CRow>
 
-          <CRow className="mb-3">
+          <CRow className="mb-2">
             <CCol md={4}>
-              <CFormLabel>Doc.</CFormLabel>
+              <CFormLabel className="fw-semibold mb-1">Doc.</CFormLabel>
               <CFormSelect
+                size="sm"
                 name="tipo_documento"
                 value={formData?.tipo_documento}
                 onChange={handleInputChange}
@@ -246,18 +301,46 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
                 <option value="RUC">RUC</option>
               </CFormSelect>
             </CCol>
-            <CCol md={8}>
-              <CFormLabel>Número</CFormLabel>
+            <CCol md={5}>
+              <CFormLabel className="fw-semibold mb-1">Número</CFormLabel>
               <CFormInput
+                size="sm"
                 name="numero_documento"
                 value={formData?.numero_documento}
-                onChange={handleInputChange}
+                onChange={(e) => {
+                  if (documentoDuplicado) setDocumentoDuplicado(false)
+                  if (localError && localError.includes('El documento ya está registrado')) setLocalError('')
+                  handleInputChange(e)
+                }}
+                onBlur={async () => {
+                  if (!formData?.numero_documento || formData.numero_documento.length < 8) return
+                  setIsCheckingDocumento(true)
+                  const cliente = await buscarCliente(formData.numero_documento, 'DOCUMENTO', token)
+                  setIsCheckingDocumento(false)
+                  if (cliente && (!formData.id_cliente || cliente.id_cliente !== formData.id_cliente)) {
+                    setDocumentoDuplicado(true)
+                    const nombre = cliente.tipo_cliente === 'JURIDICA' ? cliente.razon_social : `${cliente.nombres} ${cliente.apellidos}`
+                    setLocalError(`El documento ya está registrado a nombre de: ${nombre}`)
+                  } else {
+                    setDocumentoDuplicado(false)
+                    if (localError && localError.includes('El documento ya está registrado')) {
+                      setLocalError('')
+                    }
+                  }
+                }}
+                invalid={documentoDuplicado}
                 placeholder="Ej: 77788899"
               />
+              {isCheckingDocumento && (
+                <div className="small text-muted mt-1">
+                  <CSpinner size="sm" /> Verificando...
+                </div>
+              )}
             </CCol>
-            <CCol md={4}>
-              <CFormLabel>Dígito Verif.</CFormLabel>
+            <CCol md={3}>
+              <CFormLabel className="fw-semibold mb-1">Dígito V.</CFormLabel>
               <CFormInput
+                size="sm"
                 name="digito_verificador"
                 value={formData?.digito_verificador}
                 onChange={handleInputChange}
@@ -268,14 +351,15 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
 
           {/* --- PERSONA NATURAL --- */}
           {formData?.tipo_cliente === 'NATURAL' && (
-            <CRow className="mb-3">
+            <CRow className="mb-2">
               <CCol md={6}>
-                <CFormLabel>Nombres</CFormLabel>
-                <CFormInput name="nombres" value={formData?.nombres} onChange={handleInputChange} />
+                <CFormLabel className="fw-semibold mb-1">Nombres</CFormLabel>
+                <CFormInput size="sm" name="nombres" value={formData?.nombres} onChange={handleInputChange} />
               </CCol>
               <CCol md={6}>
-                <CFormLabel>Apellidos</CFormLabel>
+                <CFormLabel className="fw-semibold mb-1">Apellidos</CFormLabel>
                 <CFormInput
+                  size="sm"
                   name="apellidos"
                   value={formData?.apellidos}
                   onChange={handleInputChange}
@@ -287,20 +371,22 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
           {/* --- PERSONA JURÍDICA --- */}
           {formData?.tipo_cliente === 'JURIDICA' && (
             <>
-              <CRow className="mb-3">
+              <CRow className="mb-2">
                 <CCol md={12}>
-                  <CFormLabel>Razón Social</CFormLabel>
+                  <CFormLabel className="fw-semibold mb-1">Razón Social</CFormLabel>
                   <CFormInput
+                    size="sm"
                     name="razon_social"
                     value={formData?.razon_social}
                     onChange={handleInputChange}
                   />
                 </CCol>
               </CRow>
-              <CRow className="mb-3">
+              <CRow className="mb-2">
                 <CCol md={12}>
-                  <CFormLabel>Nombre Comercial</CFormLabel>
+                  <CFormLabel className="fw-semibold mb-1">Nombre Comercial</CFormLabel>
                   <CFormInput
+                    size="sm"
                     name="nombre_comercial"
                     value={formData?.nombre_comercial}
                     onChange={handleInputChange}
@@ -311,20 +397,22 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
           )}
 
           {/* --- COMUNES --- */}
-          <CRow className="mb-3">
+          <CRow className="mb-2">
             <CCol md={12}>
-              <CFormLabel>Dirección Fiscal / Domicilio</CFormLabel>
+              <CFormLabel className="fw-semibold mb-1">Dirección Fiscal / Domicilio</CFormLabel>
               <CFormInput
+                size="sm"
                 name="direccion_fiscal"
                 value={formData?.direccion_fiscal}
                 onChange={handleInputChange}
               />
             </CCol>
           </CRow>
-          <CRow className="mb-4">
+          <CRow className="mb-3">
             <CCol md={6}>
-              <CFormLabel>Correo Electrónico</CFormLabel>
+              <CFormLabel className="fw-semibold mb-1">Correo Electrónico</CFormLabel>
               <CFormInput
+                size="sm"
                 type="email"
                 name="correo"
                 value={formData?.correo}
@@ -336,8 +424,9 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
               />
             </CCol>
             <CCol md={6}>
-              <CFormLabel>Teléfono / Contacto</CFormLabel>
+              <CFormLabel className="fw-semibold mb-1">Teléfono / Contacto</CFormLabel>
               <CFormInput
+                size="sm"
                 name="telefono_fijo"
                 value={formData?.telefono_fijo}
                 onChange={handleInputChange}
@@ -345,15 +434,15 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
             </CCol>
           </CRow>
 
-          <div className="d-grid mt-4">
-            <h6 className="text-muted mt-4 mb-3 border-bottom pb-2">2. Billeteras Digitales</h6>
+          <div className="d-grid mt-3">
+            <h6 className="fw-bold text-primary mb-2 border-bottom pb-1">2. Billeteras Digitales</h6>
             {formData.billeteras?.map((b, index) => (
               <div
                 key={index}
-                className="d-flex justify-content-between align-items-center mb-2 p-2 rounded"
+                className="d-flex justify-content-between align-items-center mb-1 p-2 rounded bg-light border"
               >
-                <span>
-                  {b.numero_telefono} {b.billetera && `- ${b.billetera}`}
+                <span className="fw-semibold small">
+                  {b.billetera ? b.billetera.toUpperCase() : 'BILLETERA'}-{b.numero_telefono}
                 </span>
                 <CButton
                   color="danger"
@@ -370,9 +459,9 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
               </div>
             ))}
             {/* Formulario para agregar nueva billetera */}
-            <div className="p-3 rounded mb-4 border">
-              <span className="fw-semibold d-block mb-2 text-primary">Añadir nueva billetera</span>
-              <CRow>
+            <div className="p-2 rounded mb-3 border bg-white">
+              <span className="fw-bold d-block mb-2 text-dark small">Añadir nueva billetera</span>
+              <CRow className="mb-2">
                 <CCol md={6}>
                   <CFormSelect
                     size="sm"
@@ -396,8 +485,10 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
                     value={tempBilletera.numero_telefono}
                     onChange={(e) => {
                       if (!isPartialPhone9(e.target.value)) return
+                      setBilleteraDuplicada(false)
                       setTempBilletera({ ...tempBilletera, numero_telefono: e.target.value })
                     }}
+                    invalid={billeteraDuplicada}
                   />
                 </CCol>
               </CRow>
@@ -405,39 +496,75 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
                 <CButton
                   color="success"
                   size="sm"
-                  onClick={() => {
+                  disabled={isCheckingBilletera}
+                  onClick={async () => {
                     // Validamos que no envíen campos vacíos
                     if (!tempBilletera.numero_telefono || !tempBilletera.id_billetera) return
+
+                    if (billeteraDuplicada) return
 
                     if (!isValidPhone9(tempBilletera.numero_telefono)) {
                       setLocalError('El número de billetera debe tener exactamente 9 dígitos.')
                       return
                     }
 
-                    // 1. Lo agregamos al arreglo principal (formData)
+                    if (formData.billeteras?.some(b => b.numero_telefono === tempBilletera.numero_telefono)) {
+                      setBilleteraDuplicada(true)
+                      setLocalError('Este número de billetera ya está en la lista de este cliente.')
+                      return
+                    }
+
+                    setIsCheckingBilletera(true)
+                    const check = await billeteraService.verificarTelefonoBilletera(
+                      tempBilletera.numero_telefono,
+                      formData.id_cliente || null
+                    )
+                    setIsCheckingBilletera(false)
+
+                    if (check && check.existe) {
+                      setBilleteraDuplicada(true)
+                      setLocalError(check.mensaje || 'El número de teléfono ya está registrado.')
+                      return
+                    }
+
+                    // 1. Encontrar el nombre de la billetera
+                    const billeteraObj = billeterasList.find(
+                      (bil) => bil.id_billetera === tempBilletera.id_billetera
+                    )
+                    const nombreBilletera = billeteraObj ? billeteraObj.nombre : ''
+
+                    // 2. Lo agregamos al arreglo principal (formData)
                     setFormData({
                       ...formData,
-                      billeteras: [...(formData.billeteras || []), tempBilletera],
+                      billeteras: [
+                        ...(formData.billeteras || []),
+                        { ...tempBilletera, billetera: nombreBilletera },
+                      ],
                     })
-                    // 2. Limpiamos el temporal para poder agregar otro
+                    // 3. Limpiamos el temporal para poder agregar otro
                     setTempBilletera({ numero_telefono: '', id_billetera: '' })
                   }}
                 >
-                  <CIcon icon={cilPlus} /> Añadir a la lista
+                  {isCheckingBilletera ? (
+                    <CSpinner component="span" size="sm" aria-hidden="true" className="me-2" />
+                  ) : (
+                    <CIcon icon={cilPlus} className="me-1" />
+                  )}
+                  Añadir a la lista
                 </CButton>
               </div>
             </div>
             {/* --- 3. CUENTAS BANCARIAS --- */}
-            <h6 className="text-muted mt-4 mb-3 border-bottom pb-2">3. Cuentas Bancarias</h6>
+            <h6 className="fw-bold text-primary mt-3 mb-2 border-bottom pb-1">3. Cuentas Bancarias</h6>
 
             {/* Lista de Cuentas Agregadas */}
             {formData.cuentas?.map((c, index) => (
               <div
                 key={index}
-                className="d-flex justify-content-between align-items-center mb-2 p-2 rounded"
+                className="d-flex justify-content-between align-items-center mb-1 p-2 rounded bg-light border"
               >
-                <span>
-                  {c.numero_cuenta} {c.banco && `- ${c.banco}`}
+                <span className="fw-semibold small">
+                  {c.banco ? c.banco.toUpperCase() : 'BANCO'}-{c.numero_cuenta}
                 </span>
                 <CButton
                   color="danger"
@@ -454,9 +581,9 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
             ))}
 
             {/* Formulario para agregar nueva cuenta */}
-            <div className=" p-3 rounded mb-4 border">
-              <span className="fw-semibold d-block mb-2 text-primary">Añadir nueva cuenta</span>
-              <CRow>
+            <div className="p-2 rounded mb-3 border bg-white">
+              <span className="fw-bold d-block mb-2 text-dark small">Añadir nueva cuenta</span>
+              <CRow className="mb-2">
                 <CCol md={6}>
                   <CFormSelect
                     size="sm"
@@ -466,7 +593,7 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
                     <option value="">Seleccione Banco...</option>
                     {bancosList.map((b) => (
                       <option key={b.id_banco} value={b.id_banco}>
-                        {b.nombre}
+                        {b.abreviatura}
                       </option>
                     ))}
                   </CFormSelect>
@@ -478,8 +605,10 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
                     value={tempCuenta.numero_cuenta}
                     onChange={(e) => {
                       if (!isPartialCuenta(e.target.value)) return
+                      setCuentaDuplicada(false)
                       setTempCuenta({ ...tempCuenta, numero_cuenta: e.target.value })
                     }}
+                    invalid={cuentaDuplicada}
                   />
                 </CCol>
               </CRow>
@@ -487,29 +616,62 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
                 <CButton
                   color="success"
                   size="sm"
-                  onClick={() => {
+                  disabled={isCheckingCuenta}
+                  onClick={async () => {
                     if (!tempCuenta.numero_cuenta || !tempCuenta.id_banco) return
+
+                    if (cuentaDuplicada) return
 
                     if (!isValidCuenta(tempCuenta.numero_cuenta)) {
                       setLocalError('El número de cuenta debe tener entre 10 y 30 caracteres.')
                       return
                     }
 
+                    if (formData.cuentas?.some(c => c.numero_cuenta === tempCuenta.numero_cuenta)) {
+                      setCuentaDuplicada(true)
+                      setLocalError('Este número de cuenta ya está en la lista de este cliente.')
+                      return
+                    }
+
+                    setIsCheckingCuenta(true)
+                    const check = await cuentaClienteService.verificarCuentaCliente(
+                      tempCuenta.numero_cuenta,
+                      formData.id_cliente || null
+                    )
+                    setIsCheckingCuenta(false)
+
+                    if (check && check.existe) {
+                      setCuentaDuplicada(true)
+                      setLocalError(check.mensaje || 'El número de cuenta ya está registrado.')
+                      return
+                    }
+
+                    const bancoObj = bancosList.find((b) => b.id_banco === tempCuenta.id_banco)
+                    const nombreBanco = bancoObj ? bancoObj.abreviatura : ''
+
                     setFormData({
                       ...formData,
-                      cuentas: [...(formData.cuentas || []), tempCuenta],
+                      cuentas: [
+                        ...(formData.cuentas || []),
+                        { ...tempCuenta, banco: nombreBanco },
+                      ],
                     })
                     setTempCuenta({ numero_cuenta: '', id_banco: '' })
                   }}
                 >
-                  <CIcon icon={cilPlus} /> Añadir Cuenta
+                  {isCheckingCuenta ? (
+                    <CSpinner component="span" size="sm" aria-hidden="true" className="me-2" />
+                  ) : (
+                    <CIcon icon={cilPlus} className="me-1" />
+                  )}
+                  Añadir Cuenta
                 </CButton>
               </div>
             </div>
 
             <CButton
               color="primary"
-              disabled={isSaving}
+              disabled={isSaving || isCheckingDocumento || documentoDuplicado}
               onClick={() => {
                 handleGuardar()
               }}

@@ -15,6 +15,19 @@ export const billeteraService = {
     return data || []
   },
 
+  listarBilleterasActivas: async (token) => {
+    // Usamos rpc() para ejecutar el procedimiento almacenado y pasarle el token
+    const { data, error } = await supabase.rpc('sp_listar_billeteras_activas', {
+      p_token: token,
+    })
+
+    if (error) {
+      throw new Error(error.message || 'Error al listar las billeteras.')
+    }
+
+    return data || []
+  },
+
   guardarBilletera: async (token, billetera) => {
     const { data, error } = await supabase.rpc('sp_guardar_billetera', {
       p_token: token,

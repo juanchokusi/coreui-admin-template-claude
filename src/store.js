@@ -18,6 +18,9 @@ import { legacy_createStore as createStore } from 'redux'
 const initialState = {
   sidebarShow: true,
   theme: 'light',
+  cajaActiva: null,
+  empleadoActivo: null,
+  token: null,
 }
 
 /**

@@ -46,7 +46,7 @@ src/
 ├── lib/                # Configuración de clientes (supabaseClient.js / .ts)
 ├── scss/               # Estilos globales y personalización de temas (style.scss, _custom.scss)
 ├── services/           # Capa de llamadas a Supabase y APIs (aisladas de las vistas)
-├── utils/              # Validadores Zod, formateadores de moneda (PEN/USD) y fechas
+├── utils/              # Validadores, formateadores de moneda (PEN/USD) y fechas
 ├── views/              # Vistas organizadas por dominio funcional:
 │   ├── remesas/        # Vistas de remesas
 │   ├── caja/           # Apertura, cierre y arqueo de caja

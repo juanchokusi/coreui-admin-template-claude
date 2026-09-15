@@ -26,7 +26,7 @@ import CIcon from '@coreui/icons-react'
 import { cilPencil } from '@coreui/icons'
 import { useSession } from '../../hooks/useSession'
 import { bancoService } from '../../services/bancoServices' // <-- Tu servicio
-import { isPartialNameOrLastName, isPartialEmployeeCode } from '../../utils/validaciones'
+import { isPartialNameOrLastName, isPartialEmployeeCode, toUpperCaseText } from '../../utils/validaciones'
 
 const BancosAdmin = () => {
   const { token } = useSession()
@@ -83,7 +83,8 @@ const BancosAdmin = () => {
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target
-    const valorReal = type === 'checkbox' ? checked : value
+    const valorConvertido = typeof value === 'string' ? toUpperCaseText(value) : value
+    const valorReal = type === 'checkbox' ? checked : valorConvertido
 
     if (name === 'nombre' && !isPartialNameOrLastName(valorReal)) return
     if (name === 'abreviatura' && !isPartialEmployeeCode(valorReal)) return

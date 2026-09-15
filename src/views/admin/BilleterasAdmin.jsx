@@ -26,7 +26,7 @@ import CIcon from '@coreui/icons-react'
 import { cilPencil } from '@coreui/icons'
 import { useSession } from '../../hooks/useSession'
 import { billeteraService } from '../../services/billeteraServices'
-import { isPartialNameOrLastName } from '../../utils/validaciones'
+import { isPartialNameOrLastName, toUpperCaseText } from '../../utils/validaciones'
 
 const BilleterasAdmin = () => {
   const { token } = useSession()
@@ -81,7 +81,8 @@ const BilleterasAdmin = () => {
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target
-    const valorReal = type === 'checkbox' ? checked : value
+    const valorConvertido = typeof value === 'string' ? toUpperCaseText(value) : value
+    const valorReal = type === 'checkbox' ? checked : valorConvertido
 
     if (name === 'nombre' && !isPartialNameOrLastName(valorReal)) return
 

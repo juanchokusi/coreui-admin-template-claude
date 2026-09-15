@@ -37,6 +37,7 @@ import {
   isPartialNameOrLastName,
   isPartialAddress,
   isPartialPhone,
+  toUpperCaseText,
 } from '../../utils/validaciones'
 
 const BranchAdmin = () => {
@@ -322,7 +323,7 @@ const BranchAdmin = () => {
                 maxLength="12"
                 value={formData.codigo}
                 onChange={(e) => {
-                  const val = e.target.value
+                  const val = toUpperCaseText(e.target.value)
                   if (isPartialEmployeeCode(val)) {
                     setFormData({ ...formData, codigo: val })
                   }
@@ -339,7 +340,7 @@ const BranchAdmin = () => {
                 id="nombre"
                 value={formData.nombre}
                 onChange={(e) => {
-                  const val = e.target.value
+                  const val = toUpperCaseText(e.target.value)
                   if (isPartialNameOrLastName(val)) {
                     setFormData({ ...formData, nombre: val })
                   }
@@ -356,7 +357,7 @@ const BranchAdmin = () => {
                 id="direccion"
                 value={formData.direccion}
                 onChange={(e) => {
-                  const val = e.target.value
+                  const val = toUpperCaseText(e.target.value)
                   if (isPartialAddress(val)) {
                     setFormData({ ...formData, direccion: val })
                   }

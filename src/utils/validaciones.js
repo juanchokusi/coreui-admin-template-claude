@@ -47,9 +47,9 @@ export const isValidEmail = (email) => {
   return emailRegex.test(email)
 }
 
-// Valida que nombres/apellidos tengan solo letras, números y espacios intermedios (sin espacios al inicio ni al final)
+// Valida que nombres/apellidos tengan solo letras (incluyendo tildes/ñ), números y espacios intermedios (sin espacios al inicio ni al final)
 export const isValidNameOrLastName = (val) => {
-  const nameRegex = /^[a-zA-Z0-9]+( [a-zA-Z0-9]+)*$/
+  const nameRegex = /^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9]+( [a-zA-ZáéíóúÁÉÍÓÚñÑ0-9]+)*$/
   return nameRegex.test(val)
 }
 
@@ -89,9 +89,9 @@ export const isPartialEmployeeCode = (val) => {
   return regex.test(val)
 }
 
-// Permite evaluar en tiempo real la construcción del nombre
+// Permite evaluar en tiempo real la construcción del nombre (incluyendo tildes y ñ)
 export const isPartialNameOrLastName = (val) => {
-  const regex = /^[a-zA-Z0-9 ]*$/
+  const regex = /^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9 ]*$/
   return regex.test(val)
 }
 
@@ -149,8 +149,10 @@ export const isPartialDigitoVerificador = (val) => {
 }
 // Convierte el texto a mayúsculas
 export const toUpperCaseText = (val) => {
-  if (!val) return ''
-  return val.toUpperCase()
+  if (typeof val !== 'string') return val
+  // Sanitizar: Reemplazar saltos de línea y tabulaciones (comunes al pegar) por espacios normales
+  const sanitizedVal = val.replace(/[\n\r\t]+/g, ' ')
+  return sanitizedVal.toUpperCase()
 }
 
 // Formatea el valor numérico al estilo ATM (Cajero Automático) con S/. y comas

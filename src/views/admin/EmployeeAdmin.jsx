@@ -40,6 +40,11 @@ import {
   isValidCargo,
   isValidSalario,
   isPartialSalario,
+  isPartialNameOrLastName,
+  isPartialAddress,
+  isPartialEmployeeCode,
+  isPartialPhone,
+  toUpperCaseText,
 } from '../../utils/validaciones'
 import { AvatarUpload } from '../../components/index'
 
@@ -87,6 +92,24 @@ const EmployeeAdmin = () => {
   const [confirmDesactivarVisible, setConfirmDesactivarVisible] = useState(false)
   const [empleadoADesactivar, setEmpleadoADesactivar] = useState(null)
   const [sucursalesAsignadas, setSucursalesAsignadas] = useState([]) // Array de IDs de sucursales
+
+  const [alertasTeclado, setAlertasTeclado] = useState({})
+
+  const handleValidacionEstricta = (e, field, validator) => {
+    const valUpper = toUpperCaseText(e.target.value)
+
+    if (valUpper === '' || validator(valUpper)) {
+      setFormData({ ...formData, [field]: valUpper })
+      if (alertasTeclado[field]) {
+        setAlertasTeclado((prev) => ({ ...prev, [field]: false }))
+      }
+    } else {
+      setAlertasTeclado((prev) => ({ ...prev, [field]: true }))
+      setTimeout(() => {
+        setAlertasTeclado((prev) => ({ ...prev, [field]: false }))
+      }, 2500)
+    }
+  }
 
   // 2. Cargar listado de empleados
   const cargarEmpleados = async () => {
@@ -539,9 +562,9 @@ const EmployeeAdmin = () => {
                         type="text"
                         id="nombres"
                         value={formData.nombres}
-                        onChange={(e) => setFormData({ ...formData, nombres: e.target.value })}
+                        onChange={(e) => handleValidacionEstricta(e, 'nombres', isPartialNameOrLastName)}
                         invalid={
-                          formData.nombres !== '' && !isValidNameOrLastName(formData.nombres)
+                          alertasTeclado.nombres || (formData.nombres !== '' && !isValidNameOrLastName(formData.nombres))
                         }
                         feedbackInvalid="Solo letras y números, sin espacios."
                         placeholder="Ej. JuanCarlos"
@@ -554,9 +577,9 @@ const EmployeeAdmin = () => {
                         type="text"
                         id="apellidos"
                         value={formData.apellidos}
-                        onChange={(e) => setFormData({ ...formData, apellidos: e.target.value })}
+                        onChange={(e) => handleValidacionEstricta(e, 'apellidos', isPartialNameOrLastName)}
                         invalid={
-                          formData.apellidos !== '' && !isValidNameOrLastName(formData.apellidos)
+                          alertasTeclado.apellidos || (formData.apellidos !== '' && !isValidNameOrLastName(formData.apellidos))
                         }
                         feedbackInvalid="Solo letras y números, sin espacios."
                         placeholder="Ej. PerezGomez"
@@ -649,8 +672,8 @@ const EmployeeAdmin = () => {
                     type="text"
                     id="telefono"
                     value={formData.telefono}
-                    onChange={(e) => setFormData({ ...formData, telefono: e.target.value })}
-                    invalid={formData.telefono !== '' && !isValidPhone(formData.telefono)}
+                    onChange={(e) => handleValidacionEstricta(e, 'telefono', isPartialPhone)}
+                    invalid={alertasTeclado.telefono || (formData.telefono !== '' && !isValidPhone(formData.telefono))}
                     feedbackInvalid="Solo números, letras y guión (-), sin espacios."
                     placeholder="987654321-1"
                   />
@@ -661,8 +684,8 @@ const EmployeeAdmin = () => {
                     type="text"
                     id="direccion"
                     value={formData.direccion}
-                    onChange={(e) => setFormData({ ...formData, direccion: e.target.value })}
-                    invalid={formData.direccion !== '' && !isValidAddress(formData.direccion)}
+                    onChange={(e) => handleValidacionEstricta(e, 'direccion', isPartialAddress)}
+                    invalid={alertasTeclado.direccion || (formData.direccion !== '' && !isValidAddress(formData.direccion))}
                     feedbackInvalid="Solo letras, números y caracteres especiales: - / . : # ° (sin espacios)."
                     placeholder="Ej. Urb. Primavera"
                   />
@@ -682,10 +705,10 @@ const EmployeeAdmin = () => {
                     type="text"
                     id="codigo_empleado"
                     value={formData.codigo_empleado}
-                    onChange={(e) => setFormData({ ...formData, codigo_empleado: e.target.value })}
+                    onChange={(e) => handleValidacionEstricta(e, 'codigo_empleado', isPartialEmployeeCode)}
                     invalid={
-                      formData.codigo_empleado !== '' &&
-                      !isValidEmployeeCode(formData.codigo_empleado)
+                      alertasTeclado.codigo_empleado || (formData.codigo_empleado !== '' &&
+                      !isValidEmployeeCode(formData.codigo_empleado))
                     }
                     feedbackInvalid="Código inválido: solo letras y números, sin espacios."
                     placeholder="Ej. EMP123"
@@ -694,15 +717,25 @@ const EmployeeAdmin = () => {
                 </CCol>
                 <CCol md={4}>
                   <CFormLabel htmlFor="cargo">Cargo / Puesto</CFormLabel>
-                  <CFormInput
-                    type="text"
+                  <CFormSelect
                     id="cargo"
                     value={formData.cargo}
                     onChange={(e) => setFormData({ ...formData, cargo: e.target.value })}
-                    invalid={formData.cargo !== '' && !isValidCargo(formData.cargo)}
-                    feedbackInvalid="Solo letras y números, sin espacios."
-                    placeholder="Ej. Supervisor"
-                  />
+                    required
+                  >
+                    <option value="">Seleccione un cargo...</option>
+                    <option value="GERENTE">GERENTE</option>
+                    <option value="ADMINISTRADOR">ADMINISTRADOR</option>
+                    <option value="SUPERVISOR">SUPERVISOR</option>
+                    <option value="CONTADOR">CONTADOR</option>
+                    <option value="OPERADOR">OPERADOR</option>
+                    <option value="CAJERO">CAJERO</option>
+                    <option value="VENDEDOR">VENDEDOR</option>
+                    <option value="ALMACEN">ALMACÉN</option>
+                    <option value="FACTURACION">FACTURACIÓN</option>
+                    <option value="TESORERIA">TESORERÍA</option>
+                    <option value="SOPORTE TECNICO">SOPORTE TÉCNICO</option>
+                  </CFormSelect>
                 </CCol>
                 <CCol md={4}>
                   <CFormLabel htmlFor="salario">Salario Mensual</CFormLabel>
@@ -710,14 +743,8 @@ const EmployeeAdmin = () => {
                     type="text"
                     id="salario"
                     value={formData.salario}
-                    onChange={(e) => {
-                      const val = e.target.value
-                      // Bloquea en tiempo real si no cumple con la regla parcial de validaciones.js
-                      if (isPartialSalario(val)) {
-                        setFormData({ ...formData, salario: val })
-                      }
-                    }}
-                    invalid={formData.salario !== '' && !isValidSalario(formData.salario)}
+                    onChange={(e) => handleValidacionEstricta(e, 'salario', isPartialSalario)}
+                    invalid={alertasTeclado.salario || (formData.salario !== '' && !isValidSalario(formData.salario))}
                     feedbackInvalid="El salario debe ser un número entero o decimal válido."
                     placeholder="Ej. 1800.00"
                   />

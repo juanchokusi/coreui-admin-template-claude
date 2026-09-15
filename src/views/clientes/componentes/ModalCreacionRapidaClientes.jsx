@@ -35,7 +35,6 @@ import { billeteraService } from '../../../services/billeteraServices'
 import { useSession } from '../../../hooks/useSession'
 import { supabase } from '../../../services/supabase'
 import { bancoService } from '../../../services/bancoServices'
-import { billeteraService } from '../../../services/billeteraServices'
 import { toUpperCaseText } from '../../../utils/validaciones'
 
 const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExistente }) => {

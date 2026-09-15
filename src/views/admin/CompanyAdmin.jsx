@@ -38,6 +38,7 @@ import {
   isPartialNameOrLastName,
   isPartialAddress,
   isPartialPhone,
+  toUpperCaseText,
 } from '../../utils/validaciones'
 
 const CompanyAdmin = () => {
@@ -338,7 +339,7 @@ const CompanyAdmin = () => {
                 id="razon_social"
                 value={formData.razon_social}
                 onChange={(e) => {
-                  const val = e.target.value
+                  const val = toUpperCaseText(e.target.value)
                   if (isPartialNameOrLastName(val)) {
                     setFormData({ ...formData, razon_social: val })
                   }
@@ -357,7 +358,7 @@ const CompanyAdmin = () => {
                 id="direccion"
                 value={formData.direccion}
                 onChange={(e) => {
-                  const val = e.target.value
+                  const val = toUpperCaseText(e.target.value)
                   if (isPartialAddress(val)) {
                     setFormData({ ...formData, direccion: val })
                   }

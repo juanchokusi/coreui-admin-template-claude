@@ -25,7 +25,7 @@ import {
   CFormSwitch,
   CAlert,
   CInputGroup,
-  CInputGroupText
+  CInputGroupText,
 } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
 import * as iconSet from '@coreui/icons'
@@ -84,9 +84,10 @@ const MenuAdmin = () => {
   }, [token])
 
   // Filtrado de opciones
-  const opcionesFiltradas = opciones.filter((opc) =>
-    opc.nombre.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    opc.codigo.toLowerCase().includes(searchTerm.toLowerCase())
+  const opcionesFiltradas = opciones.filter(
+    (opc) =>
+      opc.nombre.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      opc.codigo.toLowerCase().includes(searchTerm.toLowerCase()),
   )
 
   // 3. Manejo de borrado
@@ -162,7 +163,10 @@ const MenuAdmin = () => {
     }
     try {
       await menuService.guardarOpcion(token, formData)
-      mostrarAlerta('success', formData.id_opcion ? 'Opción actualizada con éxito.' : 'Opción creada con éxito.')
+      mostrarAlerta(
+        'success',
+        formData.id_opcion ? 'Opción actualizada con éxito.' : 'Opción creada con éxito.',
+      )
       setModalVisible(false)
       cargarOpciones() // Recargar lista
     } catch (err) {
@@ -227,7 +231,7 @@ const MenuAdmin = () => {
     { value: 'cilSpreadsheet', label: 'Hoja de Cálculo' },
     { value: 'cilEnvelopeLetter', label: 'Carta' },
     { value: 'cilBell', label: 'Notificación' },
-    { value: 'cilCheckCircle', label: 'Aprobación / Check' }
+    { value: 'cilCheckCircle', label: 'Aprobación / Check' },
   ]
 
   // Función segura para renderizar el icono desde el set importado
@@ -273,97 +277,109 @@ const MenuAdmin = () => {
               {loading ? (
                 <div className="text-center py-4">Cargando menús...</div>
               ) : (
-              <div style={{ maxHeight: 'calc(100vh - 280px)', minHeight: '300px', overflow: 'auto' }}>
-                <CTable align="middle" hover className="mb-0">
-                  <CTableHead color="light" className="text-muted fw-semibold" style={{ position: 'sticky', top: 0, zIndex: 2 }}>
-                    <CTableRow>
-                      <CTableHeaderCell>Nombre</CTableHeaderCell>
-                      <CTableHeaderCell>Menú Superior</CTableHeaderCell>
-                      <CTableHeaderCell>Código</CTableHeaderCell>
-                      <CTableHeaderCell>Ruta</CTableHeaderCell>
-                      <CTableHeaderCell className="text-center">Icono</CTableHeaderCell>
-                      <CTableHeaderCell>Orden</CTableHeaderCell>
-                      <CTableHeaderCell>Estado</CTableHeaderCell>
-                      <CTableHeaderCell>Roles Permitidos</CTableHeaderCell>
-                      <CTableHeaderCell className="text-center">Acciones</CTableHeaderCell>
-                    </CTableRow>
-                  </CTableHead>
-                  <CTableBody>
-                    {opcionesFiltradas.length > 0 ? (
-                      opcionesFiltradas.map((opc) => {
-                        const esHijo = !!opc.id_padre
-                        return (
-                          <CTableRow key={opc.id_opcion}>
-                            <CTableDataCell className={esHijo ? 'ps-4 text-muted' : 'fw-semibold'}>
-                              {esHijo ? '↳ ' : ''}
-                              {opc.nombre}
-                            </CTableDataCell>
-                            <CTableDataCell>
-                              {opc.id_padre ? (
-                                <CBadge color="light" className="text-dark border">
-                                  {opciones.find((o) => o.id_opcion === opc.id_padre)?.nombre ||
-                                    'Desconocido'}
-                                </CBadge>
-                              ) : (
-                                <span className="text-muted small">
-                                  <em>Menú Raíz (Cabecera)</em>
-                                </span>
-                              )}
-                            </CTableDataCell>
-                            <CTableDataCell>
-                              <small className="text-monospace text-dark bg-light border px-1 rounded">
-                                {opc.codigo}
-                              </small>
-                            </CTableDataCell>
-                            <CTableDataCell>
-                              {opc.ruta || <em className="text-muted">(Grupo)</em>}
-                            </CTableDataCell>
-                            <CTableDataCell className="text-center">
-                              {renderIcono(opc.icono)}
-                            </CTableDataCell>
-                            <CTableDataCell>{opc.orden}</CTableDataCell>
-                            <CTableDataCell>
-                              <CBadge color={opc.activo ? 'success' : 'secondary'}>
-                                {opc.activo ? 'Activo' : 'Inactivo'}
-                              </CBadge>
-                            </CTableDataCell>
-                            <CTableDataCell>
-                              {opc.roles && opc.roles.length > 0 ? (
-                                opc.roles.map((rol) => (
-                                  <CBadge key={rol} color="info" className="me-1" shape="rounded-pill">
-                                    {rol}
-                                  </CBadge>
-                                ))
-                              ) : (
-                                <span className="text-danger small">Ninguno (Oculto)</span>
-                              )}
-                            </CTableDataCell>
-                            <CTableDataCell className="text-center">
-                              <CButton color="link" size="sm" onClick={() => handleEditar(opc)}>
-                                <CIcon icon={iconSet.cilPencil} size="sm" />
-                              </CButton>
-                              <CButton
-                                color="link"
-                                size="sm"
-                                className="text-danger"
-                                onClick={() => handleEliminarClick(opc.id_opcion)}
-                              >
-                                <CIcon icon={iconSet.cilTrash} size="sm" />
-                              </CButton>
-                            </CTableDataCell>
-                          </CTableRow>
-                        )
-                      })
-                    ) : (
+                <div
+                  style={{ maxHeight: 'calc(100vh - 280px)', minHeight: '300px', overflow: 'auto' }}
+                >
+                  <CTable align="middle" hover className="mb-0">
+                    <CTableHead
+                      className="text-muted fw-semibold"
+                      style={{ position: 'sticky', top: 0, zIndex: 2 }}
+                    >
                       <CTableRow>
-                        <CTableDataCell colSpan="9" className="text-center py-4">
-                          No se encontraron resultados.
-                        </CTableDataCell>
+                        <CTableHeaderCell>Nombre</CTableHeaderCell>
+                        <CTableHeaderCell>Menú Superior</CTableHeaderCell>
+                        <CTableHeaderCell>Código</CTableHeaderCell>
+                        <CTableHeaderCell>Ruta</CTableHeaderCell>
+                        <CTableHeaderCell className="text-center">Icono</CTableHeaderCell>
+                        <CTableHeaderCell>Orden</CTableHeaderCell>
+                        <CTableHeaderCell>Estado</CTableHeaderCell>
+                        <CTableHeaderCell>Roles Permitidos</CTableHeaderCell>
+                        <CTableHeaderCell className="text-center">Acciones</CTableHeaderCell>
                       </CTableRow>
-                    )}
-                  </CTableBody>
-                </CTable>
-              </div>
+                    </CTableHead>
+                    <CTableBody>
+                      {opcionesFiltradas.length > 0 ? (
+                        opcionesFiltradas.map((opc) => {
+                          const esHijo = !!opc.id_padre
+                          return (
+                            <CTableRow key={opc.id_opcion}>
+                              <CTableDataCell
+                                className={esHijo ? 'ps-4 text-muted' : 'fw-semibold'}
+                              >
+                                {esHijo ? '↳ ' : ''}
+                                {opc.nombre}
+                              </CTableDataCell>
+                              <CTableDataCell>
+                                {opc.id_padre ? (
+                                  <CBadge color="light" className="text-dark border">
+                                    {opciones.find((o) => o.id_opcion === opc.id_padre)?.nombre ||
+                                      'Desconocido'}
+                                  </CBadge>
+                                ) : (
+                                  <span className="text-muted small">
+                                    <em>Menú Raíz (Cabecera)</em>
+                                  </span>
+                                )}
+                              </CTableDataCell>
+                              <CTableDataCell>
+                                <small className="text-monospace text-dark bg-transparent border px-1 rounded">
+                                  {opc.codigo}
+                                </small>
+                              </CTableDataCell>
+                              <CTableDataCell>
+                                {opc.ruta || <em className="text-muted">(Grupo)</em>}
+                              </CTableDataCell>
+                              <CTableDataCell className="text-center">
+                                {renderIcono(opc.icono)}
+                              </CTableDataCell>
+                              <CTableDataCell>{opc.orden}</CTableDataCell>
+                              <CTableDataCell>
+                                <CBadge color={opc.activo ? 'success' : 'secondary'}>
+                                  {opc.activo ? 'Activo' : 'Inactivo'}
+                                </CBadge>
+                              </CTableDataCell>
+                              <CTableDataCell>
+                                {opc.roles && opc.roles.length > 0 ? (
+                                  opc.roles.map((rol) => (
+                                    <CBadge
+                                      key={rol}
+                                      color="info"
+                                      className="me-1"
+                                      shape="rounded-pill"
+                                    >
+                                      {rol}
+                                    </CBadge>
+                                  ))
+                                ) : (
+                                  <span className="text-danger small">Ninguno (Oculto)</span>
+                                )}
+                              </CTableDataCell>
+                              <CTableDataCell className="text-center">
+                                <CButton color="link" size="sm" onClick={() => handleEditar(opc)}>
+                                  <CIcon icon={iconSet.cilPencil} size="sm" />
+                                </CButton>
+                                <CButton
+                                  color="link"
+                                  size="sm"
+                                  className="text-danger"
+                                  onClick={() => handleEliminarClick(opc.id_opcion)}
+                                >
+                                  <CIcon icon={iconSet.cilTrash} size="sm" />
+                                </CButton>
+                              </CTableDataCell>
+                            </CTableRow>
+                          )
+                        })
+                      ) : (
+                        <CTableRow>
+                          <CTableDataCell colSpan="9" className="text-center py-4">
+                            No se encontraron resultados.
+                          </CTableDataCell>
+                        </CTableRow>
+                      )}
+                    </CTableBody>
+                  </CTable>
+                </div>
               )}
             </CCardBody>
           </CCard>
@@ -498,12 +514,17 @@ const MenuAdmin = () => {
         </CModal>
 
         {/* Modal de Confirmación de Eliminación */}
-        <CModal visible={confirmModalVisible} onClose={() => setConfirmModalVisible(false)} alignment="center">
+        <CModal
+          visible={confirmModalVisible}
+          onClose={() => setConfirmModalVisible(false)}
+          alignment="center"
+        >
           <CModalHeader>
             <CModalTitle>Confirmar Eliminación</CModalTitle>
           </CModalHeader>
           <CModalBody>
-            ¿Está seguro de eliminar esta opción de menú? Si es una cabecera, se desvincularán sus hijos.
+            ¿Está seguro de eliminar esta opción de menú? Si es una cabecera, se desvincularán sus
+            hijos.
           </CModalBody>
           <CModalFooter>
             <CButton color="secondary" onClick={() => setConfirmModalVisible(false)}>

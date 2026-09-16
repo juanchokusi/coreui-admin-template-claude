@@ -344,10 +344,10 @@ const EmployeeAdmin = () => {
   })
 
   return (
-    <CRow>
-      <CCol xs={12}>
-        <CCard className="mb-4 shadow-sm border-0">
-          <CCardHeader className="d-flex justify-content-between align-items-center py-3 bg-white">
+    <CRow style={{ height: 'calc(100vh - 120px)' }}>
+      <CCol xs={12} className="h-100">
+        <CCard className="mb-4 shadow-sm border-0 h-100 d-flex flex-column">
+          <CCardHeader className="d-flex justify-content-between align-items-center py-3">
             <h5 className="mb-0 text-primary">
               <CIcon icon={cilUser} className="me-2" />
               Administración de Empleados
@@ -356,7 +356,7 @@ const EmployeeAdmin = () => {
               <CIcon icon={cilPlus} className="me-1" /> Nuevo Empleado
             </CButton>
           </CCardHeader>
-          <CCardBody>
+          <CCardBody className="d-flex flex-column overflow-hidden">
             {error && (
               <CAlert color="danger" dismissible onClose={() => setError('')}>
                 {error}
@@ -368,7 +368,7 @@ const EmployeeAdmin = () => {
               </CAlert>
             )}
             {/* Buscador */}
-            <div className="mb-3">
+            <div className="mb-3 flex-shrink-0">
               <CFormInput
                 type="text"
                 placeholder="Buscar por nombres, apellidos, código o DNI..."
@@ -380,8 +380,12 @@ const EmployeeAdmin = () => {
             {loading ? (
               <div className="text-center py-4">Cargando empleados...</div>
             ) : (
-              <CTable align="middle" responsive hover className="mb-0">
-                <CTableHead className="text-muted fw-semibold">
+              <div className="flex-grow-1 overflow-auto">
+                <CTable align="middle" hover className="mb-0 text-nowrap">
+                  <CTableHead
+                    className="text-muted fw-semibold"
+                    style={{ position: 'sticky', top: 0, zIndex: 2 }}
+                  >
                   <CTableRow>
                     <CTableHeaderCell>Código</CTableHeaderCell>
                     <CTableHeaderCell>Empleado</CTableHeaderCell>
@@ -401,7 +405,7 @@ const EmployeeAdmin = () => {
                   {empleadosFiltrados.map((emp) => (
                     <CTableRow key={emp.id_empleado}>
                       <CTableDataCell>
-                        <small className="text-monospace bg-light px-1 rounded">
+                        <small className="text-monospace bg-secondary text-white px-1 rounded">
                           {emp.codigo_empleado}
                         </small>
                       </CTableDataCell>
@@ -501,22 +505,23 @@ const EmployeeAdmin = () => {
                         >
                           <CIcon icon={cilHome} size="sm" />
                         </CButton>
-                            {emp.activo && (
-                              <CButton
-                                color="danger"
-                                variant="outline"
-                                size="sm"
-                                title="Desactivar Empleado"
-                                onClick={() => handleDesactivarClick(emp)}
-                              >
-                                <CIcon icon={cilBan} />
-                              </CButton>
-                            )}
+                        {emp.activo && (
+                          <CButton
+                            color="danger"
+                            variant="outline"
+                            size="sm"
+                            title="Desactivar Empleado"
+                            onClick={() => handleDesactivarClick(emp)}
+                          >
+                            <CIcon icon={cilBan} />
+                          </CButton>
+                        )}
                       </CTableDataCell>
                     </CTableRow>
                   ))}
                 </CTableBody>
               </CTable>
+              </div>
             )}
           </CCardBody>
         </CCard>
@@ -562,9 +567,12 @@ const EmployeeAdmin = () => {
                         type="text"
                         id="nombres"
                         value={formData.nombres}
-                        onChange={(e) => handleValidacionEstricta(e, 'nombres', isPartialNameOrLastName)}
+                        onChange={(e) =>
+                          handleValidacionEstricta(e, 'nombres', isPartialNameOrLastName)
+                        }
                         invalid={
-                          alertasTeclado.nombres || (formData.nombres !== '' && !isValidNameOrLastName(formData.nombres))
+                          alertasTeclado.nombres ||
+                          (formData.nombres !== '' && !isValidNameOrLastName(formData.nombres))
                         }
                         feedbackInvalid="Solo letras y números, sin espacios."
                         placeholder="Ej. JuanCarlos"
@@ -577,9 +585,12 @@ const EmployeeAdmin = () => {
                         type="text"
                         id="apellidos"
                         value={formData.apellidos}
-                        onChange={(e) => handleValidacionEstricta(e, 'apellidos', isPartialNameOrLastName)}
+                        onChange={(e) =>
+                          handleValidacionEstricta(e, 'apellidos', isPartialNameOrLastName)
+                        }
                         invalid={
-                          alertasTeclado.apellidos || (formData.apellidos !== '' && !isValidNameOrLastName(formData.apellidos))
+                          alertasTeclado.apellidos ||
+                          (formData.apellidos !== '' && !isValidNameOrLastName(formData.apellidos))
                         }
                         feedbackInvalid="Solo letras y números, sin espacios."
                         placeholder="Ej. PerezGomez"
@@ -673,7 +684,10 @@ const EmployeeAdmin = () => {
                     id="telefono"
                     value={formData.telefono}
                     onChange={(e) => handleValidacionEstricta(e, 'telefono', isPartialPhone)}
-                    invalid={alertasTeclado.telefono || (formData.telefono !== '' && !isValidPhone(formData.telefono))}
+                    invalid={
+                      alertasTeclado.telefono ||
+                      (formData.telefono !== '' && !isValidPhone(formData.telefono))
+                    }
                     feedbackInvalid="Solo números, letras y guión (-), sin espacios."
                     placeholder="987654321-1"
                   />
@@ -685,7 +699,10 @@ const EmployeeAdmin = () => {
                     id="direccion"
                     value={formData.direccion}
                     onChange={(e) => handleValidacionEstricta(e, 'direccion', isPartialAddress)}
-                    invalid={alertasTeclado.direccion || (formData.direccion !== '' && !isValidAddress(formData.direccion))}
+                    invalid={
+                      alertasTeclado.direccion ||
+                      (formData.direccion !== '' && !isValidAddress(formData.direccion))
+                    }
                     feedbackInvalid="Solo letras, números y caracteres especiales: - / . : # ° (sin espacios)."
                     placeholder="Ej. Urb. Primavera"
                   />
@@ -705,10 +722,13 @@ const EmployeeAdmin = () => {
                     type="text"
                     id="codigo_empleado"
                     value={formData.codigo_empleado}
-                    onChange={(e) => handleValidacionEstricta(e, 'codigo_empleado', isPartialEmployeeCode)}
+                    onChange={(e) =>
+                      handleValidacionEstricta(e, 'codigo_empleado', isPartialEmployeeCode)
+                    }
                     invalid={
-                      alertasTeclado.codigo_empleado || (formData.codigo_empleado !== '' &&
-                      !isValidEmployeeCode(formData.codigo_empleado))
+                      alertasTeclado.codigo_empleado ||
+                      (formData.codigo_empleado !== '' &&
+                        !isValidEmployeeCode(formData.codigo_empleado))
                     }
                     feedbackInvalid="Código inválido: solo letras y números, sin espacios."
                     placeholder="Ej. EMP123"
@@ -744,7 +764,10 @@ const EmployeeAdmin = () => {
                     id="salario"
                     value={formData.salario}
                     onChange={(e) => handleValidacionEstricta(e, 'salario', isPartialSalario)}
-                    invalid={alertasTeclado.salario || (formData.salario !== '' && !isValidSalario(formData.salario))}
+                    invalid={
+                      alertasTeclado.salario ||
+                      (formData.salario !== '' && !isValidSalario(formData.salario))
+                    }
                     feedbackInvalid="El salario debe ser un número entero o decimal válido."
                     placeholder="Ej. 1800.00"
                   />
@@ -848,7 +871,7 @@ const EmployeeAdmin = () => {
               </CAlert>
             )}
             <CFormLabel>Selecciona las sucursales habilitadas para este trabajador:</CFormLabel>
-            <div className="bg-light p-3 rounded d-flex flex-column gap-2">
+            <div className=" p-3 rounded d-flex flex-column gap-2">
               {sucursalesDisponibles.length === 0 ? (
                 <div className="text-muted small">
                   No hay sucursales registradas en esta empresa.
@@ -882,16 +905,28 @@ const EmployeeAdmin = () => {
       </CModal>
 
       {/* Modal Confirmar Desactivación */}
-      <CModal visible={confirmDesactivarVisible} onClose={() => setConfirmDesactivarVisible(false)} alignment="center">
+      <CModal
+        visible={confirmDesactivarVisible}
+        onClose={() => setConfirmDesactivarVisible(false)}
+        alignment="center"
+      >
         <CModalHeader>
           <CModalTitle>Confirmar Desactivación</CModalTitle>
         </CModalHeader>
         <CModalBody>
-          ¿Está seguro de desactivar a <strong>{empleadoADesactivar?.nombres} {empleadoADesactivar?.apellidos}</strong>?
+          ¿Está seguro de desactivar a{' '}
+          <strong>
+            {empleadoADesactivar?.nombres} {empleadoADesactivar?.apellidos}
+          </strong>
+          ?
         </CModalBody>
         <CModalFooter>
-          <CButton color="secondary" onClick={() => setConfirmDesactivarVisible(false)}>Cancelar</CButton>
-          <CButton color="danger" onClick={handleConfirmDesactivar}>Desactivar</CButton>
+          <CButton color="secondary" onClick={() => setConfirmDesactivarVisible(false)}>
+            Cancelar
+          </CButton>
+          <CButton color="danger" onClick={handleConfirmDesactivar}>
+            Desactivar
+          </CButton>
         </CModalFooter>
       </CModal>
     </CRow>

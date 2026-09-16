@@ -80,3 +80,30 @@ body {
     background-color: rgba(255, 255, 255, 0.03); // Fondo ligeramente iluminado
   }
 }
+
+// Custom Scrollbar for Responsive Tables
+.custom-table-scrollbar {
+  &::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  
+  &::-webkit-scrollbar-track {
+    background: rgba(0, 0, 0, 0.03); 
+    border-radius: 8px;
+  }
+  
+  &::-webkit-scrollbar-thumb {
+    background: rgba(0, 0, 0, 0.2); 
+    border-radius: 8px;
+    
+    &:hover {
+      background: rgba(0, 0, 0, 0.35); 
+    }
+  }
+
+  /* Firefox */
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 0, 0, 0.2) rgba(0, 0, 0, 0.03);
+}
+

@@ -18,7 +18,7 @@
  * )
  */
 
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import { useSelector, useDispatch } from 'react-redux'
 import {
@@ -49,6 +49,7 @@ import { AppBreadcrumb } from './index'
 import { AppHeaderDropdown } from './header/index'
 
 import { useSession } from '../hooks/useSession'
+import ModalSeleccionSucursal from '../views/remesas/componentes/ModalSeleccionSucursal'
 
 /**
  * AppHeader functional component
@@ -68,7 +69,13 @@ const AppHeader = () => {
   const dispatch = useDispatch()
   const sidebarShow = useSelector((state) => state.sidebarShow)
 
-  const { sucursal } = useSession()
+  const { sucursal, setSucursalSession, rol } = useSession()
+  const canSelectBranch = rol === 'ADMIN' || rol === 'SUPERVISOR'
+  const [modalSucursalVisible, setModalSucursalVisible] = useState(false)
+
+  const handleSucursalSelect = (suc) => {
+    setSucursalSession(suc.id_sucursal, suc.nombre)
+  }
 
   useEffect(() => {
     const handleScroll = () => {
@@ -97,8 +104,13 @@ const AppHeader = () => {
           </CNavItem>
           {sucursal && (
             <CNavItem className="ms-3 d-none d-lg-block">
-              <span className="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle py-2 px-3">
-                <strong>Sucursal:</strong> {sucursal}
+              <span 
+                className="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle py-2 px-3"
+                style={{ cursor: canSelectBranch ? 'pointer' : 'default', transition: 'all 0.2s' }}
+                onClick={() => canSelectBranch && setModalSucursalVisible(true)}
+                title={canSelectBranch ? "Clic para cambiar de sucursal" : "Sucursal de trabajo"}
+              >
+                <strong>Sucursal:</strong> {sucursal} {canSelectBranch && <span className="ms-1 small text-primary">▼</span>}
               </span>
             </CNavItem>
           )}
@@ -173,6 +185,13 @@ const AppHeader = () => {
       <CContainer className="px-4" fluid>
         <AppBreadcrumb />
       </CContainer>
+
+      {/* Modal Global para Selección de Sucursal */}
+      <ModalSeleccionSucursal
+        visible={modalSucursalVisible}
+        setVisible={setModalSucursalVisible}
+        onSelect={handleSucursalSelect}
+      />
     </CHeader>
   )
 }

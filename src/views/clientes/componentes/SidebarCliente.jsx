@@ -16,7 +16,11 @@ import {
 } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
 import { cilPlus, cilPencil } from '@coreui/icons'
-import { guardarCliente, buscarCliente, buscarClientesPorNombreYApellido } from '../../../services/clientesService'
+import {
+  guardarCliente,
+  buscarCliente,
+  buscarClientesPorNombreYApellido,
+} from '../../../services/clientesService'
 import { cuentaClienteService } from '../../../services/cuentaClienteServices'
 import { billeteraService } from '../../../services/billeteraServices'
 import { bancoService } from '../../../services/bancoServices'
@@ -52,7 +56,7 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
   // Estados para validación de duplicidad
   const [billeteraDuplicada, setBilleteraDuplicada] = useState(false)
   const [cuentaDuplicada, setCuentaDuplicada] = useState(false)
-  
+
   // Estados de carga para las verificaciones
   const [isCheckingBilletera, setIsCheckingBilletera] = useState(false)
   const [isCheckingCuenta, setIsCheckingCuenta] = useState(false)
@@ -100,14 +104,13 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
         console.error('Error al cargar bancos:', errBancos)
       }
 
-      const { data: billeteras, error: errBilleteras } = await supabase.rpc(
-        'sp_listar_billeteras_activas',
-        { p_token: token },
-      )
-      if (errBilleteras) {
-        console.error('Error al cargar billeteras mediante RPC:', errBilleteras)
-      } else if (billeteras) {
-        setBilleterasList(billeteras)
+      try {
+        const billeteras = await billeteraService.listarBilleterasActivas(token)
+        if (billeteras) {
+          setBilleterasList(billeteras)
+        }
+      } catch (errBilleteras) {
+        console.error('Error al cargar billeteras mediante service:', errBilleteras)
       }
     }
     fetchData()
@@ -185,15 +188,28 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
     }
 
     // Validar homónimos antes de guardar
-    if (finalFormData.tipo_cliente === 'NATURAL' && !homonimoAdvertido && finalFormData.nombres && finalFormData.apellidos) {
+    if (
+      finalFormData.tipo_cliente === 'NATURAL' &&
+      !homonimoAdvertido &&
+      finalFormData.nombres &&
+      finalFormData.apellidos
+    ) {
       setIsSaving(true)
-      const homonimos = await buscarClientesPorNombreYApellido(finalFormData.nombres, finalFormData.apellidos, token)
+      const homonimos = await buscarClientesPorNombreYApellido(
+        finalFormData.nombres,
+        finalFormData.apellidos,
+        token,
+      )
       setIsSaving(false)
-      
-      const otrosHomonimos = homonimos.filter(h => !formData.id_cliente || h.id_cliente !== formData.id_cliente)
-      
+
+      const otrosHomonimos = homonimos.filter(
+        (h) => !formData.id_cliente || h.id_cliente !== formData.id_cliente,
+      )
+
       if (otrosHomonimos.length > 0) {
-        setLocalWarning(`Atención: Ya existe un cliente con el nombre "${finalFormData.nombres} ${finalFormData.apellidos}". Si es una persona distinta, presiona Guardar nuevamente para confirmar.`)
+        setLocalWarning(
+          `Atención: Ya existe un cliente con el nombre "${finalFormData.nombres} ${finalFormData.apellidos}". Si es una persona distinta, presiona Guardar nuevamente para confirmar.`,
+        )
         setHomonimoAdvertido(true)
         return
       }
@@ -309,7 +325,8 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
                 value={formData?.numero_documento}
                 onChange={(e) => {
                   if (documentoDuplicado) setDocumentoDuplicado(false)
-                  if (localError && localError.includes('El documento ya está registrado')) setLocalError('')
+                  if (localError && localError.includes('El documento ya está registrado'))
+                    setLocalError('')
                   handleInputChange(e)
                 }}
                 onBlur={async () => {
@@ -317,9 +334,15 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
                   setIsCheckingDocumento(true)
                   const cliente = await buscarCliente(formData.numero_documento, 'DOCUMENTO', token)
                   setIsCheckingDocumento(false)
-                  if (cliente && (!formData.id_cliente || cliente.id_cliente !== formData.id_cliente)) {
+                  if (
+                    cliente &&
+                    (!formData.id_cliente || cliente.id_cliente !== formData.id_cliente)
+                  ) {
                     setDocumentoDuplicado(true)
-                    const nombre = cliente.tipo_cliente === 'JURIDICA' ? cliente.razon_social : `${cliente.nombres} ${cliente.apellidos}`
+                    const nombre =
+                      cliente.tipo_cliente === 'JURIDICA'
+                        ? cliente.razon_social
+                        : `${cliente.nombres} ${cliente.apellidos}`
                     setLocalError(`El documento ya está registrado a nombre de: ${nombre}`)
                   } else {
                     setDocumentoDuplicado(false)
@@ -354,7 +377,12 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
             <CRow className="mb-2">
               <CCol md={6}>
                 <CFormLabel className="fw-semibold mb-1">Nombres</CFormLabel>
-                <CFormInput size="sm" name="nombres" value={formData?.nombres} onChange={handleInputChange} />
+                <CFormInput
+                  size="sm"
+                  name="nombres"
+                  value={formData?.nombres}
+                  onChange={handleInputChange}
+                />
               </CCol>
               <CCol md={6}>
                 <CFormLabel className="fw-semibold mb-1">Apellidos</CFormLabel>
@@ -435,7 +463,9 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
           </CRow>
 
           <div className="d-grid mt-3">
-            <h6 className="fw-bold text-primary mb-2 border-bottom pb-1">2. Billeteras Digitales</h6>
+            <h6 className="fw-bold text-primary mb-2 border-bottom pb-1">
+              2. Billeteras Digitales
+            </h6>
             {formData.billeteras?.map((b, index) => (
               <div
                 key={index}
@@ -508,7 +538,11 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
                       return
                     }
 
-                    if (formData.billeteras?.some(b => b.numero_telefono === tempBilletera.numero_telefono)) {
+                    if (
+                      formData.billeteras?.some(
+                        (b) => b.numero_telefono === tempBilletera.numero_telefono,
+                      )
+                    ) {
                       setBilleteraDuplicada(true)
                       setLocalError('Este número de billetera ya está en la lista de este cliente.')
                       return
@@ -517,7 +551,7 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
                     setIsCheckingBilletera(true)
                     const check = await billeteraService.verificarTelefonoBilletera(
                       tempBilletera.numero_telefono,
-                      formData.id_cliente || null
+                      formData.id_cliente || null,
                     )
                     setIsCheckingBilletera(false)
 
@@ -529,7 +563,7 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
 
                     // 1. Encontrar el nombre de la billetera
                     const billeteraObj = billeterasList.find(
-                      (bil) => bil.id_billetera === tempBilletera.id_billetera
+                      (bil) => String(bil.id_billetera) === String(tempBilletera.id_billetera),
                     )
                     const nombreBilletera = billeteraObj ? billeteraObj.nombre : ''
 
@@ -555,7 +589,9 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
               </div>
             </div>
             {/* --- 3. CUENTAS BANCARIAS --- */}
-            <h6 className="fw-bold text-primary mt-3 mb-2 border-bottom pb-1">3. Cuentas Bancarias</h6>
+            <h6 className="fw-bold text-primary mt-3 mb-2 border-bottom pb-1">
+              3. Cuentas Bancarias
+            </h6>
 
             {/* Lista de Cuentas Agregadas */}
             {formData.cuentas?.map((c, index) => (
@@ -627,7 +663,9 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
                       return
                     }
 
-                    if (formData.cuentas?.some(c => c.numero_cuenta === tempCuenta.numero_cuenta)) {
+                    if (
+                      formData.cuentas?.some((c) => c.numero_cuenta === tempCuenta.numero_cuenta)
+                    ) {
                       setCuentaDuplicada(true)
                       setLocalError('Este número de cuenta ya está en la lista de este cliente.')
                       return
@@ -636,7 +674,7 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
                     setIsCheckingCuenta(true)
                     const check = await cuentaClienteService.verificarCuentaCliente(
                       tempCuenta.numero_cuenta,
-                      formData.id_cliente || null
+                      formData.id_cliente || null,
                     )
                     setIsCheckingCuenta(false)
 
@@ -646,15 +684,12 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
                       return
                     }
 
-                    const bancoObj = bancosList.find((b) => b.id_banco === tempCuenta.id_banco)
+                    const bancoObj = bancosList.find((b) => String(b.id_banco) === String(tempCuenta.id_banco))
                     const nombreBanco = bancoObj ? bancoObj.abreviatura : ''
 
                     setFormData({
                       ...formData,
-                      cuentas: [
-                        ...(formData.cuentas || []),
-                        { ...tempCuenta, banco: nombreBanco },
-                      ],
+                      cuentas: [...(formData.cuentas || []), { ...tempCuenta, banco: nombreBanco }],
                     })
                     setTempCuenta({ numero_cuenta: '', id_banco: '' })
                   }}

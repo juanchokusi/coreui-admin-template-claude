@@ -24,7 +24,7 @@ import { remesasService } from '../../../services/remesasService'
 import { useSession } from '../../../hooks/useSession'
 import { isValidSalario, isPartialSalario, toUpperCaseText, formatATM } from '../../../utils/validaciones'
 
-const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
+const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
   // Estados para capturar los clientes seleccionados
   const [remitente, setRemitente] = useState(null)
   const [beneficiario, setBeneficiario] = useState(null)
@@ -56,7 +56,8 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
   const [cargando, setCargando] = useState(false)
 
   // Extraemos el token y la sucursal actual de la sesión logueada
-  const { token, id_sucursal: SUCURSAL_ORIGEN_ID } = useSession()
+  const { token, id_sucursal: sessionBranchId } = useSession()
+  const SUCURSAL_ORIGEN_ID = idSucursalOrigen || sessionBranchId
 
   useEffect(() => {
     const cargarSucursales = async () => {
@@ -73,7 +74,7 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso }) => {
       }
     }
     cargarSucursales()
-  }, [])
+  }, [token, SUCURSAL_ORIGEN_ID])
 
   // Funciones de Monto y Comisión
   const handleMontoChange = (e) => {

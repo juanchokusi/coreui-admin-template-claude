@@ -63,7 +63,7 @@ const Login = () => {
   const [scanning, setScanning] = useState(false)
   const [showLiberar, setShowLiberar] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
-  const { loginSession } = useSession()
+  const { loginSession, setSucursalSession } = useSession()
 
   // Nueva función para cambiar el método de login y limpiar campos
   const handleMetodoChange = (nuevoMetodo) => {
@@ -121,8 +121,14 @@ const Login = () => {
       // Guardar datos iniciales en localStorage
       loginSession(res)
 
-      // Redirigir a selección de sucursal
-      navigate('/select-branch')
+      // Si es ADMIN, saltar selección de sucursal
+      if (res.rol === 'ADMIN') {
+        setSucursalSession(0, 'Todas')
+        navigate('/dashboard')
+      } else {
+        // Redirigir a selección de sucursal
+        navigate('/select-branch')
+      }
     } catch (err) {
       setError(err.message || 'Error al iniciar sesión.')
       if (err.message.includes('sesión activa')) {

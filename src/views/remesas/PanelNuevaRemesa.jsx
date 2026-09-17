@@ -9,7 +9,7 @@ import {
 } from '@coreui/react'
 import FormularioNuevaRemesa from './componentes/FormularioNuevaRemesa'
 
-const PanelNuevaRemesa = ({ visible, setVisible, onGuardadoExitoso }) => {
+const PanelNuevaRemesa = ({ visible, setVisible, onGuardadoExitoso, idSucursalOrigen }) => {
   return (
     //offcanvas que hace: 1.aparece a la derecha 2.cambia el estado visible a false cuando se cierra 3.tiene un ancho del 50%
     <COffcanvas
@@ -24,7 +24,7 @@ const PanelNuevaRemesa = ({ visible, setVisible, onGuardadoExitoso }) => {
       </COffcanvasHeader>
 
       <COffcanvasBody>
-        <FormularioNuevaRemesa onGuardadoExitoso={onGuardadoExitoso} />
+        <FormularioNuevaRemesa onGuardadoExitoso={onGuardadoExitoso} idSucursalOrigen={idSucursalOrigen} />
       </COffcanvasBody>
     </COffcanvas>
   )

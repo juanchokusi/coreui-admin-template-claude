@@ -455,20 +455,7 @@ const EmployeeAdmin = () => {
         </span>
       ),
     },
-    {
-      name: 'Contacto',
-      cell: (row) => (
-        <div className="small">
-          {row.email && <div>{row.email}</div>}
-          {row.telefono && <div className="text-muted">{row.telefono}</div>}
-          {!row.email && !row.telefono && (
-            <span className="text-muted">
-              <em>Sin contacto</em>
-            </span>
-          )}
-        </div>
-      ),
-    },
+
     {
       name: 'F.Ingreso',
       selector: (row) => row.fecha_ingreso,
@@ -581,6 +568,8 @@ const EmployeeAdmin = () => {
                   columns={columns}
                   data={empleadosFiltrados}
                   pagination
+                  paginationPerPage={15}
+                  paginationRowsPerPageOptions={[10, 15, 30, 50, 100]}
                   paginationComponentOptions={{
                     rowsPerPageText: 'Filas por página:',
                     rangeSeparatorText: 'de',
@@ -945,13 +934,30 @@ const EmployeeAdmin = () => {
                 {error}
               </CAlert>
             )}
-            
+
+            {empleadoSeleccionado?.rol === 'ADMIN' && (
+              <CAlert color="info">
+                <strong>Nota:</strong> Los administradores tienen acceso a todas las sucursales por defecto. No es necesario asignarlas manualmente.
+              </CAlert>
+            )}
+
+            {empleadoSeleccionado?.rol === 'OPERADOR' && (
+              <CAlert color="warning">
+                <strong>Atención:</strong> A los operadores se les remueven las sucursales por defecto al cambiar de rol. Deberá asignarlas manualmente.
+              </CAlert>
+            )}
+
             <CRow>
               {/* Columna de Disponibles */}
               <CCol md={6}>
                 <h6 className="text-primary mb-3">Sucursales Disponibles</h6>
-                <div className="border rounded p-2" style={{ maxHeight: '300px', overflowY: 'auto' }}>
-                  {sucursalesDisponibles.filter(suc => !sucursalesAsignadas.includes(suc.id_sucursal)).length === 0 ? (
+                <div
+                  className="border rounded p-2"
+                  style={{ maxHeight: '300px', overflowY: 'auto' }}
+                >
+                  {sucursalesDisponibles.filter(
+                    (suc) => !sucursalesAsignadas.includes(suc.id_sucursal),
+                  ).length === 0 ? (
                     <div className="text-muted small p-2 text-center">
                       No hay sucursales disponibles.
                     </div>
@@ -975,6 +981,7 @@ const EmployeeAdmin = () => {
                             className="text-success rounded-circle p-1 ms-2"
                             title="Asignar"
                             onClick={() => handleSucursalCheckboxChange(suc.id_sucursal)}
+                            disabled={empleadoSeleccionado?.rol === 'ADMIN'}
                           >
                             <CIcon icon={cilPlus} />
                           </CButton>
@@ -987,8 +994,13 @@ const EmployeeAdmin = () => {
               {/* Columna de Asignadas */}
               <CCol md={6}>
                 <h6 className="text-success mb-3 mt-3 mt-md-0">Sucursales Asignadas</h6>
-                <div className="border rounded p-2" style={{ maxHeight: '300px', overflowY: 'auto' }}>
-                  {sucursalesDisponibles.filter(suc => sucursalesAsignadas.includes(suc.id_sucursal)).length === 0 ? (
+                <div
+                  className="border rounded p-2"
+                  style={{ maxHeight: '300px', overflowY: 'auto' }}
+                >
+                  {sucursalesDisponibles.filter((suc) =>
+                    sucursalesAsignadas.includes(suc.id_sucursal),
+                  ).length === 0 ? (
                     <div className="text-muted small p-2 text-center">
                       Aún no hay sucursales asignadas.
                     </div>
@@ -1012,6 +1024,7 @@ const EmployeeAdmin = () => {
                             className="text-danger rounded-circle p-1 ms-2"
                             title="Remover"
                             onClick={() => handleSucursalCheckboxChange(suc.id_sucursal)}
+                            disabled={empleadoSeleccionado?.rol === 'ADMIN'}
                           >
                             <CIcon icon={cilMinus} />
                           </CButton>
@@ -1021,7 +1034,6 @@ const EmployeeAdmin = () => {
                 </div>
               </CCol>
             </CRow>
-
           </CModalBody>
           <CModalFooter>
             <CButton
@@ -1031,7 +1043,7 @@ const EmployeeAdmin = () => {
             >
               Cancelar
             </CButton>
-            <CButton color="primary" type="submit" disabled={sucursalesDisponibles.length === 0}>
+            <CButton color="primary" type="submit" disabled={sucursalesDisponibles.length === 0 || empleadoSeleccionado?.rol === 'ADMIN'}>
               Guardar Asignaciones
             </CButton>
           </CModalFooter>

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { CButton, CCard, CCardBody, CCol, CContainer, CRow, CSpinner, CAlert } from '@coreui/react'
+import { CButton, CCard, CCardBody, CCol, CContainer, CRow, CSpinner, CAlert, CFormInput } from '@coreui/react'
 import { authService } from '../../../services/authService'
 import { useSession } from '../../../hooks/useSession'
 
@@ -58,6 +58,7 @@ const SelectBranch = () => {
   const [loading, setLoading] = useState(true)
   const [selecting, setSelecting] = useState(null) // ID of branch being selected
   const [error, setError] = useState('')
+  const [busqueda, setBusqueda] = useState('')
   // Instanciamos nuestro Hook aquí:
   /*   const { setSucursalSession } = useSession() */
   /*   const token = localStorage.getItem('session_token')
@@ -66,11 +67,16 @@ const SelectBranch = () => {
   const apellidos = localStorage.getItem('session_apellidos') || '' */
 
   // Reemplazamos los localStorage.getItem por desestructuración de useSession()
-  const { token, empresa: nombreEmpresa, nombres, apellidos, setSucursalSession } = useSession()
+  const { token, rol, empresa: nombreEmpresa, nombres, apellidos, setSucursalSession } = useSession()
 
   useEffect(() => {
     if (!token) {
       navigate('/login')
+      return
+    }
+
+    if (rol === 'ADMIN') {
+      navigate('/dashboard')
       return
     }
 
@@ -155,7 +161,7 @@ const SelectBranch = () => {
     >
       <CContainer>
         <CRow className="justify-content-center">
-          <CCol md={8} lg={6}>
+          <CCol xs={12} lg={10} xl={10}>
             <div className="text-center mb-4 text-white">
               <h4 className="text-primary fw-bold mb-1">{nombreEmpresa}</h4>
               <h2 className="fw-bold">
@@ -177,11 +183,27 @@ const SelectBranch = () => {
               </CAlert>
             )}
 
+            <div className="mb-4">
+              <CFormInput
+                type="text"
+                placeholder="Buscar sucursal por nombre o dirección..."
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+                className="bg-transparent text-white border-secondary"
+                style={{ backdropFilter: 'blur(10px)' }}
+              />
+            </div>
+
             <CRow className="g-3">
-              {sucursales.map((suc) => {
+              {sucursales
+                .filter(suc => 
+                  suc.nombre.toLowerCase().includes(busqueda.toLowerCase()) || 
+                  (suc.direccion && suc.direccion.toLowerCase().includes(busqueda.toLowerCase()))
+                )
+                .map((suc) => {
                 const isSelected = selecting === suc.id_sucursal
                 return (
-                  <CCol key={suc.id_sucursal} xs={12}>
+                  <CCol key={suc.id_sucursal} xs={12} sm={6} lg={4}>
                     <CCard
                       onClick={() => !selecting && handleSelect(suc.id_sucursal)}
                       className="border-0 shadow-lg"
@@ -214,13 +236,13 @@ const SelectBranch = () => {
                         }
                       }}
                     >
-                      <CCardBody className="d-flex align-items-center p-4">
+                      <CCardBody className="d-flex align-items-center p-3">
                         <div
-                          className="p-3 rounded-circle me-3 text-white"
+                          className="p-2 rounded-circle me-3 text-white"
                           style={{
                             background: isSelected ? '#2563eb' : 'rgba(15, 23, 42, 0.6)',
-                            width: '48px',
-                            height: '48px',
+                            width: '40px',
+                            height: '40px',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',

@@ -138,7 +138,7 @@ BEGIN
             c.id_cliente, c.tipo_cliente, c.tipo_documento, c.numero_documento, 
             c.nombres, c.apellidos, c.razon_social, c.nombre_comercial,
             c.direccion_fiscal, c.correo, c.telefono_fijo, c.digito_verificador,
-            (SELECT COALESCE(json_agg(json_build_object('id_cuenta', cc.id_cuenta_cliente, 'numero_cuenta', cc.numero_cuenta, 'id_banco', cc.id_banco, 'abreviatura_banco', b.abreviatura)), '[]'::json) FROM cuentas_cliente cc JOIN bancos b ON cc.id_banco = b.id_banco WHERE cc.id_cliente = c.id_cliente) AS cuentas,
+            (SELECT COALESCE(json_agg(json_build_object('id_cuenta_cliente', cc.id_cuenta_cliente, 'numero_cuenta', cc.numero_cuenta, 'id_banco', cc.id_banco, 'abreviatura_banco', b.abreviatura)), '[]'::json) FROM cuentas_cliente cc JOIN bancos b ON cc.id_banco = b.id_banco WHERE cc.id_cliente = c.id_cliente) AS cuentas,
             (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras
         FROM clientes c
         WHERE c.nombres ILIKE '%' || REPLACE(p_nombres, ' ', '%') || '%' 
@@ -149,7 +149,7 @@ BEGIN
             c.id_cliente, c.tipo_cliente, c.tipo_documento, c.numero_documento, 
             c.nombres, c.apellidos, c.razon_social, c.nombre_comercial,
             c.direccion_fiscal, c.correo, c.telefono_fijo, c.digito_verificador,
-            (SELECT COALESCE(json_agg(json_build_object('id_cuenta', cc.id_cuenta_cliente, 'numero_cuenta', cc.numero_cuenta, 'id_banco', cc.id_banco, 'abreviatura_banco', b.abreviatura)), '[]'::json) FROM cuentas_cliente cc JOIN bancos b ON cc.id_banco = b.id_banco WHERE cc.id_cliente = c.id_cliente) AS cuentas,
+            (SELECT COALESCE(json_agg(json_build_object('id_cuenta_cliente', cc.id_cuenta_cliente, 'numero_cuenta', cc.numero_cuenta, 'id_banco', cc.id_banco, 'abreviatura_banco', b.abreviatura)), '[]'::json) FROM cuentas_cliente cc JOIN bancos b ON cc.id_banco = b.id_banco WHERE cc.id_cliente = c.id_cliente) AS cuentas,
             (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras
         FROM clientes c
         WHERE c.numero_documento = p_termino;
@@ -159,7 +159,7 @@ BEGIN
             c.id_cliente, c.tipo_cliente, c.tipo_documento, c.numero_documento, 
             c.nombres, c.apellidos, c.razon_social, c.nombre_comercial,
             c.direccion_fiscal, c.correo, c.telefono_fijo, c.digito_verificador,
-            (SELECT COALESCE(json_agg(json_build_object('id_cuenta', cc.id_cuenta_cliente, 'numero_cuenta', cc.numero_cuenta, 'id_banco', cc.id_banco, 'abreviatura_banco', b.abreviatura)), '[]'::json) FROM cuentas_cliente cc JOIN bancos b ON cc.id_banco = b.id_banco WHERE cc.id_cliente = c.id_cliente) AS cuentas,
+            (SELECT COALESCE(json_agg(json_build_object('id_cuenta_cliente', cc.id_cuenta_cliente, 'numero_cuenta', cc.numero_cuenta, 'id_banco', cc.id_banco, 'abreviatura_banco', b.abreviatura)), '[]'::json) FROM cuentas_cliente cc JOIN bancos b ON cc.id_banco = b.id_banco WHERE cc.id_cliente = c.id_cliente) AS cuentas,
             (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras
         FROM clientes c
         JOIN billeteras_digitales bd_sub ON bd_sub.id_cliente = c.id_cliente
@@ -170,7 +170,7 @@ BEGIN
             c.id_cliente, c.tipo_cliente, c.tipo_documento, c.numero_documento, 
             c.nombres, c.apellidos, c.razon_social, c.nombre_comercial,
             c.direccion_fiscal, c.correo, c.telefono_fijo, c.digito_verificador,
-            (SELECT COALESCE(json_agg(json_build_object('id_cuenta', cc.id_cuenta_cliente, 'numero_cuenta', cc.numero_cuenta, 'id_banco', cc.id_banco, 'abreviatura_banco', b.abreviatura)), '[]'::json) FROM cuentas_cliente cc JOIN bancos b ON cc.id_banco = b.id_banco WHERE cc.id_cliente = c.id_cliente) AS cuentas,
+            (SELECT COALESCE(json_agg(json_build_object('id_cuenta_cliente', cc.id_cuenta_cliente, 'numero_cuenta', cc.numero_cuenta, 'id_banco', cc.id_banco, 'abreviatura_banco', b.abreviatura)), '[]'::json) FROM cuentas_cliente cc JOIN bancos b ON cc.id_banco = b.id_banco WHERE cc.id_cliente = c.id_cliente) AS cuentas,
             (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras
         FROM clientes c
         JOIN cuentas_cliente cc_sub ON cc_sub.id_cliente = c.id_cliente
@@ -181,7 +181,7 @@ BEGIN
             c.id_cliente, c.tipo_cliente, c.tipo_documento, c.numero_documento, 
             c.nombres, c.apellidos, c.razon_social, c.nombre_comercial,
             c.direccion_fiscal, c.correo, c.telefono_fijo, c.digito_verificador,
-            (SELECT COALESCE(json_agg(json_build_object('id_cuenta', cc.id_cuenta_cliente, 'numero_cuenta', cc.numero_cuenta, 'id_banco', cc.id_banco, 'abreviatura_banco', b.abreviatura)), '[]'::json) FROM cuentas_cliente cc JOIN bancos b ON cc.id_banco = b.id_banco WHERE cc.id_cliente = c.id_cliente) AS cuentas,
+            (SELECT COALESCE(json_agg(json_build_object('id_cuenta_cliente', cc.id_cuenta_cliente, 'numero_cuenta', cc.numero_cuenta, 'id_banco', cc.id_banco, 'abreviatura_banco', b.abreviatura)), '[]'::json) FROM cuentas_cliente cc JOIN bancos b ON cc.id_banco = b.id_banco WHERE cc.id_cliente = c.id_cliente) AS cuentas,
             (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras
         FROM clientes c
         WHERE c.nombres ILIKE '%' || REPLACE(p_termino, ' ', '%') || '%';
@@ -191,7 +191,7 @@ BEGIN
             c.id_cliente, c.tipo_cliente, c.tipo_documento, c.numero_documento, 
             c.nombres, c.apellidos, c.razon_social, c.nombre_comercial,
             c.direccion_fiscal, c.correo, c.telefono_fijo, c.digito_verificador,
-            (SELECT COALESCE(json_agg(json_build_object('id_cuenta', cc.id_cuenta_cliente, 'numero_cuenta', cc.numero_cuenta, 'id_banco', cc.id_banco, 'abreviatura_banco', b.abreviatura)), '[]'::json) FROM cuentas_cliente cc JOIN bancos b ON cc.id_banco = b.id_banco WHERE cc.id_cliente = c.id_cliente) AS cuentas,
+            (SELECT COALESCE(json_agg(json_build_object('id_cuenta_cliente', cc.id_cuenta_cliente, 'numero_cuenta', cc.numero_cuenta, 'id_banco', cc.id_banco, 'abreviatura_banco', b.abreviatura)), '[]'::json) FROM cuentas_cliente cc JOIN bancos b ON cc.id_banco = b.id_banco WHERE cc.id_cliente = c.id_cliente) AS cuentas,
             (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras
         FROM clientes c
         WHERE c.apellidos ILIKE '%' || REPLACE(p_termino, ' ', '%') || '%';
@@ -456,44 +456,44 @@ BEGIN
         END IF;
     END IF;
 
-    -- Generar UUID si es nuevo
+    -- 3. Crear o Actualizar Cliente
     IF v_id_cliente IS NULL THEN
-        v_id_cliente := gen_random_uuid();
+        -- Es un cliente nuevo: INSERT SIN el campo id_cliente para que se autogenere (identity)
+        INSERT INTO clientes (
+            tipo_cliente, tipo_documento, numero_documento, 
+            nombres, apellidos, razon_social, nombre_comercial, digito_verificador, 
+            direccion_fiscal, correo, telefono_fijo, created_by, updated_by
+        ) VALUES (
+            (p_cliente->>'tipo_cliente')::tipo_cliente_enum,
+            (p_cliente->>'tipo_documento')::tipo_documento_cliente,
+            p_cliente->>'numero_documento',
+            p_cliente->>'nombres',
+            p_cliente->>'apellidos',
+            p_cliente->>'razon_social',
+            p_cliente->>'nombre_comercial',
+            p_cliente->>'digito_verificador',
+            p_cliente->>'direccion_fiscal',
+            p_cliente->>'correo',
+            p_cliente->>'telefono_fijo',
+            v_empleado, v_empleado
+        ) RETURNING id_cliente INTO v_id_cliente;
+    ELSE
+        -- Ya existe: UPDATE
+        UPDATE clientes SET
+            tipo_documento = (p_cliente->>'tipo_documento')::tipo_documento_cliente,
+            numero_documento = p_cliente->>'numero_documento',
+            tipo_cliente = (p_cliente->>'tipo_cliente')::tipo_cliente_enum,
+            nombres = p_cliente->>'nombres',
+            apellidos = p_cliente->>'apellidos',
+            razon_social = p_cliente->>'razon_social',
+            nombre_comercial = p_cliente->>'nombre_comercial',
+            digito_verificador = p_cliente->>'digito_verificador',
+            direccion_fiscal = p_cliente->>'direccion_fiscal',
+            correo = p_cliente->>'correo',
+            telefono_fijo = p_cliente->>'telefono_fijo',
+            updated_by = v_empleado
+        WHERE id_cliente = v_id_cliente;
     END IF;
-
-    -- 3. Upsert Cliente
-    INSERT INTO clientes (
-        id_cliente, tipo_cliente, tipo_documento, numero_documento, 
-        nombres, apellidos, razon_social, nombre_comercial, digito_verificador, 
-        direccion_fiscal, correo, telefono_fijo, created_by, updated_by
-    ) VALUES (
-        v_id_cliente,
-        (p_cliente->>'tipo_cliente')::tipo_cliente_enum,
-        (p_cliente->>'tipo_documento')::tipo_documento_cliente,
-        p_cliente->>'numero_documento',
-        p_cliente->>'nombres',
-        p_cliente->>'apellidos',
-        p_cliente->>'razon_social',
-        p_cliente->>'nombre_comercial',
-        p_cliente->>'digito_verificador',
-        p_cliente->>'direccion_fiscal',
-        p_cliente->>'correo',
-        p_cliente->>'telefono_fijo',
-        v_empleado, v_empleado
-    )
-    ON CONFLICT (id_cliente) DO UPDATE SET
-        tipo_documento = EXCLUDED.tipo_documento,
-        numero_documento = EXCLUDED.numero_documento,
-        tipo_cliente = EXCLUDED.tipo_cliente,
-        nombres = EXCLUDED.nombres,
-        apellidos = EXCLUDED.apellidos,
-        razon_social = EXCLUDED.razon_social,
-        nombre_comercial = EXCLUDED.nombre_comercial,
-        digito_verificador = EXCLUDED.digito_verificador,
-        direccion_fiscal = EXCLUDED.direccion_fiscal,
-        correo = EXCLUDED.correo,
-        telefono_fijo = EXCLUDED.telefono_fijo,
-        updated_by = v_empleado;
 
     -- 4. Billeteras
     IF p_billeteras IS NOT NULL THEN
@@ -508,26 +508,28 @@ BEGIN
         IF json_array_length(p_billeteras) > 0 THEN
             FOR b IN SELECT * FROM json_array_elements(p_billeteras)
             LOOP
-                INSERT INTO billeteras_digitales (
-                    id_billetera_digital, id_cliente, id_billetera, numero_telefono, created_by, updated_by
-                ) VALUES (
-                    (b->>'id_billetera_digital')::bigint,
-                    v_id_cliente,
-                    (b->>'id_billetera')::bigint,
-                    b->>'numero_telefono',
-                    v_empleado, v_empleado
-                )
-                ON CONFLICT (id_billetera_digital) DO UPDATE SET
-                    id_billetera = EXCLUDED.id_billetera,
-                    numero_telefono = EXCLUDED.numero_telefono,
-                    updated_by = v_empleado;
+                IF (b->>'id_billetera_digital') IS NULL THEN
+                    INSERT INTO billeteras_digitales (
+                        id_cliente, id_billetera, numero_telefono, created_by, updated_by
+                    ) VALUES (
+                        v_id_cliente,
+                        (b->>'id_billetera')::bigint,
+                        b->>'numero_telefono',
+                        v_empleado, v_empleado
+                    );
+                ELSE
+                    UPDATE billeteras_digitales SET
+                        id_billetera = (b->>'id_billetera')::bigint,
+                        numero_telefono = b->>'numero_telefono',
+                        updated_by = v_empleado
+                    WHERE id_billetera_digital = (b->>'id_billetera_digital')::bigint;
+                END IF;
             END LOOP;
         END IF;
     END IF;
 
-    -- 5. Cuentas
+    -- 5. Cuentas Cliente
     IF p_cuentas IS NOT NULL THEN
-        -- Eliminar las cuentas que ya no vienen en el JSON
         DELETE FROM cuentas_cliente
         WHERE id_cliente = v_id_cliente
         AND id_cuenta_cliente NOT IN (
@@ -539,26 +541,35 @@ BEGIN
         IF json_array_length(p_cuentas) > 0 THEN
             FOR c IN SELECT * FROM json_array_elements(p_cuentas)
             LOOP
-                INSERT INTO cuentas_cliente (
-                    id_cuenta_cliente, id_cliente, id_banco, numero_cuenta, created_by, updated_by
-                ) VALUES (
-                    (c->>'id_cuenta_cliente')::bigint,
-                    v_id_cliente,
-                    (c->>'id_banco')::bigint,
-                    c->>'numero_cuenta',
-                    v_empleado, v_empleado
-                )
-                ON CONFLICT (id_cuenta_cliente) DO UPDATE SET
-                    id_banco = EXCLUDED.id_banco,
-                    numero_cuenta = EXCLUDED.numero_cuenta,
-                    updated_by = v_empleado;
+                IF (c->>'id_cuenta_cliente') IS NULL THEN
+                    INSERT INTO cuentas_cliente (
+                        id_cliente, id_banco, numero_cuenta, created_by, updated_by
+                    ) VALUES (
+                        v_id_cliente,
+                        (c->>'id_banco')::bigint,
+                        c->>'numero_cuenta',
+                        v_empleado, v_empleado
+                    );
+                ELSE
+                    UPDATE cuentas_cliente SET
+                        id_banco = (c->>'id_banco')::bigint,
+                        numero_cuenta = c->>'numero_cuenta',
+                        updated_by = v_empleado
+                    WHERE id_cuenta_cliente = (c->>'id_cuenta_cliente')::bigint;
+                END IF;
             END LOOP;
         END IF;
     END IF;
 
-    RETURN json_build_object('exito', true, 'mensaje', 'Cliente guardado correctamente', 'id_cliente', v_id_cliente);
+    -- 6. Si todo sale bien, devolver éxito con el ID (ahora en BIGINT)
+    RETURN json_build_object('exito', true, 'id_cliente', v_id_cliente);
+
+EXCEPTION WHEN OTHERS THEN
+    -- Devolver un error amigable en caso de fallo
+    RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
+
 
 -- ============================================================================
 -- sp_listar_bancos
@@ -1277,3 +1288,37 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
+
+-- ============================================================================
+-- TR_ASIGNAR_SUCURSALES_POR_ROL
+-- Asigna o remueve sucursales autom�ticamente al cambiar el rol
+-- ============================================================================
+CREATE OR REPLACE FUNCTION fn_asignar_sucursales_por_rol()
+RETURNS TRIGGER AS $$
+BEGIN
+    -- Si el rol cambia a ADMIN (o se crea como ADMIN)
+    IF NEW.rol = 'ADMIN' THEN
+        -- Asignar todas las sucursales activas al empleado (ignorando si ya las tiene)
+        INSERT INTO empleado_sucursal (id_empleado, id_sucursal, activo)
+        SELECT NEW.id_empleado, id_sucursal, true
+        FROM sucursales
+        WHERE activo = true
+        ON CONFLICT (id_empleado, id_sucursal) DO NOTHING;
+    
+    -- Si el rol cambia a OPERADOR (y antes no lo era o es nuevo)
+    ELSIF NEW.rol = 'OPERADOR' AND (TG_OP = 'INSERT' OR OLD.rol IS DISTINCT FROM 'OPERADOR') THEN
+        -- Quitar todas las sucursales asignadas
+        DELETE FROM empleado_sucursal 
+        WHERE id_empleado = NEW.id_empleado;
+    END IF;
+    
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+DROP TRIGGER IF EXISTS trg_asignar_sucursales_por_rol ON empleados;
+CREATE TRIGGER trg_asignar_sucursales_por_rol
+    AFTER INSERT OR UPDATE OF rol
+    ON empleados
+    FOR EACH ROW
+    EXECUTE FUNCTION fn_asignar_sucursales_por_rol();

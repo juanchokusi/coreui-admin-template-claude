@@ -27,7 +27,8 @@ import {
   CAvatar,
 } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
-import { cilPlus, cilPencil, cilUser, cilHome, cilBan } from '@coreui/icons'
+import { cilPlus, cilMinus, cilPencil, cilUser, cilHome, cilBan } from '@coreui/icons'
+import DataTable from 'react-data-table-component'
 import { useSession } from '../../hooks/useSession'
 import { employeeService } from '../../services/employeeService'
 import {
@@ -343,6 +344,201 @@ const EmployeeAdmin = () => {
     )
   })
 
+  const customStyles = {
+    headRow: {
+      style: {
+        backgroundColor: '#f8f9fa',
+        color: '#768192',
+        fontWeight: '600',
+      },
+    },
+    cells: {
+      style: {
+        paddingTop: '8px',
+        paddingBottom: '8px',
+      },
+    },
+  }
+
+  const ExpandedComponent = ({ data }) => (
+    <div className="p-3 bg-light border-bottom">
+      <CRow>
+        <CCol md={6}>
+          <p className="mb-1">
+            <strong>Dirección:</strong> {data.direccion || 'No especificada'}
+          </p>
+          <p className="mb-1">
+            <strong>Teléfono:</strong> {data.telefono || 'No especificado'}
+          </p>
+          <p className="mb-0">
+            <strong>Email:</strong> {data.email || 'No especificado'}
+          </p>
+          <p className="mb-1">
+            <strong>Sesion Activa:</strong> {data.sesion_activa ? 'Activa' : 'Inactiva'}
+          </p>
+        </CCol>
+        <CCol md={6}>
+          <p className="mb-1">
+            <strong>Fecha Nacimiento:</strong> {data.fecha_nacimiento || 'No especificada'}
+          </p>
+          <p className="mb-1">
+            <strong>Fecha Ingreso:</strong> {data.fecha_ingreso || 'No especificada'}
+          </p>
+          <p className="mb-0">
+            <strong>Fecha Cese:</strong> {data.fecha_cese || 'No especificada'}
+          </p>
+          <p className="mb-0">
+            <strong>Auditoria:</strong> {data.creado_por || 'No especificado'} -{' '}
+            {data.actualizado_por || 'No especificado'}
+          </p>
+        </CCol>
+      </CRow>
+    </div>
+  )
+
+  const columns = [
+    {
+      name: 'Código',
+      selector: (row) => row.codigo_empleado,
+      sortable: true,
+      cell: (row) => (
+        <small className="text-monospace large bg-secondary text-white px-1 rounded">
+          {row.codigo_empleado}
+        </small>
+      ),
+    },
+    {
+      name: 'Empleado',
+      selector: (row) => row.apellidos + ' ' + row.nombres,
+      sortable: true,
+      grow: 1.5,
+      minWidth: '250px',
+      cell: (row) => (
+        <div className="d-flex align-items-center gap-2">
+          <CAvatar
+            src={
+              row.foto_url ||
+              // 'https://stolgrlhxpdicejcprtk.supabase.co/storage/v1/object/public/avatars/panterita.jpg'
+              'https://stolgrlhxpdicejcprtk.supabase.co/storage/v1/object/public/avatars/green_1.png'
+            }
+            size="sm"
+            style={{ width: '36px', height: '36px' }}
+            className="border shadow-sm"
+          />
+          <span>
+            {row.apellidos}, {row.nombres}
+          </span>
+        </div>
+      ),
+    },
+    {
+      name: 'Documento',
+      selector: (row) => row.numero_documento,
+      sortable: true,
+      cell: (row) => (
+        <span>
+          <span className="text-muted small">{row.tipo_documento}:</span> {row.numero_documento}
+        </span>
+      ),
+    },
+    {
+      name: 'Cargo',
+      selector: (row) => row.cargo,
+      sortable: true,
+      cell: (row) => (
+        <span className="small">
+          {row.cargo || (
+            <span className="text-muted">
+              <em>No asignado</em>
+            </span>
+          )}
+        </span>
+      ),
+    },
+    {
+      name: 'Contacto',
+      cell: (row) => (
+        <div className="small">
+          {row.email && <div>{row.email}</div>}
+          {row.telefono && <div className="text-muted">{row.telefono}</div>}
+          {!row.email && !row.telefono && (
+            <span className="text-muted">
+              <em>Sin contacto</em>
+            </span>
+          )}
+        </div>
+      ),
+    },
+    {
+      name: 'F.Ingreso',
+      selector: (row) => row.fecha_ingreso,
+      sortable: true,
+      cell: (row) => <span className="small">{row.fecha_ingreso}</span>,
+    },
+    {
+      name: 'Salario',
+      selector: (row) => parseFloat(row.salario || 0),
+      sortable: true,
+      cell: (row) => (
+        <span className="small text-nowrap">${parseFloat(row.salario || 0).toFixed(2)}</span>
+      ),
+    },
+    {
+      name: 'Rol',
+      selector: (row) => row.rol,
+      sortable: true,
+      cell: (row) => (
+        <CBadge
+          color={row.rol === 'ADMIN' ? 'danger' : row.rol === 'SUPERVISOR' ? 'warning' : 'info'}
+        >
+          {row.rol}
+        </CBadge>
+      ),
+    },
+    {
+      name: 'Estado',
+      selector: (row) => row.activo,
+      sortable: true,
+      cell: (row) => (
+        <CBadge color={row.activo ? 'success' : 'secondary'}>
+          {row.activo ? 'Activo' : 'Inactivo'}
+        </CBadge>
+      ),
+    },
+    {
+      name: 'Acciones',
+      center: true,
+      cell: (row) => (
+        <div className="text-center text-nowrap">
+          <CButton color="link" size="sm" onClick={() => handleEditar(row)} title="Editar datos">
+            <CIcon icon={cilPencil} size="sm" />
+          </CButton>
+          <CButton
+            color="link"
+            size="sm"
+            className="text-success"
+            onClick={() => handleAbrirSucursales(row)}
+            title="Asignar sucursales"
+          >
+            <CIcon icon={cilHome} size="sm" />
+          </CButton>
+          {row.activo && (
+            <CButton
+              color="danger"
+              variant="outline"
+              size="sm"
+              title="Desactivar Empleado"
+              onClick={() => handleDesactivarClick(row)}
+              className="ms-1"
+            >
+              <CIcon icon={cilBan} size="sm" />
+            </CButton>
+          )}
+        </div>
+      ),
+    },
+  ]
+
   return (
     <CRow style={{ height: 'calc(100vh - 120px)' }}>
       <CCol xs={12} className="h-100">
@@ -381,146 +577,24 @@ const EmployeeAdmin = () => {
               <div className="text-center py-4">Cargando empleados...</div>
             ) : (
               <div className="flex-grow-1 overflow-auto">
-                <CTable align="middle" hover className="mb-0 text-nowrap">
-                  <CTableHead
-                    className="text-muted fw-semibold"
-                    style={{ position: 'sticky', top: 0, zIndex: 2 }}
-                  >
-                  <CTableRow>
-                    <CTableHeaderCell>Código</CTableHeaderCell>
-                    <CTableHeaderCell>Empleado</CTableHeaderCell>
-                    <CTableHeaderCell>Documento</CTableHeaderCell>
-                    <CTableHeaderCell>Cargo</CTableHeaderCell>
-                    <CTableHeaderCell>Contacto</CTableHeaderCell>
-                    <CTableHeaderCell>F.Ingreso</CTableHeaderCell>
-                    <CTableHeaderCell>Salario</CTableHeaderCell>
-                    <CTableHeaderCell>Rol</CTableHeaderCell>
-                    <CTableHeaderCell>Estado</CTableHeaderCell>
-                    <CTableHeaderCell>Sesión Activa</CTableHeaderCell>
-                    <CTableHeaderCell>Auditoría</CTableHeaderCell>
-                    <CTableHeaderCell className="text-center">Acciones</CTableHeaderCell>
-                  </CTableRow>
-                </CTableHead>
-                <CTableBody>
-                  {empleadosFiltrados.map((emp) => (
-                    <CTableRow key={emp.id_empleado}>
-                      <CTableDataCell>
-                        <small className="text-monospace bg-secondary text-white px-1 rounded">
-                          {emp.codigo_empleado}
-                        </small>
-                      </CTableDataCell>
-                      <CTableDataCell className="fw-semibold">
-                        <div className="d-flex align-items-center gap-2">
-                          <CAvatar
-                            src={
-                              emp.foto_url ||
-                              'https://dplrcyictawagreaubjq.supabase.co/storage/v1/object/public/avatars/default-avatar.png'
-                            }
-                            size="sm"
-                            className="border shadow-sm"
-                          />
-                          <span>
-                            {emp.apellidos}, {emp.nombres}
-                          </span>
-                        </div>
-                      </CTableDataCell>
-                      <CTableDataCell>
-                        <span className="text-muted small">{emp.tipo_documento}:</span>{' '}
-                        {emp.numero_documento}
-                      </CTableDataCell>
-                      <CTableDataCell className="small">
-                        {emp.cargo || (
-                          <span className="text-muted">
-                            <em>No asignado</em>
-                          </span>
-                        )}
-                      </CTableDataCell>
-                      <CTableDataCell className="small">
-                        {emp.email && <div>{emp.email}</div>}
-                        {emp.telefono && <div className="text-muted">{emp.telefono}</div>}
-                        {!emp.email && !emp.telefono && (
-                          <span className="text-muted">
-                            <em>Sin contacto</em>
-                          </span>
-                        )}
-                      </CTableDataCell>
-                      <CTableDataCell className="small">{emp.fecha_ingreso}</CTableDataCell>
-                      <CTableDataCell className="small text-nowrap">
-                        ${parseFloat(emp.salario || 0).toFixed(2)}
-                      </CTableDataCell>
-                      <CTableDataCell>
-                        <CBadge
-                          color={
-                            emp.rol === 'ADMIN'
-                              ? 'danger'
-                              : emp.rol === 'SUPERVISOR'
-                                ? 'warning'
-                                : 'info'
-                          }
-                        >
-                          {emp.rol}
-                        </CBadge>
-                      </CTableDataCell>
-                      <CTableDataCell>
-                        <CBadge color={emp.activo ? 'success' : 'secondary'}>
-                          {emp.activo ? 'Activo' : 'Inactivo'}
-                        </CBadge>
-                      </CTableDataCell>
-                      <CTableDataCell>
-                        <CBadge
-                          color={emp.sesion_activa ? 'success' : 'light'}
-                          className={emp.sesion_activa ? '' : 'text-dark border'}
-                        >
-                          {emp.sesion_activa ? 'Activa' : 'Inactiva'}
-                        </CBadge>
-                      </CTableDataCell>
-                      <CTableDataCell>
-                        <div
-                          className="small text-muted text-nowrap"
-                          style={{ fontSize: '0.70rem', minWidth: '100px' }}
-                        >
-                          <div>
-                            <strong>C:</strong> {emp.creado_por || 'Sistema'}
-                          </div>
-                          <div>
-                            <strong>M:</strong> {emp.actualizado_por || '-'}
-                          </div>
-                        </div>
-                      </CTableDataCell>
-                      <CTableDataCell className="text-center">
-                        <CButton
-                          color="link"
-                          size="sm"
-                          onClick={() => handleEditar(emp)}
-                          title="Editar datos"
-                        >
-                          <CIcon icon={cilPencil} size="sm" />
-                        </CButton>
-                        <CButton
-                          color="link"
-                          size="sm"
-                          className="text-success"
-                          onClick={() => handleAbrirSucursales(emp)}
-                          title="Asignar sucursales"
-                        >
-                          <CIcon icon={cilHome} size="sm" />
-                        </CButton>
-                        {emp.activo && (
-                          <CButton
-                            color="danger"
-                            variant="outline"
-                            size="sm"
-                            title="Desactivar Empleado"
-                            onClick={() => handleDesactivarClick(emp)}
-                          >
-                            <CIcon icon={cilBan} />
-                          </CButton>
-                        )}
-                      </CTableDataCell>
-                    </CTableRow>
-                  ))}
-                </CTableBody>
-              </CTable>
+                <DataTable
+                  columns={columns}
+                  data={empleadosFiltrados}
+                  pagination
+                  paginationComponentOptions={{
+                    rowsPerPageText: 'Filas por página:',
+                    rangeSeparatorText: 'de',
+                    selectAllRowsItem: true,
+                    selectAllRowsItemText: 'Todos',
+                  }}
+                  customStyles={customStyles}
+                  highlightOnHover
+                  pointerOnHover
+                  expandableRows
+                  expandableRowsComponent={ExpandedComponent}
+                  noDataComponent="No se encontraron empleados"
+                  responsive
+                />
               </div>
             )}
           </CCardBody>
@@ -857,6 +931,7 @@ const EmployeeAdmin = () => {
         visible={modalSucursalesVisible}
         onClose={() => setModalSucursalesVisible(false)}
         alignment="center"
+        size="lg"
       >
         <CModalHeader>
           <CModalTitle>
@@ -870,24 +945,83 @@ const EmployeeAdmin = () => {
                 {error}
               </CAlert>
             )}
-            <CFormLabel>Selecciona las sucursales habilitadas para este trabajador:</CFormLabel>
-            <div className=" p-3 rounded d-flex flex-column gap-2">
-              {sucursalesDisponibles.length === 0 ? (
-                <div className="text-muted small">
-                  No hay sucursales registradas en esta empresa.
+            
+            <CRow>
+              {/* Columna de Disponibles */}
+              <CCol md={6}>
+                <h6 className="text-primary mb-3">Sucursales Disponibles</h6>
+                <div className="border rounded p-2" style={{ maxHeight: '300px', overflowY: 'auto' }}>
+                  {sucursalesDisponibles.filter(suc => !sucursalesAsignadas.includes(suc.id_sucursal)).length === 0 ? (
+                    <div className="text-muted small p-2 text-center">
+                      No hay sucursales disponibles.
+                    </div>
+                  ) : (
+                    sucursalesDisponibles
+                      .filter((suc) => !sucursalesAsignadas.includes(suc.id_sucursal))
+                      .map((suc) => (
+                        <div
+                          key={suc.id_sucursal}
+                          className="d-flex justify-content-between align-items-center p-2 border-bottom"
+                        >
+                          <div>
+                            <div className="fw-semibold small">{suc.nombre}</div>
+                            <div className="text-muted" style={{ fontSize: '0.75rem' }}>
+                              {suc.direccion || 'Sin dirección'}
+                            </div>
+                          </div>
+                          <CButton
+                            color="light"
+                            size="sm"
+                            className="text-success rounded-circle p-1 ms-2"
+                            title="Asignar"
+                            onClick={() => handleSucursalCheckboxChange(suc.id_sucursal)}
+                          >
+                            <CIcon icon={cilPlus} />
+                          </CButton>
+                        </div>
+                      ))
+                  )}
                 </div>
-              ) : (
-                sucursalesDisponibles.map((suc) => (
-                  <CFormSwitch
-                    key={suc.id_sucursal}
-                    id={`suc-${suc.id_sucursal}`}
-                    label={`${suc.nombre} (${suc.direccion || 'Sin dirección'})`}
-                    checked={sucursalesAsignadas.includes(suc.id_sucursal)}
-                    onChange={() => handleSucursalCheckboxChange(suc.id_sucursal)}
-                  />
-                ))
-              )}
-            </div>
+              </CCol>
+
+              {/* Columna de Asignadas */}
+              <CCol md={6}>
+                <h6 className="text-success mb-3 mt-3 mt-md-0">Sucursales Asignadas</h6>
+                <div className="border rounded p-2" style={{ maxHeight: '300px', overflowY: 'auto' }}>
+                  {sucursalesDisponibles.filter(suc => sucursalesAsignadas.includes(suc.id_sucursal)).length === 0 ? (
+                    <div className="text-muted small p-2 text-center">
+                      Aún no hay sucursales asignadas.
+                    </div>
+                  ) : (
+                    sucursalesDisponibles
+                      .filter((suc) => sucursalesAsignadas.includes(suc.id_sucursal))
+                      .map((suc) => (
+                        <div
+                          key={suc.id_sucursal}
+                          className="d-flex justify-content-between align-items-center p-2 border-bottom"
+                        >
+                          <div>
+                            <div className="fw-semibold small">{suc.nombre}</div>
+                            <div className="text-muted" style={{ fontSize: '0.75rem' }}>
+                              {suc.direccion || 'Sin dirección'}
+                            </div>
+                          </div>
+                          <CButton
+                            color="light"
+                            size="sm"
+                            className="text-danger rounded-circle p-1 ms-2"
+                            title="Remover"
+                            onClick={() => handleSucursalCheckboxChange(suc.id_sucursal)}
+                          >
+                            <CIcon icon={cilMinus} />
+                          </CButton>
+                        </div>
+                      ))
+                  )}
+                </div>
+              </CCol>
+            </CRow>
+
           </CModalBody>
           <CModalFooter>
             <CButton

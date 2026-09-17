@@ -1,5 +1,9 @@
 @use "@coreui/coreui/scss/coreui" as * with ( 
   $enable-deprecation-messages: false,
+  $spacer: 0.8rem,
+  $container-padding-x: 0.75rem,
+  $card-spacer-y: 0.8rem,
+  $card-spacer-x: 1rem,
 );
 @use "@coreui/chartjs/scss/coreui-chartjs";
 @use "vendors/simplebar";

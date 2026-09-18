@@ -365,8 +365,8 @@ RETURNS TABLE (
     correo varchar,
     digito_verificador varchar,
     telefono_fijo varchar,
-    billeteras_digitales json,
-    cuentas_cliente json
+    billeteras json,
+    cuentas json
 ) AS $$
 DECLARE
     v_empleado bigint;
@@ -393,23 +393,23 @@ BEGIN
                 'id_billetera_digital', bd.id_billetera_digital, 
                 'numero_telefono', bd.numero_telefono,
                 'id_billetera', bd.id_billetera,
-                'billetera', b.nombre
+                'nombre_billetera', b.nombre
             )), '[]'::json)
             FROM billeteras_digitales bd
             LEFT JOIN billeteras b ON b.id_billetera = bd.id_billetera
             WHERE bd.id_cliente = c.id_cliente
-        ) AS billeteras_digitales,
+        ) AS billeteras,
         (
             SELECT COALESCE(json_agg(json_build_object(
                 'id_cuenta_cliente', cc.id_cuenta_cliente, 
                 'numero_cuenta', cc.numero_cuenta,
                 'id_banco', cc.id_banco,
-                'banco', b.abreviatura
+                'abreviatura_banco', b.abreviatura
             )), '[]'::json)
             FROM cuentas_cliente cc
             LEFT JOIN bancos b ON b.id_banco = cc.id_banco
             WHERE cc.id_cliente = c.id_cliente
-        ) AS cuentas_cliente
+        ) AS cuentas
     FROM clientes c
     ORDER BY c.created_at DESC
     LIMIT 100;

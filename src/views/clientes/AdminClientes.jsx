@@ -31,6 +31,7 @@ import {
 
 import CIcon from '@coreui/icons-react'
 import { cilPlus, cilPencil, cilBan, cilWallet, cilBank, cilUser } from '@coreui/icons'
+import DataTable from 'react-data-table-component'
 
 // Importamos nuestro servicio
 import { listarClientes } from '../../services/clientesService'
@@ -47,17 +48,6 @@ const GestionClientes = () => {
   const [sidebarVisible, setSidebarVisible] = useState(false)
   const [formError, setFormError] = useState('')
   const { token } = useSession()
-
-  // Búsqueda y Paginación
-  const [currentPage, setCurrentPage] = useState(1)
-  const ITEMS_PER_PAGE = 10
-
-  // Paginación directa
-  const totalPages = Math.ceil(clientes.length / ITEMS_PER_PAGE)
-  const paginatedClientes = clientes.slice(
-    (currentPage - 1) * ITEMS_PER_PAGE,
-    currentPage * ITEMS_PER_PAGE,
-  )
 
   // Estado inicial de nuestro formulario
   const estadoInicial = {
@@ -115,6 +105,173 @@ const GestionClientes = () => {
     cargarClientes()
   }, [])
 
+  const customStyles = {
+    headRow: {
+      style: {
+        backgroundColor: '#f8f9fa',
+        color: '#768192',
+        fontWeight: '600',
+      },
+    },
+    cells: {
+      style: {
+        paddingTop: '8px',
+        paddingBottom: '8px',
+      },
+    },
+  }
+
+  const ExpandedComponent = ({ data }) => (
+    <div className="p-3 bg-light border-bottom">
+      <CRow>
+        <CCol md={6}>
+          <p className="mb-1">
+            <strong>Razón Social:</strong> {data.razon_social || 'No especificada'}
+          </p>
+          <p className="mb-1">
+            <strong>Nombre Comercial:</strong> {data.nombre_comercial || 'No especificado'}
+          </p>
+          <p className="mb-1">
+            <strong>Dirección Fiscal:</strong> {data.direccion_fiscal || 'No especificada'}
+          </p>
+        </CCol>
+        <CCol md={6}>
+          <p className="mb-1">
+            <strong>Correo:</strong> {data.correo || 'No especificado'}
+          </p>
+          <p className="mb-1">
+            <strong>Teléfono Fijo:</strong> {data.telefono_fijo || 'No especificado'}
+          </p>
+          <p className="mb-0">
+            <strong>Auditoría:</strong> Creado por: {data.creado_por || 'N/A'} - Actualizado por:{' '}
+            {data.actualizado_por || 'N/A'}
+          </p>
+        </CCol>
+      </CRow>
+    </div>
+  )
+
+  const columns = [
+    {
+      name: 'Documento',
+      selector: (row) => row.numero_documento,
+      sortable: true,
+      cell: (row) => (
+        <div>
+          <div className="fw-semibold">
+            {row.tipo_documento} {row.numero_documento}
+          </div>
+          {row.digito_verificador && (
+            <div className="small text-muted">DigitoV: {row.digito_verificador}</div>
+          )}
+        </div>
+      ),
+    },
+    {
+      name: 'Cliente',
+      selector: (row) =>
+        row.tipo_cliente === 'NATURAL' ? row.apellidos + ' ' + row.nombres : row.razon_social,
+      sortable: true,
+      grow: 1.5,
+      minWidth: '250px',
+      cell: (row) => (
+        <div>
+          <div className="fw-semibold">
+            {row.tipo_cliente === 'NATURAL' ? (
+              <>
+                <CIcon icon={cilUser} className="me-2" />
+                {row.nombres} {row.apellidos}
+              </>
+            ) : (
+              <>
+                <CIcon icon={cilBank} className="me-2 text-primary" />
+                {row.razon_social}
+              </>
+            )}
+          </div>
+          <div className="small text-muted">{row.tipo_cliente}</div>
+        </div>
+      ),
+    },
+    {
+      name: 'Billeteras',
+      cell: (row) => {
+        let bills = row.billeteras || []
+        if (typeof bills === 'string') {
+          try { bills = JSON.parse(bills) } catch (e) { bills = [] }
+        }
+        return !bills || bills.length === 0 ? (
+          <span className="text-muted small">Sin billeteras</span>
+        ) : (
+          <div className="d-flex flex-column">
+            {bills.map((b, i) => (
+              <span key={i} className="small fw-semibold text-nowrap">
+                {b.nombre_billetera || 'Billetera'} - {b.numero_telefono}
+              </span>
+            ))}
+          </div>
+        )
+      },
+    },
+    {
+      name: 'Cuentas',
+      cell: (row) => {
+        let cuent = row.cuentas || []
+        if (typeof cuent === 'string') {
+          try { cuent = JSON.parse(cuent) } catch (e) { cuent = [] }
+        }
+        return !cuent || cuent.length === 0 ? (
+          <span className="text-muted small">Sin cuentas</span>
+        ) : (
+          <div className="d-flex flex-column">
+            {cuent.map((c, i) => (
+              <span key={i} className="small fw-semibold text-nowrap">
+                {c.abreviatura_banco || 'Banco'} - {c.numero_cuenta}
+              </span>
+            ))}
+          </div>
+        )
+      },
+    },
+    {
+      name: 'Acciones',
+      center: true,
+      cell: (row) => (
+        <div className="text-center text-nowrap">
+          <CButton
+            color="info"
+            variant="ghost"
+            size="sm"
+            className="me-2"
+            onClick={() => {
+              let bills = row.billeteras || []
+              if (typeof bills === 'string') {
+                try { bills = JSON.parse(bills) } catch (e) { bills = [] }
+              }
+              let cuent = row.cuentas || []
+              if (typeof cuent === 'string') {
+                try { cuent = JSON.parse(cuent) } catch (e) { cuent = [] }
+              }
+              
+              setFormData({
+                ...row,
+                billeteras: bills,
+                cuentas: cuent,
+              })
+              setSidebarVisible(true)
+            }}
+            title="Editar/Asignar"
+          >
+            <CIcon icon={cilPencil} />
+          </CButton>
+          <CButton color="danger" variant="ghost" size="sm">
+            <CIcon icon={cilBan} />
+          </CButton>
+        </div>
+      ),
+    },
+  ]
+
   return (
     <CRow>
       <CCol xs={12}>
@@ -143,7 +300,6 @@ const GestionClientes = () => {
                   onResultadosObtenidos={(resultados) => {
                     if (resultados && resultados.length > 0) {
                       setClientes(resultados)
-                      setCurrentPage(1)
                     } else {
                       cargarClientes() // Si no hay resultados o se limpia, recargamos todos
                     }
@@ -166,127 +322,30 @@ const GestionClientes = () => {
                 <CSpinner color="primary" variant="grow" />
               </div>
             ) : (
-              <CTable hover responsive>
-                <CTableHead>
-                  <CTableRow>
-                    <CTableHeaderCell>Documento</CTableHeaderCell>
-                    <CTableHeaderCell>Cliente</CTableHeaderCell>
-                    <CTableHeaderCell>Contacto</CTableHeaderCell>
-                    <CTableHeaderCell>Dirección</CTableHeaderCell>
-                    <CTableHeaderCell>Razón Social</CTableHeaderCell>
-                    <CTableHeaderCell>Billeteras</CTableHeaderCell>
-                    <CTableHeaderCell>Cuentas</CTableHeaderCell>
-                    <CTableHeaderCell>Acciones</CTableHeaderCell>
-                  </CTableRow>
-                </CTableHead>
-                <CTableBody>
-                  {paginatedClientes.map((cliente) => (
-                    <CTableRow key={cliente.id_cliente}>
-                      <CTableDataCell>
-                        <div className="fw-semibold">
-                          {cliente.tipo_documento} {cliente.numero_documento}
-                        </div>
-                        {cliente.digito_verificador && (
-                          <div className="small text-muted">
-                            DigitoV: {cliente.digito_verificador}
-                          </div>
-                        )}
-                      </CTableDataCell>
-
-                      <CTableDataCell>
-                        <div className="fw-semibold">
-                          {cliente.tipo_cliente === 'NATURAL' ? (
-                            <>
-                              <CIcon icon={cilUser} className="me-2" />
-                              {cliente.nombres} {cliente.apellidos}
-                            </>
-                          ) : (
-                            <>
-                              <CIcon icon={cilBank} className="me-2 text-primary" />
-                              {cliente.razon_social}
-                            </>
-                          )}
-                        </div>
-                        <div className="small text-muted">{cliente.tipo_cliente}</div>
-                      </CTableDataCell>
-
-                      <CTableDataCell>
-                        {cliente.correo && <div>{cliente.correo}</div>}
-                        {cliente.telefono_fijo && (
-                          <div className="small text-muted">{cliente.telefono_fijo}</div>
-                        )}
-                        {!cliente.correo && !cliente.telefono_fijo && '-'}
-                      </CTableDataCell>
-
-                      <CTableDataCell>
-                        <div className="small">{cliente.direccion_fiscal || '-'}</div>
-                      </CTableDataCell>
-
-                      <CTableDataCell>
-                        <div className="fw-semibold">{cliente.razon_social || '-'}</div>
-                        {cliente.nombre_comercial && (
-                          <div className="small text-muted">{cliente.nombre_comercial}</div>
-                        )}
-                      </CTableDataCell>
-                      <CTableDataCell>
-                        {!cliente.billeteras_digitales || cliente.billeteras_digitales.length === 0 ? (
-                          <span className="text-muted small">Sin billeteras</span>
-                        ) : (
-                          <div className="d-flex flex-column">
-                            {cliente.billeteras_digitales.map((b, i) => (
-                              <span key={i} className="small fw-semibold text-nowrap">
-                                {b.billetera || 'Billetera'} - {b.numero_telefono}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </CTableDataCell>
-                      <CTableDataCell>
-                        {!cliente.cuentas_cliente || cliente.cuentas_cliente.length === 0 ? (
-                          <span className="text-muted small">Sin cuentas</span>
-                        ) : (
-                          <div className="d-flex flex-column">
-                            {cliente.cuentas_cliente.map((c, i) => (
-                              <span key={i} className="small fw-semibold text-nowrap">
-                                {c.banco || 'Banco'} - {c.numero_cuenta}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </CTableDataCell>
-                      <CTableDataCell>
-                        <CButton
-                          color="info"
-                          variant="ghost"
-                          size="sm"
-                          className="me-2"
-                          onClick={() => {
-                            setFormData({
-                              ...cliente,
-                              billeteras: cliente.billeteras_digitales || [],
-                              cuentas: cliente.cuentas_cliente || [],
-                            })
-                            setSidebarVisible(true)
-                          }}
-                          title="Editar/Asignar"
-                        >
-                          <CIcon icon={cilPencil} />
-                        </CButton>
-                        <CButton color="danger" variant="ghost" size="sm">
-                          <CIcon icon={cilBan} />
-                        </CButton>
-                      </CTableDataCell>
-                    </CTableRow>
-                  ))}
-                  {paginatedClientes.length === 0 && (
-                    <CTableRow>
-                      <CTableDataCell colSpan="8" className="text-center text-muted py-4">
-                        No hay clientes para mostrar.
-                      </CTableDataCell>
-                    </CTableRow>
-                  )}
-                </CTableBody>
-              </CTable>
+              <div className="d-flex flex-column gap-3">
+                <div className="flex-grow-1 overflow-auto">
+                  <DataTable
+                    columns={columns}
+                    data={clientes}
+                    pagination
+                    paginationPerPage={15}
+                    paginationRowsPerPageOptions={[10, 15, 30, 50, 100]}
+                    paginationComponentOptions={{
+                      rowsPerPageText: 'Filas por página:',
+                      rangeSeparatorText: 'de',
+                      selectAllRowsItem: true,
+                      selectAllRowsItemText: 'Todos',
+                    }}
+                    customStyles={customStyles}
+                    highlightOnHover
+                    pointerOnHover
+                    expandableRows
+                    expandableRowsComponent={ExpandedComponent}
+                    noDataComponent="No se encontraron clientes"
+                    responsive
+                  />
+                </div>
+              </div>
             )}
           </CCardBody>
         </CCard>

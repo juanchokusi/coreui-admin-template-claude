@@ -198,7 +198,7 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
             nombre_billetera: b.banco,
           })),
           cuentas: cuentas.map((c) => ({
-            id_cuenta_bancaria: 'temp-cta-' + Math.random(),
+            id_cuenta_cliente: 'temp-cta-' + Math.random(),
             id_banco: c.id_banco, // ID real del banco
             numero_cuenta: c.numero_cuenta,
             abreviatura_banco: c.banco,

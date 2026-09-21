@@ -14,6 +14,26 @@ export const useSession = () => {
     foto_url: sessionStorage.getItem('session_foto_url'), // <-- Agregado
   })
 
+  // Sincronizar el estado en todos los componentes cuando cambia la sesión
+  useEffect(() => {
+    const handleSessionUpdate = () => {
+      setSession({
+        token: sessionStorage.getItem('session_token'),
+        id_empleado: sessionStorage.getItem('session_id_empleado'),
+        nombres: sessionStorage.getItem('session_nombres'),
+        apellidos: sessionStorage.getItem('session_apellidos'),
+        rol: sessionStorage.getItem('session_rol'),
+        empresa: sessionStorage.getItem('session_nombre_empresa'),
+        id_sucursal: sessionStorage.getItem('session_id_sucursal'),
+        sucursal: sessionStorage.getItem('session_nombre_sucursal'),
+        foto_url: sessionStorage.getItem('session_foto_url'),
+      })
+    }
+
+    window.addEventListener('sessionUpdated', handleSessionUpdate)
+    return () => window.removeEventListener('sessionUpdated', handleSessionUpdate)
+  }, [])
+
   // Función para guardar una nueva sesión (login o selección de sucursal)
   const loginSession = (sessionData) => {
     sessionStorage.setItem('session_token', sessionData.token || '')
@@ -34,6 +54,7 @@ export const useSession = () => {
       sucursal: sessionStorage.getItem('session_nombre_sucursal'),
       foto_url: sessionData.foto_url, // <-- Agregado
     })
+    window.dispatchEvent(new Event('sessionUpdated'))
   }
 
   // Función para actualizar la sucursal seleccionada
@@ -46,6 +67,7 @@ export const useSession = () => {
       id_sucursal: idSucursal,
       sucursal: sucursalNombre,
     }))
+    window.dispatchEvent(new Event('sessionUpdated'))
   }
 
   // Función para cerrar la sesión y limpiar localStorage
@@ -61,6 +83,7 @@ export const useSession = () => {
       sucursal: null,
       foto_url: null, // <-- Agregado
     })
+    window.dispatchEvent(new Event('sessionUpdated'))
   }
 
   return {

@@ -22,7 +22,7 @@ import {
   isPartialNameOrLastName,
 } from '../../../utils/validaciones'
 
-const BuscadorNombresApellidos = ({ label, onClienteSeleccionado, onCuentaSeleccionada, onBilleteraSeleccionada }) => {
+const BuscadorNombresApellidos = ({ label, onClienteSeleccionado, ocultarAlertaInterna = false, onCerrarAcordeon }) => {
   const [nombres, setNombres] = useState('')
   const [apellidos, setApellidos] = useState('')
   const [mensaje, setMensaje] = useState(null)
@@ -32,9 +32,6 @@ const BuscadorNombresApellidos = ({ label, onClienteSeleccionado, onCuentaSelecc
   const [resultados, setResultados] = useState([])
   const [clienteEncontrado, setClienteEncontrado] = useState(null)
   const [clienteResaltado, setClienteResaltado] = useState(null)
-
-  const [cuentaSeleccionadaId, setCuentaSeleccionadaId] = useState('')
-  const [billeteraSeleccionadaId, setBilleteraSeleccionadaId] = useState('')
 
   const { token } = useSession()
 
@@ -55,8 +52,6 @@ const BuscadorNombresApellidos = ({ label, onClienteSeleccionado, onCuentaSelecc
     setClienteEncontrado(null)
     setClienteResaltado(null)
     setMensaje(null)
-    setCuentaSeleccionadaId('')
-    setBilleteraSeleccionadaId('')
   }
 
   const handleBuscar = async () => {
@@ -95,45 +90,13 @@ const BuscadorNombresApellidos = ({ label, onClienteSeleccionado, onCuentaSelecc
     setClienteEncontrado(cliente)
     setResultados([]) // Limpiamos la lista una vez seleccionado
     setMensaje(null) // Quitamos el mensaje porque lo mostramos destacado arriba
-    setCuentaSeleccionadaId('')
-    setBilleteraSeleccionadaId('')
-
-    if (onClienteSeleccionado) {
-      onClienteSeleccionado(cliente)
+    if (onCerrarAcordeon) {
+      onCerrarAcordeon()
     }
   }
 
-  const handleCuentaChange = (e) => {
-    const id = e.target.value
-    setCuentaSeleccionadaId(id)
-    if (id) {
-      setBilleteraSeleccionadaId('') // exclusión mutua
-      if (onBilleteraSeleccionada) onBilleteraSeleccionada(null)
-    }
-    if (onCuentaSeleccionada) onCuentaSeleccionada(id || null)
-  }
-
-  const handleBilleteraChange = (e) => {
-    const id = e.target.value
-    setBilleteraSeleccionadaId(id)
-    if (id) {
-      setCuentaSeleccionadaId('') // exclusión mutua
-      if (onCuentaSeleccionada) onCuentaSeleccionada(null)
-    }
-    if (onBilleteraSeleccionada) onBilleteraSeleccionada(id || null)
-  }
-
-  const getCuentaDetalle = () => {
-    if (!cuentaSeleccionadaId || !clienteEncontrado?.cuentas) return null
-    const c = clienteEncontrado.cuentas.find(x => x.id_cuenta === cuentaSeleccionadaId)
-    return c ? `Cuenta: ${c.abreviatura_banco} - ${c.numero_cuenta}` : null
-  }
-
-  const getBilleteraDetalle = () => {
-    if (!billeteraSeleccionadaId || !clienteEncontrado?.billeteras) return null
-    const b = clienteEncontrado.billeteras.find(x => x.id_billetera_digital === billeteraSeleccionadaId)
-    return b ? `Billetera: ${b.nombre_billetera} - ${b.numero_telefono}` : null
-  }
+  const getCuentaDetalle = () => null
+  const getBilleteraDetalle = () => null
 
   return (
     <div className="mb-1">
@@ -158,21 +121,29 @@ const BuscadorNombresApellidos = ({ label, onClienteSeleccionado, onCuentaSelecc
           </CButton>
         </CInputGroup>
       ) : (
-        <div className="d-flex align-items-stretch mb-1 gap-2">
-           <div className="form-control bg-light flex-grow-1 d-flex flex-column py-2 border-success">
-             <span className="fw-bold fs-6 text-dark m-0 lh-1">{clienteEncontrado.nombres} {clienteEncontrado.apellidos}</span>
-             <span className="small text-muted mt-1 lh-1">{clienteEncontrado.tipo_documento}: {clienteEncontrado.numero_documento}</span>
-             {getCuentaDetalle() && (
-               <span className="small fw-bold text-primary mt-1 lh-1">{getCuentaDetalle()}</span>
-             )}
-             {getBilleteraDetalle() && (
-               <span className="small fw-bold text-primary mt-1 lh-1">{getBilleteraDetalle()}</span>
-             )}
-           </div>
-           <CButton type="button" color="danger" variant="outline" onClick={resetResultados}>
-            Cambiar
-          </CButton>
-        </div>
+        !ocultarAlertaInterna ? (
+          <div className="d-flex align-items-stretch mb-1 gap-2">
+             <div className="form-control bg-light flex-grow-1 d-flex flex-column py-2 border-success">
+               <span className="fw-bold fs-6 text-dark m-0 lh-1">{clienteEncontrado.nombres} {clienteEncontrado.apellidos}</span>
+               <span className="small text-muted mt-1 lh-1">{clienteEncontrado.tipo_documento}: {clienteEncontrado.numero_documento}</span>
+               {getCuentaDetalle() && (
+                 <span className="small fw-bold text-primary mt-1 lh-1">{getCuentaDetalle()}</span>
+               )}
+               {getBilleteraDetalle() && (
+                 <span className="small fw-bold text-primary mt-1 lh-1">{getBilleteraDetalle()}</span>
+               )}
+             </div>
+             <CButton type="button" color="danger" variant="outline" onClick={resetResultados}>
+              Cambiar
+            </CButton>
+          </div>
+        ) : (
+          <div className="d-flex align-items-center mb-1 gap-2">
+            <CButton type="button" color="danger" variant="outline" size="sm" onClick={resetResultados}>
+              Cambiar Cliente Seleccionado
+            </CButton>
+          </div>
+        )
       )}
 
       {/* Lista de resultados */}
@@ -196,53 +167,17 @@ const BuscadorNombresApellidos = ({ label, onClienteSeleccionado, onCuentaSelecc
         </CListGroup>
       )}
 
-      {/* MOSTRAMOS SELECTS SOLO SI ENCONTRAMOS AL CLIENTE */}
-      {clienteEncontrado && (
-        <div className="mt-1 w-100">
-          {/* Cuentas */}
-          {onCuentaSeleccionada && clienteEncontrado.cuentas && clienteEncontrado.cuentas.length > 0 && (
-            <div className="mb-1">
-              <CFormSelect size="sm" value={cuentaSeleccionadaId} onChange={handleCuentaChange}>
-                <option value="">Seleccione una cuenta (Opcional)</option>
-                {clienteEncontrado.cuentas.map((cuenta) => (
-                  <option key={cuenta.id_cuenta} value={cuenta.id_cuenta}>
-                    {cuenta.abreviatura_banco} - {cuenta.numero_cuenta}
-                  </option>
-                ))}
-              </CFormSelect>
-            </div>
-          )}
-
-          {/* Billeteras */}
-          {onBilleteraSeleccionada && clienteEncontrado.billeteras && clienteEncontrado.billeteras.length > 0 && (
-            <div className="mb-1 mt-1">
-              <CFormSelect size="sm" value={billeteraSeleccionadaId} onChange={handleBilleteraChange}>
-                <option value="">Seleccione una billetera (Opcional)</option>
-                {clienteEncontrado.billeteras.map((billetera) => (
-                  <option key={billetera.id_billetera_digital} value={billetera.id_billetera_digital}>
-                    {billetera.nombre_billetera} - {billetera.numero_telefono}
-                  </option>
-                ))}
-              </CFormSelect>
-            </div>
-          )}
-          {(onCuentaSeleccionada || onBilleteraSeleccionada) && (
-            <div className="mt-1 text-end">
-              <CButton color="info" size="sm" variant="outline" onClick={() => setModalVisible(true)}>
-                + Agregar Cuenta/Billetera
-              </CButton>
-            </div>
-          )}
-        </div>
-      )}
+      {/* SECCIÓN SELECTS ELIMINADA */}
 
       {/* Mensajes */}
       {mensaje && (
         <div className="mt-1">
           {mensaje.tipo === 'success' ? (
-            <CAlert color="success" className="p-1 px-2 mb-0 small">
-              {mensaje.texto}
-            </CAlert>
+            !ocultarAlertaInterna && (
+              <CAlert color="success" className="p-1 px-2 mb-0 small">
+                {mensaje.texto}
+              </CAlert>
+            )
           ) : (
             <div className="d-flex align-items-center gap-2">
               <CAlert color="warning" className="p-1 px-2 mb-0 flex-grow-1 small">

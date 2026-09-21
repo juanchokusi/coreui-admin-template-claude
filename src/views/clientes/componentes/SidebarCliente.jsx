@@ -472,7 +472,7 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
                 className="d-flex justify-content-between align-items-center mb-1 p-2 rounded bg-light border"
               >
                 <span className="fw-semibold small">
-                  {b.billetera ? b.billetera.toUpperCase() : 'BILLETERA'}-{b.numero_telefono}
+                  {(b.nombre_billetera || b.billetera || 'BILLETERA').toUpperCase()}-{b.numero_telefono}
                 </span>
                 <CButton
                   color="danger"
@@ -572,7 +572,7 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
                       ...formData,
                       billeteras: [
                         ...(formData.billeteras || []),
-                        { ...tempBilletera, billetera: nombreBilletera },
+                        { ...tempBilletera, nombre_billetera: nombreBilletera, billetera: nombreBilletera },
                       ],
                     })
                     // 3. Limpiamos el temporal para poder agregar otro
@@ -600,7 +600,7 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
                 className="d-flex justify-content-between align-items-center mb-1 p-2 rounded bg-light border"
               >
                 <span className="fw-semibold small">
-                  {c.banco ? c.banco.toUpperCase() : 'BANCO'}-{c.numero_cuenta}
+                  {(c.abreviatura_banco || c.banco || 'BANCO').toUpperCase()}-{c.numero_cuenta}
                 </span>
                 <CButton
                   color="danger"
@@ -689,7 +689,7 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
 
                     setFormData({
                       ...formData,
-                      cuentas: [...(formData.cuentas || []), { ...tempCuenta, banco: nombreBanco }],
+                      cuentas: [...(formData.cuentas || []), { ...tempCuenta, abreviatura_banco: nombreBanco, banco: nombreBanco }],
                     })
                     setTempCuenta({ numero_cuenta: '', id_banco: '' })
                   }}

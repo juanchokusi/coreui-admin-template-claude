@@ -328,8 +328,8 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
                 key={index}
                 className="d-flex justify-content-between align-items-center mb-1 p-1 px-2 rounded border"
               >
-                <span className="small">
-                  {b.numero_telefono} {b.banco && `- ${b.banco}`}
+                <span className="fw-semibold small">
+                  {(b.nombre_billetera || b.banco || 'BILLETERA').toUpperCase()}-{b.numero_telefono}
                 </span>
                 <CButton
                   color="danger"
@@ -417,8 +417,9 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
                     }
 
                     // Buscamos el nombre de la billetera
-                    const billObj = billeterasList.find((b) => b.id_billetera === tempBilletera.id_billetera)
-                    const nuevaBilletera = { ...tempBilletera, banco: billObj?.nombre }
+                    const billObj = billeterasList.find((b) => String(b.id_billetera) === String(tempBilletera.id_billetera))
+                    const nombreBilletera = billObj ? billObj.nombre : ''
+                    const nuevaBilletera = { ...tempBilletera, nombre_billetera: nombreBilletera, banco: nombreBilletera }
 
                     setBilleteras([...billeteras, nuevaBilletera])
                     setTempBilletera({ numero_telefono: '', id_billetera: '' }) // Limpiamos el temporal
@@ -441,8 +442,8 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
                 key={index}
                 className="d-flex justify-content-between align-items-center mb-1 p-1 px-2 rounded border"
               >
-                <span className="small">
-                  {c.numero_cuenta} {c.banco && `- ${c.banco}`}
+                <span className="fw-semibold small">
+                  {(c.abreviatura_banco || c.banco || 'BANCO').toUpperCase()}-{c.numero_cuenta}
                 </span>
                 <CButton
                   color="danger"
@@ -472,7 +473,7 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
                     <option value="">Seleccione Banco...</option>
                     {bancosList.map((b) => (
                       <option key={b.id_banco} value={b.id_banco}>
-                        {b.nombre}
+                        {b.abreviatura}
                       </option>
                     ))}
                   </CFormSelect>
@@ -527,8 +528,9 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
                       return
                     }
 
-                    const bancoObj = bancosList.find((b) => b.id_banco === tempCuenta.id_banco)
-                    const nuevaCuenta = { ...tempCuenta, banco: bancoObj?.nombre }
+                    const bancoObj = bancosList.find((b) => String(b.id_banco) === String(tempCuenta.id_banco))
+                    const nombreBanco = bancoObj ? bancoObj.abreviatura : ''
+                    const nuevaCuenta = { ...tempCuenta, abreviatura_banco: nombreBanco, banco: nombreBanco }
 
                     setCuentas([...cuentas, nuevaCuenta])
                     setTempCuenta({ numero_cuenta: '', id_banco: '' })

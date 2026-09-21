@@ -50,6 +50,7 @@ import { AppHeaderDropdown } from './header/index'
 
 import { useSession } from '../hooks/useSession'
 import ModalSeleccionSucursal from '../views/remesas/componentes/ModalSeleccionSucursal'
+import { authService } from '../services/authService'
 
 /**
  * AppHeader functional component
@@ -69,12 +70,21 @@ const AppHeader = () => {
   const dispatch = useDispatch()
   const sidebarShow = useSelector((state) => state.sidebarShow)
 
-  const { sucursal, setSucursalSession, rol } = useSession()
+  const { token, sucursal, setSucursalSession, rol } = useSession()
   const canSelectBranch = rol === 'ADMIN' || rol === 'SUPERVISOR'
   const [modalSucursalVisible, setModalSucursalVisible] = useState(false)
 
-  const handleSucursalSelect = (suc) => {
-    setSucursalSession(suc.id_sucursal, suc.nombre)
+  const handleSucursalSelect = async (suc) => {
+    try {
+      if (token) {
+        await authService.seleccionarSucursal(token, suc.id_sucursal)
+      }
+      setSucursalSession(suc.id_sucursal, suc.nombre)
+      window.location.reload()
+    } catch (error) {
+      console.error('Error al cambiar sucursal en backend:', error)
+      setSucursalSession(suc.id_sucursal, suc.nombre)
+    }
   }
 
   useEffect(() => {

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import Select from 'react-select'
 import {
   CForm,
   CRow,
@@ -15,14 +16,19 @@ import {
   CModalTitle,
   CModalBody,
   CModalFooter,
-  CFormSwitch,
+  CAccordion,
+  CAccordionItem,
+  CAccordionHeader,
+  CAccordionBody,
+  CListGroup,
+  CListGroupItem,
 } from '@coreui/react'
 import BuscadorCliente from './BuscadorCliente'
-import BuscadorNombresApellidos from './BuscadorNombresApellidos'
+import ModalCreacionRapidaClientes from '../../clientes/componentes/ModalCreacionRapidaClientes'
 import { branchService } from '../../../services/branchService'
 import { remesasService } from '../../../services/remesasService'
 import { useSession } from '../../../hooks/useSession'
-import { isValidSalario, isPartialSalario, toUpperCaseText, formatATM } from '../../../utils/validaciones'
+import { isValidSalario, toUpperCaseText, formatATM } from '../../../utils/validaciones'
 
 const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
   // Estados para capturar los clientes seleccionados
@@ -30,8 +36,9 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
   const [beneficiario, setBeneficiario] = useState(null)
   
   // Keys para forzar el remounting y resetear los buscadores si son iguales
-  const [remitenteKey, setRemitenteKey] = useState(Date.now())
-  const [beneficiarioKey, setBeneficiarioKey] = useState(Date.now() + 1)
+  const [remitenteKey, setRemitenteKey] = useState(() => Date.now())
+  const [beneficiarioKey, setBeneficiarioKey] = useState(() => Date.now() + 1)
+  const [activeAccordionKeys, setActiveAccordionKeys] = useState([1, 2])
 
   // Estados para los datos de la remesa
   const [monto, setMonto] = useState('')
@@ -46,13 +53,11 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
   // Estados para cuentas/billeteras del beneficiario
   const [idCuentaCliente, setIdCuentaCliente] = useState(null)
   const [idBilleteraDigital, setIdBilleteraDigital] = useState(null)
+  const [metodoCobroConfirmado, setMetodoCobroConfirmado] = useState(false)
 
-  // Estados para alternar tipo de búsqueda
-  const [buscarRemitentePorNombre, setBuscarRemitentePorNombre] = useState(false)
-  const [buscarBeneficiarioPorNombre, setBuscarBeneficiarioPorNombre] = useState(false)
-
-  // Estado para el modal de resumen
+  // Estado para el modal
   const [modalResumenVisible, setModalResumenVisible] = useState(false)
+  const [modalClienteVisible, setModalClienteVisible] = useState(false)
   const [cargando, setCargando] = useState(false)
 
   // Extraemos el token y la sucursal actual de la sesión logueada
@@ -61,12 +66,10 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
 
   useEffect(() => {
     const cargarSucursales = async () => {
-      // Si no hay token de sesión, no llamamos al backend
       if (!token) return
 
       try {
         const sucursales = await branchService.listarSucursales(token)
-        // Filtramos para que no se pueda enviar dinero a la misma sucursal
         const filtradas = sucursales.filter((s) => s.id_sucursal !== SUCURSAL_ORIGEN_ID && s.activo)
         setSucursalesDisponibles(filtradas)
       } catch (error) {
@@ -76,7 +79,6 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
     cargarSucursales()
   }, [token, SUCURSAL_ORIGEN_ID])
 
-  // Funciones de Monto y Comisión
   const handleMontoChange = (e) => {
     const rawVal = e.target.value.replace(/\D/g, '')
     if (rawVal === '') {
@@ -125,46 +127,45 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
   const handleSetRemitente = (cliente) => {
     if (beneficiario && cliente && beneficiario.id_cliente === cliente.id_cliente) {
       setMensajeAlerta({ tipo: 'danger', texto: 'El Remitente y el Beneficiario no pueden ser la misma persona.' })
-      setRemitenteKey(Date.now()) // Resetea el componente
+      setRemitenteKey(Date.now())
     } else {
       setRemitente(cliente)
+      setActiveAccordionKeys(prev => prev.filter(k => k !== 2))
     }
   }
 
   const handleSetBeneficiario = (cliente) => {
     if (remitente && cliente && remitente.id_cliente === cliente.id_cliente) {
       setMensajeAlerta({ tipo: 'danger', texto: 'El Remitente y el Beneficiario no pueden ser la misma persona.' })
-      setBeneficiarioKey(Date.now()) // Resetea el componente
+      setBeneficiarioKey(Date.now())
     } else {
       setBeneficiario(cliente)
+      setIdCuentaCliente(null)
+      setIdBilleteraDigital(null)
+      setCanalCobro('EFECTIVO')
+      setMetodoCobroConfirmado(false)
     }
   }
 
   const handleGuardarRemesa = async (e) => {
-    e.preventDefault() // Evita que la página se recargue al enviar el formulario
+    e.preventDefault()
 
-    setMensajeAlerta(null) // Limpiar alerta anterior
+    setMensajeAlerta(null)
 
-    // VALIDACIONES
     if (!remitente || !beneficiario) {
-      setMensajeAlerta({
-        tipo: 'danger',
-        texto: 'Debes seleccionar un remitente y un beneficiario.',
-      })
+      setMensajeAlerta({ tipo: 'danger', texto: 'Debes seleccionar un remitente y un beneficiario.' })
+      return
+    }
+    if (!metodoCobroConfirmado) {
+      setMensajeAlerta({ tipo: 'danger', texto: 'Debes seleccionar un método de cobro (Efectivo, Cuenta o Billetera) para el beneficiario.' })
       return
     }
     if (!isValidSalario(monto) || Number(monto) <= 0) {
-      setMensajeAlerta({
-        tipo: 'danger',
-        texto: 'El monto ingresado no es válido. Debe ser un número mayor a 0.',
-      })
+      setMensajeAlerta({ tipo: 'danger', texto: 'El monto ingresado no es válido. Debe ser un número mayor a 0.' })
       return
     }
     if (!isValidSalario(comision) || Number(comision) < 0) {
-      setMensajeAlerta({
-        tipo: 'danger',
-        texto: 'La comisión ingresada no es válida. Debe ser un número mayor o igual a 0.',
-      })
+      setMensajeAlerta({ tipo: 'danger', texto: 'La comisión ingresada no es válida. Debe ser un número mayor o igual a 0.' })
       return
     }
     if (!sucursalDestino) {
@@ -172,27 +173,19 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
       return
     }
     if (canalCobro === 'CUENTA_BANCARIA' && !idCuentaCliente) {
-      setMensajeAlerta({
-        tipo: 'danger',
-        texto: 'Debes seleccionar una cuenta bancaria del beneficiario.',
-      })
+      setMensajeAlerta({ tipo: 'danger', texto: 'Debes seleccionar una cuenta bancaria del beneficiario.' })
       return
     }
     if (canalCobro === 'BILLETERA_DIGITAL' && !idBilleteraDigital) {
-      setMensajeAlerta({
-        tipo: 'danger',
-        texto: 'Debes seleccionar una billetera digital del beneficiario.',
-      })
+      setMensajeAlerta({ tipo: 'danger', texto: 'Debes seleccionar una billetera digital del beneficiario.' })
       return
     }
 
-    // Si todo está bien, mostramos el modal de resumen
     setModalResumenVisible(true)
   }
 
   const confirmarGuardarRemesa = async () => {
     setCargando(true)
-    // Estructuramos los datos para enviarlos al backend
     const payload = {
       id_remitente: remitente.id_cliente,
       id_beneficiario: beneficiario.id_cliente,
@@ -207,9 +200,7 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
     }
 
     try {
-      // Guardar en base de datos
       const respuesta = await remesasService.guardarRemesa(token, payload)
-
       const idRemesa = typeof respuesta === 'object' ? respuesta.id_remesa : respuesta
       const codigoRemesa = typeof respuesta === 'object' ? respuesta.codigo_remesa : null
 
@@ -220,37 +211,108 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
           : `¡Registrada con éxito! ID de Transacción: ${idRemesa}`,
       })
 
-      // Opcional: Aquí podríamos limpiar el formulario o redirigir al comprobante
       setMonto('')
       setComision('')
       setPorcentajeComision('CUSTOM')
       setObservaciones('')
-      // setRemitente(null)
-      // setBeneficiario(null)
 
       if (onGuardadoExitoso) {
         onGuardadoExitoso()
       }
 
-      // Limpiar datos
       setRemitente(null)
       setBeneficiario(null)
       setIdCuentaCliente(null)
       setIdBilleteraDigital(null)
       setCanalCobro('EFECTIVO')
+      setMetodoCobroConfirmado(false)
       setSucursalDestino('')
       setModalResumenVisible(false)
     } catch (error) {
       console.error('Error al guardar:', error)
-      setMensajeAlerta({
-        tipo: 'danger',
-        texto: 'Hubo un error al guardar la Giro: ' + error.message,
-      })
+      setMensajeAlerta({ tipo: 'danger', texto: 'Hubo un error al guardar el Giro: ' + error.message })
       setModalResumenVisible(false)
     } finally {
       setCargando(false)
     }
   }
+
+  const renderBeneficiarioConfirmado = () => {
+    if (!beneficiario) return null;
+    
+    let cuentaTxt = null;
+    if (canalCobro === 'CUENTA_BANCARIA' && idCuentaCliente && beneficiario.cuentas) {
+      const c = beneficiario.cuentas.find(x => String(x.id_cuenta) === String(idCuentaCliente))
+      if (c) cuentaTxt = `Cuenta Bancaria: ${c.abreviatura_banco} - ${c.numero_cuenta}`
+    }
+    
+    let billeteraTxt = null;
+    if (canalCobro === 'BILLETERA_DIGITAL' && idBilleteraDigital && beneficiario.billeteras) {
+      const b = beneficiario.billeteras.find(x => String(x.id_billetera_digital) === String(idBilleteraDigital))
+      if (b) billeteraTxt = `Billetera Digital: ${b.nombre_billetera} - ${b.numero_telefono}`
+    }
+    
+    let efectivoTxt = null;
+    if (canalCobro === 'EFECTIVO' && metodoCobroConfirmado) {
+      efectivoTxt = `Cobro en Efectivo (Ventanilla)`
+    }
+
+    return (
+      <CAlert color="success" className="p-2 mb-3 d-flex flex-column mt-2">
+        <div className="d-flex justify-content-between align-items-start">
+          <div>
+            <span className="small text-muted mb-1 d-block">Beneficiario seleccionado:</span>
+            <span className="fw-bold fs-6 text-dark">{beneficiario.razon_social || `${beneficiario.nombres} ${beneficiario.apellidos}`}</span>
+            <span className="small text-muted mb-1 d-block">{beneficiario.tipo_documento}: {beneficiario.numero_documento}</span>
+            {cuentaTxt && <span className="small fw-bold text-dark d-block">{cuentaTxt}</span>}
+            {billeteraTxt && <span className="small fw-bold text-dark d-block">{billeteraTxt}</span>}
+            {efectivoTxt && <span className="small fw-bold text-dark d-block">{efectivoTxt}</span>}
+          </div>
+          <div className="d-flex flex-column gap-1">
+            {metodoCobroConfirmado && (
+              <CButton color="warning" variant="outline" size="sm" onClick={() => setMetodoCobroConfirmado(false)}>
+                Cambiar
+              </CButton>
+            )}
+            <CButton color="danger" variant="outline" size="sm" onClick={() => {
+              setBeneficiario(null)
+              setIdCuentaCliente(null)
+              setIdBilleteraDigital(null)
+              setCanalCobro('EFECTIVO')
+              setMetodoCobroConfirmado(false)
+            }}>
+              Quitar
+            </CButton>
+          </div>
+        </div>
+      </CAlert>
+    )
+  }
+
+  const renderRemitenteConfirmado = () => {
+    if (!remitente) return null;
+    return (
+      <CAlert color="success" className="p-2 mb-3 d-flex flex-column mt-2">
+        <div className="d-flex justify-content-between align-items-start">
+          <div>
+            <span className="small text-muted mb-1 d-block">Remitente seleccionado:</span>
+            <span className="fw-bold fs-6 text-dark">{remitente.razon_social || `${remitente.nombres} ${remitente.apellidos}`}</span>
+            <span className="small text-muted mb-1 d-block">{remitente.tipo_documento}: {remitente.numero_documento}</span>
+          </div>
+          <CButton color="danger" variant="outline" size="sm" onClick={() => {
+            setRemitente(null)
+            setActiveAccordionKeys(prev => Array.from(new Set([...prev, 2])))
+          }}>Quitar</CButton>
+        </div>
+      </CAlert>
+    )
+  }
+
+  const sucursalesOptions = sucursalesDisponibles.map((sucursal) => ({
+    value: sucursal.id_sucursal,
+    label: sucursal.nombre,
+    direccion: sucursal.direccion,
+  }));
 
   return (
     <CForm onSubmit={handleGuardarRemesa}>
@@ -259,116 +321,143 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
           {mensajeAlerta.texto}
         </CAlert>
       )}
-      {/* SECCIÓN 1: Actores de la remesa */}
       <h6 className="text-medium-emphasis mb-2">1. Datos de los Clientes</h6>
-      <CCard className="mb-2">
-        <CCardBody className="py-2">
-          {/* Buscar Beneficiario (AHORA PRIMERO) */}
-          <div className="d-flex justify-content-end mb-1">
-            <CFormSwitch
-              label="Búsqueda avanzada por nombres"
-              checked={buscarBeneficiarioPorNombre}
-              onChange={() => setBuscarBeneficiarioPorNombre(!buscarBeneficiarioPorNombre)}
-            />
-          </div>
-          {!buscarBeneficiarioPorNombre ? (
+      
+      <CAccordion alwaysOpen activeItemKey={activeAccordionKeys} className="mb-3 border rounded">
+        <CAccordionItem itemKey={1}>
+          <CAccordionHeader>
+            <div className="d-flex justify-content-between align-items-center w-100 me-3">
+              <span>Buscar Beneficiario</span>
+              <CButton 
+                color="info" 
+                size="sm" 
+                variant="outline" 
+                disabled={!beneficiario}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setModalClienteVisible(true);
+                }}
+              >
+                + Agregar cuenta/billetera
+              </CButton>
+            </div>
+          </CAccordionHeader>
+          <CAccordionBody className="p-2 pt-3">
             <BuscadorCliente
               key={beneficiarioKey}
-              label="Buscar Beneficiario"
+              label=""
+              ocultarAlertaInterna={true}
+              onCerrarAcordeon={() => {}}
               onClienteSeleccionado={handleSetBeneficiario}
-              onCuentaSeleccionada={(id) => {
-                setIdCuentaCliente(id)
-                if (id) {
-                  setIdBilleteraDigital(null)
-                  setCanalCobro('CUENTA_BANCARIA')
-                } else if (!idBilleteraDigital) {
-                  setCanalCobro('EFECTIVO')
-                }
-              }}
-              onBilleteraSeleccionada={(id) => {
-                setIdBilleteraDigital(id)
-                if (id) {
-                  setIdCuentaCliente(null)
-                  setCanalCobro('BILLETERA_DIGITAL')
-                } else if (!idCuentaCliente) {
-                  setCanalCobro('EFECTIVO')
-                }
-              }}
             />
-          ) : (
-            <BuscadorNombresApellidos
-              key={beneficiarioKey}
-              label="Buscar Beneficiario"
-              onClienteSeleccionado={handleSetBeneficiario}
-              onCuentaSeleccionada={(id) => {
-                setIdCuentaCliente(id)
-                if (id) {
-                  setIdBilleteraDigital(null)
-                  setCanalCobro('CUENTA_BANCARIA')
-                } else if (!idBilleteraDigital) {
-                  setCanalCobro('EFECTIVO')
-                }
-              }}
-              onBilleteraSeleccionada={(id) => {
-                setIdBilleteraDigital(id)
-                if (id) {
-                  setIdCuentaCliente(null)
-                  setCanalCobro('BILLETERA_DIGITAL')
-                } else if (!idCuentaCliente) {
-                  setCanalCobro('EFECTIVO')
-                }
-              }}
-            />
-          )}
+            {renderBeneficiarioConfirmado()}
 
-          <hr className="my-2" />
+            {beneficiario && !metodoCobroConfirmado && (
+              <div className="mt-3 bg-light p-2 rounded border">
+                <h6 className="small fw-bold">Seleccione un método de cobro:</h6>
+                {(!beneficiario.cuentas || beneficiario.cuentas.length === 0) && (!beneficiario.billeteras || beneficiario.billeteras.length === 0) ? (
+                  <CAlert color="info" className="mb-2 small text-center p-2">
+                    El cliente no tiene cuentas ni billeteras registradas. Seleccione "Cobro en Efectivo" o agregue una cuenta.
+                  </CAlert>
+                ) : null}
+                <CListGroup className="small">
+                  <CListGroupItem 
+                    component="button"
+                    type="button"
+                    onClick={() => {
+                      setIdCuentaCliente(null);
+                      setIdBilleteraDigital(null);
+                      setCanalCobro('EFECTIVO');
+                      setMetodoCobroConfirmado(true);
+                      setActiveAccordionKeys(prev => Array.from(new Set([...prev.filter(k => k !== 1), 2])));
+                    }}
+                  >
+                    <strong>Cobro en Efectivo (Ventanilla)</strong>
+                  </CListGroupItem>
+                  {beneficiario.cuentas && beneficiario.cuentas.map(cuenta => (
+                    <CListGroupItem 
+                      key={cuenta.id_cuenta}
+                      component="button"
+                      type="button"
+                      onClick={() => {
+                        setIdCuentaCliente(cuenta.id_cuenta);
+                        setIdBilleteraDigital(null);
+                        setCanalCobro('CUENTA_BANCARIA');
+                        setMetodoCobroConfirmado(true);
+                        setActiveAccordionKeys(prev => Array.from(new Set([...prev.filter(k => k !== 1), 2])));
+                      }}
+                    >
+                      <div><strong>Cuenta Bancaria:</strong> {cuenta.abreviatura_banco} - {cuenta.numero_cuenta}</div>
+                    </CListGroupItem>
+                  ))}
+                  {beneficiario.billeteras && beneficiario.billeteras.map(billetera => (
+                    <CListGroupItem 
+                      key={billetera.id_billetera_digital}
+                      component="button"
+                      type="button"
+                      onClick={() => {
+                        setIdBilleteraDigital(billetera.id_billetera_digital);
+                        setIdCuentaCliente(null);
+                        setCanalCobro('BILLETERA_DIGITAL');
+                        setMetodoCobroConfirmado(true);
+                        setActiveAccordionKeys(prev => Array.from(new Set([...prev.filter(k => k !== 1), 2])));
+                      }}
+                    >
+                      <div><strong>Billetera Digital:</strong> {billetera.nombre_billetera} - {billetera.numero_telefono}</div>
+                    </CListGroupItem>
+                  ))}
+                </CListGroup>
+              </div>
+            )}
+          </CAccordionBody>
+        </CAccordionItem>
 
-          {/* Buscar Remitente (AHORA SEGUNDO) */}
-          <div className="d-flex justify-content-end mb-1">
-            <CFormSwitch
-              label="Búsqueda avanzada por nombres"
-              checked={buscarRemitentePorNombre}
-              onChange={() => setBuscarRemitentePorNombre(!buscarRemitentePorNombre)}
-            />
-          </div>
-          {!buscarRemitentePorNombre ? (
+        <CAccordionItem itemKey={2}>
+          <CAccordionHeader>Buscar Remitente</CAccordionHeader>
+          <CAccordionBody className="p-2 pt-3">
             <BuscadorCliente
               key={remitenteKey}
-              label="Buscar Remitente"
+              label=""
+              ocultarAlertaInterna={true}
+              onCerrarAcordeon={() => setActiveAccordionKeys(prev => prev.filter(k => k !== 2))}
               onClienteSeleccionado={handleSetRemitente}
             />
-          ) : (
-            <BuscadorNombresApellidos
-              key={remitenteKey}
-              label="Buscar Remitente"
-              onClienteSeleccionado={handleSetRemitente}
-            />
-          )}
-        </CCardBody>
-      </CCard>
+            {renderRemitenteConfirmado()}
+          </CAccordionBody>
+        </CAccordionItem>
+      </CAccordion>
 
-      {/* SECCIÓN 2: Detalles de la operación */}
+      <ModalCreacionRapidaClientes
+        visible={modalClienteVisible}
+        setVisible={setModalClienteVisible}
+        clienteExistente={beneficiario}
+        onGuardar={(clienteActualizado) => {
+          setBeneficiario(clienteActualizado)
+        }}
+      />
+
       <h6 className="text-medium-emphasis mb-1 mt-2">2. Detalles del Giro</h6>
       
-      {/* Sucursal Destino */}
       <CRow className="mb-2">
         <CCol xs={12}>
-          <CFormSelect
-            label={<span className="small fw-bold">Sucursal de Destino</span>}
-            size="sm"
-            value={sucursalDestino}
-            onChange={(e) => setSucursalDestino(e.target.value)}
-            required
-          >
-            <option value="">Seleccione una sucursal...</option>
-            {sucursalesDisponibles.map((sucursal) => (
-              <option key={sucursal.id_sucursal} value={sucursal.id_sucursal}>
-                {sucursal.nombre}
-              </option>
-            ))}
-          </CFormSelect>
+          <div className="mb-1">
+            <span className="small fw-bold">Sucursal de Destino</span>
+          </div>
+          <Select
+            options={sucursalesOptions}
+            value={sucursalesOptions.find(opt => opt.value === sucursalDestino)}
+            onChange={(selectedOption) => setSucursalDestino(selectedOption ? selectedOption.value : '')}
+            placeholder="Seleccione una sucursal..."
+            isClearable
+            isSearchable
+            styles={{
+              control: (base) => ({
+                ...base,
+                minHeight: '35px',
+              })
+            }}
+          />
 
-          {/* Tarjeta de sucursal seleccionada (Bloque destacado) */}
           {sucursalDestino && (
             <CCard className="mt-2 bg-light border-info" style={{ borderLeft: '4px solid #39f' }}>
               <CCardBody className="p-2 d-flex justify-content-between align-items-center">
@@ -389,7 +478,6 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
         </CCol>
       </CRow>
 
-      {/* Monto y Comisión */}
       <CRow className="mb-2 align-items-end">
         <CCol xs={4}>
           <CFormInput
@@ -429,23 +517,6 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
         </CCol>
       </CRow>
 
-      {/* Canal de Cobro */}
-      <CRow className="mb-2">
-        <CCol xs={12}>
-          <CFormSelect
-            label={<span className="small fw-bold">Canal de Cobro</span>}
-            size="sm"
-            value={canalCobro}
-            onChange={(e) => setCanalCobro(e.target.value)}
-          >
-            <option value="EFECTIVO">Efectivo (Ventanilla)</option>
-            <option value="CUENTA_BANCARIA">Depósito a Cuenta Bancaria</option>
-            <option value="BILLETERA_DIGITAL">Billetera Digital (Yape/Plin)</option>
-          </CFormSelect>
-        </CCol>
-      </CRow>
-
-      {/* Observaciones */}
       <CRow className="mb-3">
         <CCol xs={12}>
           <CFormTextarea
@@ -459,14 +530,12 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
         </CCol>
       </CRow>
 
-      {/* Botón de envío */}
       <div className="d-grid gap-2">
         <CButton type="submit" color="primary" size="lg">
           Revisar y Registrar Giro
         </CButton>
       </div>
 
-      {/* Modal de Resumen */}
       <CModal
         visible={modalResumenVisible}
         onClose={() => setModalResumenVisible(false)}

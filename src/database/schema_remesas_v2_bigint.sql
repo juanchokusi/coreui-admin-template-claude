@@ -196,7 +196,7 @@ create table turnos_cuenta_empresa (
 );
 comment on table turnos_cuenta_empresa is 'Historial de turnos de asignación para administrar los saldos iniciales y finales de una cuenta empresa por día/operador.';
 
-create table movimientos_cuenta_empresa (
+create table transacciones_cuenta_empresa (
     id_movimiento_cuenta bigint generated always as identity primary key,
     id_turno_cuenta bigint not null references turnos_cuenta_empresa(id_turno_cuenta),
     id_tipo_transaccion bigint not null references tipos_transaccion(id_tipo_transaccion),
@@ -294,15 +294,17 @@ create table remesas (
     monto           numeric(12,2) not null check (monto > 0),
     comision        numeric(12,2) not null default 0 check (comision >= 0),
     moneda          varchar(3) not null default 'PEN',
-    estado          estado_remesa not null default 'REGISTRADA',
     modo_entrega    modo_entrega_remesa not null,
     id_cuenta_cliente bigint references cuentas_cliente(id_cuenta_cliente),
     id_billetera_digital bigint references billeteras_digitales(id_billetera_digital),
-    observacion     varchar(200),
-    created_by bigint references empleados(id_empleado),
-    updated_by bigint references empleados(id_empleado),
-    created_at      timestamp not null default now(),
-    updated_at      timestamp not null default now()
+    nro_operacion    varchar(50),
+    observacion     varchar(500), -- Mensajes, Datos de pago(fecha, sucursales, cuenta, etc) y datos de la edicion (motivo, usuario, fecha, etc) de la remesa
+    creado_por bigint references empleados(id_empleado),
+    entregado_por bigint references empleados(id_empleado),
+    fecha_creacion timestamp not null default now(),
+    fecha_entrega  timestamp,
+    id_sucursal_entrega bigint references sucursales(id_sucursal),
+    estado          estado_remesa not null default 'REGISTRADA'
 );
 comment on table remesas is 'Transacciones de giros de dinero entre sucursales para ser cobrados por beneficiarios.';
 

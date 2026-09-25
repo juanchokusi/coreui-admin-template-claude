@@ -25,6 +25,7 @@ create type origen_pago_remesa as enum ('EFECTIVO','AGENTE','ASOCIADO');
 create type modo_entrega_remesa as enum ('EFECTIVO','CUENTA_BANCARIA','BILLETERA_DIGITAL');
 create type estado_asignacion as enum ('ACTIVO','INACTIVO');
 create type estado_remesa as enum ('REGISTRADA','COBRADA','ANULADA');
+create type estado_transaccion as enum ('ACTIVO','ANULADO');
 
 -- ----------------------------------------------------------------------------
 -- 2) MÓDULOS COMUNES Y CATÁLOGOS
@@ -197,16 +198,24 @@ create table turnos_cuenta_empresa (
 comment on table turnos_cuenta_empresa is 'Historial de turnos de asignación para administrar los saldos iniciales y finales de una cuenta empresa por día/operador.';
 
 create table transacciones_cuenta_empresa (
-    id_movimiento_cuenta bigint generated always as identity primary key,
+    id_transaccion_cuenta bigint generated always as identity primary key,
     id_turno_cuenta bigint not null references turnos_cuenta_empresa(id_turno_cuenta),
     id_tipo_transaccion bigint not null references tipos_transaccion(id_tipo_transaccion),
+    id_remesa       bigint references remesas(id_remesa),
+    fecha           timestamp,
+    nro_cuenta      varchar(50),
+    nro_cuenta_dest varchar(50),
+    nro_operacion   varchar(50),
     naturaleza      naturaleza_movimiento not null,
-    monto           numeric(12,2) not null check (monto > 0),
-    referencia      varchar(100),
+    monto_ing       numeric(12,2),
+    monto_sal       numeric(12,2),
+    nro_movs        smallint,
+    observacion     varchar(100),
+    estado          estado_transaccion not null default 'ACTIVO',
     created_by bigint references empleados(id_empleado),
     created_at      timestamp not null default now()
 );
-comment on table movimientos_cuenta_empresa is 'Transacciones detalladas de la cuenta de la empresa (transferencias, depósitos) durante un turno.';
+comment on table transacciones_cuenta_empresa is 'Transacciones detalladas de la cuenta de la empresa (transferencias, depósitos) durante un turno.';
 
 /* tabla para registrar la asignacion de cuentas_empresa empleados */
 create table asignacion_cuenta_empleado(

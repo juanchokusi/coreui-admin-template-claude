@@ -306,14 +306,11 @@ create table remesas (
     modo_entrega    modo_entrega_remesa not null,
     id_cuenta_cliente bigint references cuentas_cliente(id_cuenta_cliente),
     id_billetera_digital bigint references billeteras_digitales(id_billetera_digital),
-    nro_operacion    varchar(50),
-    observacion     varchar(500), -- Mensajes, Datos de pago(fecha, sucursales, cuenta, etc) y datos de la edicion (motivo, usuario, fecha, etc) de la remesa
-    creado_por bigint references empleados(id_empleado),
-    entregado_por bigint references empleados(id_empleado),
-    fecha_creacion timestamp not null default now(),
-    fecha_entrega  timestamp,
-    id_sucursal_entrega bigint references sucursales(id_sucursal),
-    estado          estado_remesa not null default 'REGISTRADA'
+    observacion     varchar(200),
+    created_by bigint references empleados(id_empleado),
+    updated_by bigint references empleados(id_empleado),
+    created_at      timestamp not null default now(),
+    updated_at      timestamp not null default now()
 );
 comment on table remesas is 'Transacciones de giros de dinero entre sucursales para ser cobrados por beneficiarios.';
 

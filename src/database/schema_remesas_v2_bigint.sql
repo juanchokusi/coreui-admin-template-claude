@@ -196,13 +196,13 @@ create table turnos_cuenta_empresa (
     updated_at      timestamp not null default now()
 );
 comment on table turnos_cuenta_empresa is 'Historial de turnos de asignación para administrar los saldos iniciales y finales de una cuenta empresa por día/operador.';
-
+-- 5.1) MÓDULO DE CUENTAS EMPRESA (ASOCIADOS)
 create table transacciones_cuenta_empresa (
     id_transaccion_cuenta bigint generated always as identity primary key,
     id_turno_cuenta bigint not null references turnos_cuenta_empresa(id_turno_cuenta),
     id_tipo_transaccion bigint not null references tipos_transaccion(id_tipo_transaccion),
     id_remesa       bigint references remesas(id_remesa),
-    fecha           timestamp,
+    fecha_tran      timestamp not null default now(),
     nro_cuenta      varchar(50),
     nro_cuenta_dest varchar(50),
     nro_operacion   varchar(50),
@@ -211,9 +211,12 @@ create table transacciones_cuenta_empresa (
     monto_sal       numeric(12,2),
     nro_movs        smallint,
     observacion     varchar(100),
-    estado          estado_transaccion not null default 'ACTIVO',
-    created_by bigint references empleados(id_empleado),
-    created_at      timestamp not null default now()
+    created_by      bigint references empleados(id_empleado),
+    created_at      timestamp not null default now(),
+    modificado_by  bigint references empleados(id_empleado),
+    modificado_en   timestamp not null default now(),
+    id_empresa      bigint not null references empresas(id_empresa),
+    estado          estado_transaccion not null default 'ACTIVO'
 );
 comment on table transacciones_cuenta_empresa is 'Transacciones detalladas de la cuenta de la empresa (transferencias, depósitos) durante un turno.';
 
@@ -229,11 +232,9 @@ create table asignacion_cuenta_empleado(
     updated_at      timestamp not null default now()
 );
 comment on table asignacion_cuenta_empleado is 'Asignación de cuentas empresa a empleados';
-
 -- ----------------------------------------------------------------------------
 -- 6) MÓDULO DE AGENCIA MULTIBANCARIA
 -- ----------------------------------------------------------------------------
-
 create table agentes_bancarios (
     id_agente       bigint generated always as identity primary key,
     nombre_agente   varchar(100) not null,
@@ -266,13 +267,24 @@ comment on table turnos_agente is 'Historial de aperturas y cierres de saldo de 
 
 create table transacciones_agente (
     id_transaccion_agente bigint generated always as identity primary key,
-    id_turno_agente bigint not null references turnos_agente(id_turno_agente),
+    id_turno_agente bigint not null references turnos_cuenta_empresa(id_turno_cuenta),
     id_tipo_transaccion bigint not null references tipos_transaccion(id_tipo_transaccion),
+    id_remesa       bigint references remesas(id_remesa),
+    fecha_tran      timestamp not null default now(),
+    nro_cuenta      varchar(50),
+    nro_cuenta_dest varchar(50),
+    nro_operacion   varchar(50),
     naturaleza      naturaleza_movimiento not null,
-    monto           numeric(12,2) not null check (monto > 0),
-    referencia      varchar(100),
-    created_by bigint references empleados(id_empleado),
-    created_at      timestamp not null default now()
+    monto_ing       numeric(12,2),
+    monto_sal       numeric(12,2),
+    nro_movs        smallint,
+    observacion     varchar(100),
+    created_by      bigint references empleados(id_empleado),
+    created_at      timestamp not null default now(),
+    modificado_by  bigint references empleados(id_empleado),
+    modificado_en   timestamp not null default now(),
+    id_empresa      bigint not null references empresas(id_empresa),
+    estado          estado_transaccion not null default 'ACTIVO'
 );
 comment on table transacciones_agente is 'Registro de operaciones realizadas a través del agente bancario (retiros, depósitos, pagos de servicio).';
 

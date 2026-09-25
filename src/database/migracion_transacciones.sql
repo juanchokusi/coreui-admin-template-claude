@@ -15,6 +15,12 @@ ALTER TABLE transacciones_cuenta_empresa
 ALTER TABLE transacciones_cuenta_empresa 
     RENAME COLUMN referencia TO observacion;
 
+ALTER TABLE transacciones_cuenta_empresa 
+    RENAME COLUMN created_by TO creado_por;
+
+ALTER TABLE transacciones_cuenta_empresa 
+    RENAME COLUMN created_at TO creado_en;
+
 -- 3. Quitar el constraint (si lo tenía) del campo monto_ing y permitir nulos
 ALTER TABLE transacciones_cuenta_empresa 
     DROP CONSTRAINT IF EXISTS transacciones_cuenta_empresa_monto_check;
@@ -25,13 +31,16 @@ ALTER TABLE transacciones_cuenta_empresa
 -- 4. Agregar las nuevas columnas
 ALTER TABLE transacciones_cuenta_empresa
     ADD COLUMN id_remesa bigint REFERENCES remesas(id_remesa),
-    ADD COLUMN fecha timestamp,
+    ADD COLUMN fecha timestamp NOT NULL DEFAULT now(),
     ADD COLUMN nro_cuenta varchar(50),
     ADD COLUMN nro_cuenta_dest varchar(50),
     ADD COLUMN nro_operacion varchar(50),
     ADD COLUMN monto_sal numeric(12,2),
     ADD COLUMN nro_movs smallint,
-    ADD COLUMN estado estado_transaccion NOT NULL DEFAULT 'ACTIVO';
+    ADD COLUMN estado estado_transaccion NOT NULL DEFAULT 'ACTIVO',
+    ADD COLUMN modificado_por bigint REFERENCES empleados(id_empleado),
+    ADD COLUMN modificado_en timestamp NOT NULL DEFAULT now(),
+    ADD COLUMN id_empresa bigint REFERENCES empresas(id_empresa);
 
 -- 5. Actualizar el comentario de la tabla (corrección del nombre)
 COMMENT ON TABLE transacciones_cuenta_empresa IS 'Transacciones detalladas de la cuenta de la empresa (transferencias, depósitos) durante un turno.';

@@ -1,10 +1,11 @@
 import React, { useState } from 'react'
-import { buscarCliente, buscarClientesPorNombreYApellido, buscarClienteCompleto } from '../../../services/clientesService'
+import AutoDismissAlert from '../../../components/common/AutoDismissAlert'
+import {
+  buscarCliente, buscarClientesPorNombreYApellido, buscarClienteCompleto } from '../../../services/clientesService'
 import {
   CInputGroup,
   CFormInput,
   CButton,
-  CAlert,
   CFormSelect,
   CSpinner,
   CFormLabel,
@@ -244,7 +245,7 @@ const BuscadorCliente = ({
         <div className="mt-1">
           {mensaje.tipo === 'success' ? (
             !ocultarAlertaInterna && (
-              <CAlert color="success" className="p-2 mb-0 d-flex flex-column">
+              <AutoDismissAlert color="success" className="p-2 mb-0 d-flex flex-column">
                 <span className="small text-muted mb-1">Cliente seleccionado:</span>
                 <span className="fw-bold fs-6 text-dark">{mensaje.nombre}</span>
                 <span className="small text-muted mb-1">{tipoDocumentoTexto(tipoBusqueda)}: {mensaje.documento}</span>
@@ -254,13 +255,13 @@ const BuscadorCliente = ({
                 {getBilleteraDetalle() && (
                   <span className="small fw-bold text-primary">{getBilleteraDetalle()}</span>
                 )}
-              </CAlert>
+              </AutoDismissAlert>
             )
           ) : (
             <div className="d-flex align-items-center gap-2">
-              <CAlert color="warning" className="p-1 px-2 mb-0 flex-grow-1 small">
+              <AutoDismissAlert color="warning" className="p-1 px-2 mb-0 flex-grow-1 small">
                 {mensaje.texto}
-              </CAlert>
+              </AutoDismissAlert>
               <CButton color="primary" size="sm" onClick={() => setModalVisible(true)}>
                 + Crear Nuevo
               </CButton>

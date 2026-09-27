@@ -8,7 +8,6 @@ import {
   CFormLabel,
   CFormInput,
   CFormSelect,
-  CAlert,
   CRow,
   CCol,
   CButton,
@@ -39,6 +38,7 @@ import {
 import { useSession } from '../../../hooks/useSession'
 import { supabase } from '../../../services/supabase'
 import { toUpperCaseText } from '../../../utils/validaciones'
+import AutoDismissAlert from '../../../components/common/AutoDismissAlert'
 
 // Recibimos "props" desde el padre (AdminClientes)
 const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData, error }) => {
@@ -255,19 +255,19 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
       </COffcanvasHeader>
       <COffcanvasBody>
         {(error || localError) && (
-          <CAlert color="danger" dismissible onClose={() => setLocalError('')}>
+          <AutoDismissAlert color="danger" dismissible onClose={() => setLocalError('')}>
             {error || localError}
-          </CAlert>
+          </AutoDismissAlert>
         )}
         {localWarning && (
-          <CAlert color="warning" dismissible onClose={() => setLocalWarning('')}>
+          <AutoDismissAlert color="warning" dismissible onClose={() => setLocalWarning('')}>
             {localWarning}
-          </CAlert>
+          </AutoDismissAlert>
         )}
         {localSuccess && (
-          <CAlert color="success" dismissible onClose={() => setLocalSuccess('')}>
+          <AutoDismissAlert color="success" dismissible onClose={() => setLocalSuccess('')}>
             {localSuccess}
-          </CAlert>
+          </AutoDismissAlert>
         )}
 
         <CForm className="small">

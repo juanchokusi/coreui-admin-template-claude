@@ -11,7 +11,6 @@ import {
   CInputGroup,
   CInputGroupText,
   CRow,
-  CAlert,
   CSpinner,
 } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
@@ -19,6 +18,7 @@ import { cilLockLocked, cilUser, cilFingerprint, cilShieldAlt, cilCreditCard } f
 import { authService } from '../../../services/authService'
 import { useSession } from '../../../hooks/useSession'
 import { isValidDNI, isValidEmployeeCode } from '../../../utils/validaciones'
+import AutoDismissAlert from '../../../components/common/AutoDismissAlert'
 
 const EyeIcon = () => (
   <svg
@@ -244,7 +244,7 @@ const Login = () => {
                 </div>
 
                 {error && (
-                  <CAlert
+                  <AutoDismissAlert
                     color="danger"
                     className="py-2 border-0 rounded-3 text-white"
                     style={{
@@ -253,11 +253,11 @@ const Login = () => {
                     }}
                   >
                     {error}
-                  </CAlert>
+                  </AutoDismissAlert>
                 )}
 
                 {success && (
-                  <CAlert
+                  <AutoDismissAlert
                     color="success"
                     className="py-2 border-0 rounded-3 text-white"
                     style={{
@@ -266,7 +266,7 @@ const Login = () => {
                     }}
                   >
                     {success}
-                  </CAlert>
+                  </AutoDismissAlert>
                 )}
 
                 <CForm onSubmit={handleLogin}>

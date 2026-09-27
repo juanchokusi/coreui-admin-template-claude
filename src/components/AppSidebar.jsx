@@ -18,7 +18,7 @@ import {
   CFormLabel,
   CNavItem,
   CNavGroup,
-} from '@coreui/react'
+  } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
 import * as iconSet from '@coreui/icons'
 
@@ -31,6 +31,7 @@ import { sygnet } from 'src/assets/brand/sygnet'
 
 import { useSession } from '../hooks/useSession'
 import { authService } from '../services/authService'
+import AutoDismissAlert from './common/AutoDismissAlert'
 
 /**
  * AppSidebar functional component
@@ -61,6 +62,7 @@ const AppSidebar = () => {
   // Estados para controlar el modal de configuración de inactividad
   const [modalVisible, setModalVisible] = useState(false)
   const [timeoutInput, setTimeoutInput] = useState('10')
+  const [alertConfig, setAlertConfig] = useState({ visible: false, color: 'primary', message: '' })
 
   // Cargar el menú desde la base de datos al montar o cambiar el token
   useEffect(() => {
@@ -108,7 +110,7 @@ const AppSidebar = () => {
     e.preventDefault()
     const minutes = parseInt(timeoutInput, 10)
     if (isNaN(minutes) || minutes <= 0) {
-      alert('Por favor, ingrese un número de minutos válido mayor a 0.')
+      setAlertConfig({ visible: true, color: 'warning', message: 'Por favor, ingrese un número de minutos válido mayor a 0.' })
       return
     }
 
@@ -197,6 +199,11 @@ const AppSidebar = () => {
         </CModalHeader>
         <form onSubmit={handleSaveTimeout}>
           <CModalBody>
+            {alertConfig.visible && (
+              <AutoDismissAlert color={alertConfig.color} dismissible onClose={() => setAlertConfig({ ...alertConfig, visible: false })}>
+                {alertConfig.message}
+              </AutoDismissAlert>
+            )}
             <div className="mb-3">
               <CFormLabel htmlFor="inactivityTimeoutInput">
                 Tiempo de inactividad máximo (en minutos)

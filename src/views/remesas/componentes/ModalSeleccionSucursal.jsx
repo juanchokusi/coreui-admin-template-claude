@@ -9,13 +9,13 @@ import {
   CCol,
   CCard,
   CCardBody,
-  CSpinner,
-  CAlert
+  CSpinner
 } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
 import { cilBuilding } from '@coreui/icons'
 import { authService } from '../../../services/authService'
 import { useSession } from '../../../hooks/useSession'
+import AutoDismissAlert from '../../../components/common/AutoDismissAlert'
 
 const ModalSeleccionSucursal = ({ visible, setVisible, onSelect }) => {
   const [sucursales, setSucursales] = useState([])
@@ -69,7 +69,7 @@ const ModalSeleccionSucursal = ({ visible, setVisible, onSelect }) => {
         {loading ? (
           <div className="text-center my-4"><CSpinner color="primary" /></div>
         ) : error ? (
-          <CAlert color="danger">{error}</CAlert>
+          <AutoDismissAlert color="danger">{error}</AutoDismissAlert>
         ) : (
           <div style={{ maxHeight: '400px', overflowY: 'auto', overflowX: 'hidden' }}>
             <CRow className="g-3">

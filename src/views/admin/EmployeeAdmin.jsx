@@ -6,12 +6,6 @@ import {
   CCol,
   CRow,
   CButton,
-  CTable,
-  CTableHead,
-  CTableRow,
-  CTableHeaderCell,
-  CTableBody,
-  CTableDataCell,
   CBadge,
   CModal,
   CModalHeader,
@@ -23,7 +17,6 @@ import {
   CFormLabel,
   CFormSelect,
   CFormSwitch,
-  CAlert,
   CAvatar,
 } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
@@ -48,6 +41,7 @@ import {
   toUpperCaseText,
 } from '../../utils/validaciones'
 import { AvatarUpload } from '../../components/index'
+import AutoDismissAlert from '../../components/common/AutoDismissAlert'
 
 const EmployeeAdmin = () => {
   const { token } = useSession()
@@ -541,14 +535,14 @@ const EmployeeAdmin = () => {
           </CCardHeader>
           <CCardBody className="d-flex flex-column overflow-hidden">
             {error && (
-              <CAlert color="danger" dismissible onClose={() => setError('')}>
+              <AutoDismissAlert color="danger" dismissible onClose={() => setError('')}>
                 {error}
-              </CAlert>
+              </AutoDismissAlert>
             )}
             {success && (
-              <CAlert color="success" dismissible onClose={() => setSuccess('')}>
+              <AutoDismissAlert color="success" dismissible onClose={() => setSuccess('')}>
                 {success}
-              </CAlert>
+              </AutoDismissAlert>
             )}
             {/* Buscador */}
             <div className="mb-3 flex-shrink-0">
@@ -605,9 +599,9 @@ const EmployeeAdmin = () => {
         <CForm onSubmit={handleSubmitEmpleado}>
           <CModalBody>
             {error && (
-              <CAlert color="danger" dismissible onClose={() => setError('')}>
+              <AutoDismissAlert color="danger" dismissible onClose={() => setError('')}>
                 {error}
-              </CAlert>
+              </AutoDismissAlert>
             )}
 
             {/* 1. Información Personal */}
@@ -930,21 +924,23 @@ const EmployeeAdmin = () => {
         <CForm onSubmit={handleGuardarSucursales}>
           <CModalBody>
             {error && (
-              <CAlert color="danger" dismissible onClose={() => setError('')}>
+              <AutoDismissAlert color="danger" dismissible onClose={() => setError('')}>
                 {error}
-              </CAlert>
+              </AutoDismissAlert>
             )}
 
             {empleadoSeleccionado?.rol === 'ADMIN' && (
-              <CAlert color="info">
-                <strong>Nota:</strong> Los administradores tienen acceso a todas las sucursales por defecto. No es necesario asignarlas manualmente.
-              </CAlert>
+              <AutoDismissAlert color="info">
+                <strong>Nota:</strong> Los administradores tienen acceso a todas las sucursales por
+                defecto. No es necesario asignarlas manualmente.
+              </AutoDismissAlert>
             )}
 
             {empleadoSeleccionado?.rol === 'OPERADOR' && (
-              <CAlert color="warning">
-                <strong>Atención:</strong> A los operadores se les remueven las sucursales por defecto al cambiar de rol. Deberá asignarlas manualmente.
-              </CAlert>
+              <AutoDismissAlert color="warning">
+                <strong>Atención:</strong> A los operadores se les remueven las sucursales por
+                defecto al cambiar de rol. Deberá asignarlas manualmente.
+              </AutoDismissAlert>
             )}
 
             <CRow>
@@ -1043,7 +1039,11 @@ const EmployeeAdmin = () => {
             >
               Cancelar
             </CButton>
-            <CButton color="primary" type="submit" disabled={sucursalesDisponibles.length === 0 || empleadoSeleccionado?.rol === 'ADMIN'}>
+            <CButton
+              color="primary"
+              type="submit"
+              disabled={sucursalesDisponibles.length === 0 || empleadoSeleccionado?.rol === 'ADMIN'}
+            >
               Guardar Asignaciones
             </CButton>
           </CModalFooter>

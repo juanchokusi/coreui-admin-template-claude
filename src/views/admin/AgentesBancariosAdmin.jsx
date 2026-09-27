@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import {
+import AutoDismissAlert from '../../components/common/AutoDismissAlert'
   CCard,
   CCardBody,
   CCardHeader,
@@ -21,8 +22,7 @@ import {
   CFormSelect,
   CFormSwitch,
   CFormFeedback,
-  CAlert,
-} from '@coreui/react'
+  } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
 import { cilPencil } from '@coreui/icons'
 import { useSession } from '../../hooks/useSession'
@@ -210,13 +210,13 @@ const AgentesBancariosAdmin = () => {
   return (
     <>
       {alertConfig.visible && (
-        <CAlert
+        <AutoDismissAlert
           color={alertConfig.color}
           dismissible
           onClose={() => setAlertConfig({ ...alertConfig, visible: false })}
         >
           {alertConfig.message}
-        </CAlert>
+        </AutoDismissAlert>
       )}
       <CCard>
         <CCardHeader className="d-flex justify-content-between align-items-center">
@@ -296,7 +296,7 @@ const AgentesBancariosAdmin = () => {
         </CModalHeader>
         <CForm onSubmit={handleSubmit}>
           <CModalBody>
-            {modalError && <CAlert color="danger" dismissible onClose={() => setModalError('')}>{modalError}</CAlert>}
+            {modalError && <AutoDismissAlert color="danger" dismissible onClose={() => setModalError('')}>{modalError}</AutoDismissAlert>}
 
             <div className="mb-3">
               <CFormInput

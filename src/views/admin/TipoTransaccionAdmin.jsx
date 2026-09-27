@@ -23,8 +23,7 @@ import {
   CForm,
   CFormLabel,
   CFormSelect,
-  CFormSwitch,
-  CAlert
+  CFormSwitch
 } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
 import { cilPlus, cilPencil, cilSettings } from '@coreui/icons'
@@ -32,6 +31,7 @@ import { cilPlus, cilPencil, cilSettings } from '@coreui/icons'
 // Importamos nuestro servicio
 import { listarTiposTransaccion, guardarTipoTransaccion } from '../../services/tiposTransaccionService'
 import { useSession } from '../../hooks/useSession'
+import AutoDismissAlert from '../../components/common/AutoDismissAlert'
 
 const AdminTipoTransaccion = () => {
   // 1. Estados Reactivos
@@ -242,9 +242,9 @@ const AdminTipoTransaccion = () => {
         <CForm onSubmit={handleSubmit}>
           <CModalBody>
             {localError && (
-              <CAlert color="danger" dismissible onClose={() => setLocalError('')}>
+              <AutoDismissAlert color="danger" dismissible onClose={() => setLocalError('')}>
                 {localError}
-              </CAlert>
+              </AutoDismissAlert>
             )}
 
             <CRow className="g-3">

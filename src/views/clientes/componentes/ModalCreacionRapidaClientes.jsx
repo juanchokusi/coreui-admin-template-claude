@@ -11,7 +11,6 @@ import {
   CFormSelect,
   CRow,
   CCol,
-  CAlert,
   CSpinner,
 } from '@coreui/react'
 
@@ -36,6 +35,7 @@ import { useSession } from '../../../hooks/useSession'
 import { supabase } from '../../../services/supabase'
 import { bancoService } from '../../../services/bancoServices'
 import { toUpperCaseText } from '../../../utils/validaciones'
+import AutoDismissAlert from '../../../components/common/AutoDismissAlert'
 
 const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExistente }) => {
   // Estados para cada campo del formulario
@@ -239,9 +239,9 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
         <CForm>
           {/* Mostrar alerta si hay errorMensaje */}
           {errorMensaje && (
-            <CAlert color="danger" dismissible onClose={() => setErrorMensaje('')}>
+            <AutoDismissAlert color="danger" dismissible onClose={() => setErrorMensaje('')}>
               {errorMensaje}
-            </CAlert>
+            </AutoDismissAlert>
           )}
           <h6 className="text-muted mb-2 border-bottom pb-1 fs-6 mt-0">1. Datos Básicos</h6>
           <CRow className="mb-2">

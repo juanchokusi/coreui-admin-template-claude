@@ -44,3 +44,5 @@ ALTER TABLE transacciones_cuenta_empresa
 
 -- 5. Actualizar el comentario de la tabla (corrección del nombre)
 COMMENT ON TABLE transacciones_cuenta_empresa IS 'Transacciones detalladas de la cuenta de la empresa (transferencias, depósitos) durante un turno.';
+
+ALTER TABLE remesas ALTER COLUMN fecha_entrega DROP NOT NULL;

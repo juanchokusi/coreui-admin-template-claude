@@ -20,13 +20,13 @@ import {
   CFormInput,
   CFormSwitch,
   CFormFeedback,
-  CAlert,
-} from '@coreui/react'
+  } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
 import { cilPencil } from '@coreui/icons'
 import { useSession } from '../../hooks/useSession'
 import { billeteraService } from '../../services/billeteraServices'
 import { isPartialNameOrLastName, toUpperCaseText } from '../../utils/validaciones'
+import AutoDismissAlert from '../../components/common/AutoDismissAlert'
 
 const BilleterasAdmin = () => {
   const { token } = useSession()
@@ -146,13 +146,13 @@ const BilleterasAdmin = () => {
   return (
     <>
       {alertConfig.visible && (
-        <CAlert
+        <AutoDismissAlert
           color={alertConfig.color}
           dismissible
           onClose={() => setAlertConfig({ ...alertConfig, visible: false })}
         >
           {alertConfig.message}
-        </CAlert>
+        </AutoDismissAlert>
       )}
       <CCard>
         <CCardHeader className="d-flex justify-content-between align-items-center">
@@ -222,7 +222,7 @@ const BilleterasAdmin = () => {
         </CModalHeader>
         <CForm onSubmit={handleSubmit}>
           <CModalBody>
-            {modalError && <CAlert color="danger" dismissible onClose={() => setModalError('')}>{modalError}</CAlert>}
+            {modalError && <AutoDismissAlert color="danger" dismissible onClose={() => setModalError('')}>{modalError}</AutoDismissAlert>}
             <div className="mb-3">
               <CFormInput
                 type="text"

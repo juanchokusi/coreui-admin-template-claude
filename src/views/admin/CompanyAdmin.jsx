@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import {
+import AutoDismissAlert from '../../components/common/AutoDismissAlert'
   CCard,
   CCardBody,
   CCardHeader,
@@ -22,8 +23,7 @@ import {
   CFormInput,
   CFormLabel,
   CFormSwitch,
-  CAlert,
-} from '@coreui/react'
+  } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
 import { cilPlus, cilPencil, cilBan } from '@coreui/icons'
 import { useSession } from '../../hooks/useSession'
@@ -223,11 +223,11 @@ const CompanyAdmin = () => {
             </CButton>
           </CCardHeader>
           <CCardBody>
-            {error && <CAlert color="danger" dismissible onClose={() => setError('')}>{error}</CAlert>}
+            {error && <AutoDismissAlert color="danger" dismissible onClose={() => setError('')}>{error}</AutoDismissAlert>}
             {success && (
-              <CAlert color="success" dismissible onClose={() => setSuccess('')}>
+              <AutoDismissAlert color="success" dismissible onClose={() => setSuccess('')}>
                 {success}
-              </CAlert>
+              </AutoDismissAlert>
             )}
 
             {/* Buscador */}

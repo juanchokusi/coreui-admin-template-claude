@@ -23,7 +23,6 @@ import {
   CFormLabel,
   CFormSelect,
   CFormSwitch,
-  CAlert,
   CInputGroup,
   CInputGroupText,
 } from '@coreui/react'
@@ -31,6 +30,7 @@ import CIcon from '@coreui/icons-react'
 import * as iconSet from '@coreui/icons'
 import { useSession } from '../../hooks/useSession'
 import { menuService } from '../../services/menuService'
+import AutoDismissAlert from '../../components/common/AutoDismissAlert'
 
 const MenuAdmin = () => {
   const { token } = useSession()
@@ -243,14 +243,14 @@ const MenuAdmin = () => {
   return (
     <>
       {alertConfig.visible && (
-        <CAlert
+        <AutoDismissAlert
           color={alertConfig.color}
           dismissible
           onClose={() => setAlertConfig({ ...alertConfig, visible: false })}
           className="mb-3"
         >
           {alertConfig.message}
-        </CAlert>
+        </AutoDismissAlert>
       )}
       <CRow>
         <CCol xs={12}>

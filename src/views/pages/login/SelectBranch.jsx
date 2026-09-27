@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { CButton, CCard, CCardBody, CCol, CContainer, CRow, CSpinner, CAlert, CFormInput } from '@coreui/react'
+import { CButton, CCard, CCardBody, CCol, CContainer, CRow, CSpinner, CFormInput } from '@coreui/react'
 import { authService } from '../../../services/authService'
 import { useSession } from '../../../hooks/useSession'
+import AutoDismissAlert from '../../../components/common/AutoDismissAlert'
 
 const StoreIcon = () => (
   <svg
@@ -171,7 +172,7 @@ const SelectBranch = () => {
             </div>
 
             {error && (
-              <CAlert
+              <AutoDismissAlert
                 color="danger"
                 className="mb-4 py-2 border-0 rounded-3 text-white"
                 style={{
@@ -180,7 +181,7 @@ const SelectBranch = () => {
                 }}
               >
                 {error}
-              </CAlert>
+              </AutoDismissAlert>
             )}
 
             <div className="mb-4">

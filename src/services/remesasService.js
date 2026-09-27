@@ -23,6 +23,7 @@ export const remesasService = {
       p_id_cuenta_cliente: datosRemesa.id_cuenta_cliente || null,
       p_id_billetera_digital: datosRemesa.id_billetera_digital || null,
       p_observacion: datosRemesa.observacion || null,
+      p_moneda: datosRemesa.moneda || 'PEN',
     })
 
     if (error) {
@@ -41,6 +42,75 @@ export const remesasService = {
 
     if (error) {
       throw new Error(error.message || 'Error al listar las remesas del día.')
+    }
+
+    return data
+  },
+
+  anularRemesa: async (token, idRemesa, motivo) => {
+    if (!token) throw new Error('No hay token de sesión para anular la remesa.')
+
+    const { data, error } = await supabase.rpc('sp_anular_remesa', {
+      p_token: token,
+      p_id_remesa: idRemesa,
+      p_motivo: motivo,
+    })
+
+    if (error) {
+      throw new Error(error.message || 'Error al anular la remesa.')
+    }
+
+    if (data && data.exito === false) {
+      throw new Error(data.mensaje || 'No se pudo anular la remesa.')
+    }
+
+    return data
+  },
+
+  registrarVoucherRemesa: async (token, idRemesa, imagenUrl) => {
+    if (!token) throw new Error('No hay token de sesión para registrar el voucher.')
+
+    const { data, error } = await supabase.rpc('sp_registrar_voucher_remesa', {
+      p_token: token,
+      p_id_remesa: idRemesa,
+      p_imagen_url: imagenUrl,
+    })
+
+    if (error) {
+      throw new Error(error.message || 'Error al registrar el voucher.')
+    }
+
+    if (data && data.exito === false) {
+      throw new Error(data.mensaje || 'No se pudo registrar el voucher.')
+    }
+
+    return data
+  },
+
+  actualizarRemesa: async (token, idRemesa, datosEdicion, JSONAuditoria) => {
+    if (!token) throw new Error('No hay token de sesión para actualizar la remesa.')
+
+    const { data, error } = await supabase.rpc('sp_actualizar_remesa', {
+      p_token: token,
+      p_id_remesa: idRemesa,
+      p_id_remitente: datosEdicion.id_remitente,
+      p_id_beneficiario: datosEdicion.id_beneficiario,
+      p_id_sucursal_destino: datosEdicion.id_sucursal_destino,
+      p_monto: datosEdicion.monto,
+      p_comision: datosEdicion.comision,
+      p_modo_entrega: datosEdicion.modo_entrega,
+      p_id_cuenta_cliente: datosEdicion.id_cuenta_cliente || null,
+      p_id_billetera_digital: datosEdicion.id_billetera_digital || null,
+      p_observacion: datosEdicion.observacion || null,
+      p_datos_pago_edicion: JSONAuditoria,
+    })
+
+    if (error) {
+      throw new Error(error.message || 'Error al actualizar la remesa.')
+    }
+
+    if (data && data.exito === false) {
+      throw new Error(data.mensaje || 'No se pudo actualizar la remesa.')
     }
 
     return data

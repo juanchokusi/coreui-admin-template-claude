@@ -10,7 +10,6 @@ import {
   CButton,
   CCard,
   CCardBody,
-  CAlert,
   CModal,
   CModalHeader,
   CModalTitle,
@@ -29,6 +28,7 @@ import { branchService } from '../../../services/branchService'
 import { remesasService } from '../../../services/remesasService'
 import { useSession } from '../../../hooks/useSession'
 import { isValidSalario, toUpperCaseText, formatATM } from '../../../utils/validaciones'
+import AutoDismissAlert from '../../../components/common/AutoDismissAlert'
 
 const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
   // Estados para capturar los clientes seleccionados
@@ -258,7 +258,7 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
     }
 
     return (
-      <CAlert color="success" className="p-2 mb-3 d-flex flex-column mt-2">
+      <AutoDismissAlert color="success" className="p-2 mb-3 d-flex flex-column mt-2">
         <div className="d-flex justify-content-between align-items-start">
           <div>
             <span className="small text-muted mb-1 d-block">Beneficiario seleccionado:</span>
@@ -285,14 +285,14 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
             </CButton>
           </div>
         </div>
-      </CAlert>
+      </AutoDismissAlert>
     )
   }
 
   const renderRemitenteConfirmado = () => {
     if (!remitente) return null;
     return (
-      <CAlert color="success" className="p-2 mb-3 d-flex flex-column mt-2">
+      <AutoDismissAlert color="success" className="p-2 mb-3 d-flex flex-column mt-2">
         <div className="d-flex justify-content-between align-items-start">
           <div>
             <span className="small text-muted mb-1 d-block">Remitente seleccionado:</span>
@@ -304,7 +304,7 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
             setActiveAccordionKeys(prev => Array.from(new Set([...prev, 2])))
           }}>Quitar</CButton>
         </div>
-      </CAlert>
+      </AutoDismissAlert>
     )
   }
 
@@ -317,9 +317,9 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
   return (
     <CForm onSubmit={handleGuardarRemesa}>
       {mensajeAlerta && (
-        <CAlert color={mensajeAlerta.tipo} dismissible onClose={() => setMensajeAlerta(null)}>
+        <AutoDismissAlert color={mensajeAlerta.tipo} dismissible onClose={() => setMensajeAlerta(null)}>
           {mensajeAlerta.texto}
-        </CAlert>
+        </AutoDismissAlert>
       )}
       <h6 className="text-medium-emphasis mb-2">1. Datos de los Clientes</h6>
       
@@ -356,9 +356,9 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
               <div className="mt-3 bg-light p-2 rounded border">
                 <h6 className="small fw-bold">Seleccione un método de cobro:</h6>
                 {(!beneficiario.cuentas || beneficiario.cuentas.length === 0) && (!beneficiario.billeteras || beneficiario.billeteras.length === 0) ? (
-                  <CAlert color="info" className="mb-2 small text-center p-2">
+                  <AutoDismissAlert color="info" className="mb-2 small text-center p-2">
                     El cliente no tiene cuentas ni billeteras registradas. Seleccione "Cobro en Efectivo" o agregue una cuenta.
-                  </CAlert>
+                  </AutoDismissAlert>
                 ) : null}
                 <CListGroup className="small">
                   <CListGroupItem 

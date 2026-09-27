@@ -213,8 +213,9 @@ CREATE OR REPLACE FUNCTION sp_guardar_remesa(
     p_modo_entrega VARCHAR,
     p_id_cuenta_cliente bigint DEFAULT NULL,
     p_id_billetera_digital bigint DEFAULT NULL,
-    p_observacion VARCHAR DEFAULT NULL
-) RETURNS JSON AS $$
+    p_observacion VARCHAR DEFAULT NULL,
+    p_moneda VARCHAR DEFAULT 'PEN'
+) RETURNS JSON AS $function$
 DECLARE
     v_empleado bigint;
     v_empresa  bigint;
@@ -229,13 +230,13 @@ BEGIN
     INSERT INTO remesas (
         id_empresa, id_remitente, id_beneficiario, 
         id_sucursal_origen, id_sucursal_destino, 
-        monto, comision, modo_entrega, 
+        monto, comision, moneda, modo_entrega, 
         id_cuenta_cliente, id_billetera_digital, 
-        observacion, created_by
+        observacion, creado_por
     ) VALUES (
         v_empresa, p_id_remitente, p_id_beneficiario, 
         p_id_sucursal_origen, p_id_sucursal_destino, 
-        p_monto, p_comision, p_modo_entrega::modo_entrega_remesa, 
+        p_monto, p_comision, p_moneda, p_modo_entrega::modo_entrega_remesa, 
         p_id_cuenta_cliente, p_id_billetera_digital, 
         p_observacion, v_empleado
     )
@@ -243,7 +244,46 @@ BEGIN
 
     RETURN json_build_object('id_remesa', v_id_remesa, 'codigo_remesa', v_codigo_remesa);
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- Función para anular una remesa
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_anular_remesa(
+    p_token UUID,
+    p_id_remesa bigint,
+    p_motivo VARCHAR
+) RETURNS JSON AS $function$
+DECLARE
+    v_empleado bigint;
+    v_estado_actual estado_remesa;
+BEGIN
+    -- Validamos sesión
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    -- Obtenemos el estado actual
+    SELECT estado INTO v_estado_actual FROM remesas WHERE id_remesa = p_id_remesa;
+
+    IF v_estado_actual = 'ANULADA' THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'La remesa ya se encuentra anulada.');
+    END IF;
+
+    IF v_estado_actual = 'COBRADA' THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'No se puede anular una remesa que ya fue cobrada.');
+    END IF;
+
+    -- Actualizamos la remesa
+    UPDATE remesas 
+    SET estado = 'ANULADA',
+        observacion = CASE 
+            WHEN observacion IS NULL OR observacion = '' OR observacion = 'Ninguna' THEN 'Motivo de anulación: ' || p_motivo
+            ELSE observacion || ' | Motivo de anulación: ' || p_motivo
+        END
+    WHERE id_remesa = p_id_remesa;
+
+    RETURN json_build_object('exito', true, 'mensaje', 'Remesa anulada correctamente.');
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
 
 -- ============================================================================
 -- sp_listar_remesas_dia.sql
@@ -253,6 +293,12 @@ CREATE OR REPLACE FUNCTION sp_listar_remesas_dia(
     p_token UUID
 ) RETURNS TABLE (
     id_remesa bigint,
+    id_remitente bigint,
+    id_beneficiario bigint,
+    id_sucursal_origen bigint,
+    id_sucursal_destino bigint,
+    id_cuenta_cliente bigint,
+    id_billetera_digital bigint,
     codigo_remesa VARCHAR,
     hora VARCHAR,
     remitente_nombre VARCHAR,
@@ -263,13 +309,25 @@ CREATE OR REPLACE FUNCTION sp_listar_remesas_dia(
     destino VARCHAR,
     monto NUMERIC(12,2),
     comision NUMERIC(12,2),
-    usuario VARCHAR,
+    registrado_por VARCHAR,
     estado VARCHAR,
     modo_entrega VARCHAR,
     numero_cuenta VARCHAR,
+    abreviatura_banco VARCHAR,
     numero_billetera VARCHAR,
-    observacion VARCHAR
-) AS $$
+    nombre_billetera VARCHAR,
+    observacion VARCHAR,
+    moneda VARCHAR,
+    fecha_creacion TIMESTAMP,
+    fecha_entrega TIMESTAMP,
+    nro_operacion VARCHAR,
+    entregado_por VARCHAR,
+    sucursal_entrega VARCHAR,
+    datos_pago_edicion VARCHAR,
+    voucher_url VARCHAR,
+    voucher_created_by VARCHAR,
+    voucher_created_at TIMESTAMP
+) AS $function$
 DECLARE
     v_empleado bigint;
     v_sucursal bigint;
@@ -281,8 +339,14 @@ BEGIN
     RETURN QUERY
     SELECT 
         r.id_remesa,
+        r.id_remitente,
+        r.id_beneficiario,
+        r.id_sucursal_origen,
+        r.id_sucursal_destino,
+        r.id_cuenta_cliente,
+        r.id_billetera_digital,
         r.codigo_remesa::VARCHAR,
-        to_char(r.created_at, 'HH24:MI')::VARCHAR AS hora,
+        to_char(r.fecha_creacion, 'HH24:MI')::VARCHAR AS hora,
         (c_rem.nombres || ' ' || c_rem.apellidos)::VARCHAR AS remitente_nombre,
         c_rem.numero_documento::VARCHAR AS remitente_dni,
         (c_ben.nombres || ' ' || c_ben.apellidos)::VARCHAR AS beneficiario_nombre,
@@ -291,25 +355,41 @@ BEGIN
         s_des.nombre::VARCHAR AS destino,
         r.monto,
         r.comision,
-        (emp.nombres || ' ' || emp.apellidos)::VARCHAR AS usuario,
+        (emp_reg.nombres || ' ' || emp_reg.apellidos)::VARCHAR AS registrado_por,
         r.estado::VARCHAR AS estado,
         r.modo_entrega::VARCHAR AS modo_entrega,
         COALESCE(cc.numero_cuenta, '-')::VARCHAR AS numero_cuenta,
+        COALESCE(b.abreviatura, '-')::VARCHAR AS abreviatura_banco,
         COALESCE(bd.numero_telefono, '-')::VARCHAR AS numero_billetera,
-        COALESCE(r.observacion, 'Ninguna')::VARCHAR AS observacion
+        COALESCE(bi.nombre, '-')::VARCHAR AS nombre_billetera,
+        COALESCE(r.observacion, 'Ninguna')::VARCHAR AS observacion,
+        r.moneda::VARCHAR AS moneda,
+        r.fecha_creacion AS fecha_creacion,
+        r.fecha_entrega AS fecha_entrega,
+        r.nro_operacion::VARCHAR AS nro_operacion,
+        (emp_ent.nombres || ' ' || emp_ent.apellidos)::VARCHAR AS entregado_por,
+        s_ent.nombre::VARCHAR AS sucursal_entrega,
+        r.datos_pago_edicion::VARCHAR AS datos_pago_edicion,
+        (SELECT v.imagen_url FROM vouchers v WHERE v.id_remesa = r.id_remesa AND v.estado = 'ACTIVO' ORDER BY v.created_at DESC LIMIT 1)::VARCHAR AS voucher_url,
+        (SELECT (emp.nombres || ' ' || emp.apellidos) FROM vouchers v LEFT JOIN empleados emp ON v.created_by = emp.id_empleado WHERE v.id_remesa = r.id_remesa AND v.estado = 'ACTIVO' ORDER BY v.created_at DESC LIMIT 1)::VARCHAR AS voucher_created_by,
+        (SELECT v.created_at FROM vouchers v WHERE v.id_remesa = r.id_remesa AND v.estado = 'ACTIVO' ORDER BY v.created_at DESC LIMIT 1)::TIMESTAMP AS voucher_created_at
     FROM remesas r
     JOIN clientes c_rem ON r.id_remitente = c_rem.id_cliente
     JOIN clientes c_ben ON r.id_beneficiario = c_ben.id_cliente
     JOIN sucursales s_ori ON r.id_sucursal_origen = s_ori.id_sucursal
     JOIN sucursales s_des ON r.id_sucursal_destino = s_des.id_sucursal
-    JOIN empleados emp ON r.created_by = emp.id_empleado
+    JOIN empleados emp_reg ON r.creado_por = emp_reg.id_empleado
+    LEFT JOIN empleados emp_ent ON r.entregado_por = emp_ent.id_empleado
+    LEFT JOIN sucursales s_ent ON r.id_sucursal_entrega = s_ent.id_sucursal
     LEFT JOIN cuentas_cliente cc ON r.id_cuenta_cliente = cc.id_cuenta_cliente
+    LEFT JOIN bancos b ON cc.id_banco = b.id_banco
     LEFT JOIN billeteras_digitales bd ON r.id_billetera_digital = bd.id_billetera_digital
-    WHERE DATE(r.created_at) = CURRENT_DATE
+    LEFT JOIN billeteras bi ON bd.id_billetera = bi.id_billetera
+    WHERE DATE(r.fecha_creacion) = CURRENT_DATE
       AND (r.id_sucursal_origen = v_sucursal OR r.id_sucursal_destino = v_sucursal)
-    ORDER BY r.created_at DESC;
+    ORDER BY r.fecha_creacion DESC;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
 
 
 -- ----------------------------------------------------------------------------
@@ -1326,3 +1406,114 @@ CREATE TRIGGER trg_asignar_sucursales_por_rol
     ON empleados
     FOR EACH ROW
     EXECUTE FUNCTION fn_asignar_sucursales_por_rol();
+
+-- ============================================================================
+-- sp_registrar_voucher_remesa.sql
+-- Registra un nuevo voucher para una remesa, desactivando los anteriores.
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_registrar_voucher_remesa(
+    p_token UUID,
+    p_id_remesa bigint,
+    p_imagen_url VARCHAR
+) RETURNS json AS $$
+DECLARE
+    v_empleado bigint;
+BEGIN
+    -- Validar token y obtener ID del empleado
+    SELECT id_empleado INTO v_empleado
+    FROM fn_validar_token(p_token);
+
+    -- Marcar vouchers anteriores de la misma remesa como inactivos
+    UPDATE vouchers
+    SET estado = 'ANULADO',
+        updated_by = v_empleado,
+        updated_at = NOW()
+    WHERE id_remesa = p_id_remesa
+      AND estado = 'ACTIVO';
+
+    -- Insertar el nuevo voucher
+    INSERT INTO vouchers (
+        id_remesa,
+        imagen_url,
+        created_by,
+        updated_by
+    ) VALUES (
+        p_id_remesa,
+        p_imagen_url,
+        v_empleado,
+        v_empleado
+    );
+
+    RETURN json_build_object(
+        'exito', true,
+        'mensaje', 'Voucher registrado exitosamente'
+    );
+EXCEPTION WHEN OTHERS THEN
+    RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- sp_actualizar_remesa
+-- Actualiza los datos de una remesa si se encuentra en estado REGISTRADA
+-- y guarda un registro de los cambios en formato JSON.
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_actualizar_remesa(
+    p_token UUID,
+    p_id_remesa bigint,
+    p_id_remitente bigint,
+    p_id_beneficiario bigint,
+    p_id_sucursal_destino bigint,
+    p_monto numeric(12,2),
+    p_comision numeric(12,2),
+    p_modo_entrega modo_entrega_remesa,
+    p_id_cuenta_cliente bigint,
+    p_id_billetera_digital bigint,
+    p_observacion varchar,
+    p_datos_pago_edicion text
+) RETURNS json AS $$
+DECLARE
+    v_empleado bigint;
+    v_estado estado_remesa;
+BEGIN
+    -- Validar token y obtener ID del empleado
+    SELECT id_empleado INTO v_empleado
+    FROM fn_validar_token(p_token);
+
+    -- Verificar que la remesa existe y su estado
+    SELECT estado INTO v_estado
+    FROM remesas
+    WHERE id_remesa = p_id_remesa;
+
+    IF NOT FOUND THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Remesa no encontrada.');
+    END IF;
+
+    IF v_estado != 'REGISTRADA' THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Sólo se pueden editar remesas en estado REGISTRADA.');
+    END IF;
+
+    -- Actualizar la remesa
+    UPDATE remesas
+    SET
+        id_remitente = p_id_remitente,
+        id_beneficiario = p_id_beneficiario,
+        id_sucursal_destino = p_id_sucursal_destino,
+        monto = p_monto,
+        comision = p_comision,
+        modo_entrega = p_modo_entrega,
+        id_cuenta_cliente = p_id_cuenta_cliente,
+        id_billetera_digital = p_id_billetera_digital,
+        observacion = p_observacion,
+        datos_pago_edicion = p_datos_pago_edicion,
+        updated_at = NOW()
+    WHERE id_remesa = p_id_remesa;
+
+    RETURN json_build_object(
+        'exito', true,
+        'mensaje', 'Remesa actualizada correctamente.'
+    );
+EXCEPTION WHEN OTHERS THEN
+    RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;

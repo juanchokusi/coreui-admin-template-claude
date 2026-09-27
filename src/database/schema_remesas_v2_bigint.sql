@@ -26,6 +26,8 @@ create type modo_entrega_remesa as enum ('EFECTIVO','CUENTA_BANCARIA','BILLETERA
 create type estado_asignacion as enum ('ACTIVO','INACTIVO');
 create type estado_remesa as enum ('REGISTRADA','COBRADA','ANULADA');
 create type estado_transaccion as enum ('ACTIVO','ANULADO');
+create type estado_general as enum ('ACTIVO','ANULADO');
+create type tipo_arqueo as enum ('CUADRE_CIEGO', 'CIERRE_TURNO');
 
 -- ----------------------------------------------------------------------------
 -- 2) MÓDULOS COMUNES Y CATÁLOGOS
@@ -37,8 +39,8 @@ create table bancos (
     nombre          varchar(100) not null,
     abreviatura     varchar(12) not null,
     activo          boolean not null default true,
-    created_by bigint references empleados(id_empleado),
-    updated_by bigint references empleados(id_empleado),
+    created_by      bigint references empleados(id_empleado),
+    updated_by      bigint references empleados(id_empleado),
     created_at      timestamp not null default now(),
     updated_at      timestamp not null default now()
 );
@@ -61,8 +63,8 @@ create table clientes (
     correo          varchar(100),
     telefono_fijo   varchar(20),
     digito_verificador varchar(1),
-    created_by bigint references empleados(id_empleado),
-    updated_by bigint references empleados(id_empleado),
+    created_by      bigint references empleados(id_empleado),
+    updated_by      bigint references empleados(id_empleado),
     created_at      timestamp not null default now(),
     updated_at      timestamp not null default now(),
     unique (tipo_documento, numero_documento)
@@ -72,11 +74,11 @@ comment on table clientes is 'Registro de clientes externos que actúan como rem
 -- Cuentas Bancarias de Clientes
 create table cuentas_cliente (
     id_cuenta_cliente bigint generated always as identity primary key,
-    id_cliente bigint not null references clientes(id_cliente) on delete cascade,
-    id_banco bigint not null references bancos(id_banco),
+    id_cliente      bigint not null references clientes(id_cliente) on delete cascade,
+    id_banco        bigint not null references bancos(id_banco),
     numero_cuenta   varchar(50) not null,
-    created_by bigint references empleados(id_empleado),
-    updated_by bigint references empleados(id_empleado),
+    created_by      bigint references empleados(id_empleado),
+    updated_by      bigint references empleados(id_empleado),
     created_at      timestamp not null default now(),
     updated_at      timestamp not null default now()
 );
@@ -87,8 +89,8 @@ create table billeteras (
     id_billetera    bigint generated always as identity primary key,
     nombre          varchar(100) not null,
     activo          boolean not null default true,
-    created_by bigint references empleados(id_empleado),
-    updated_by bigint references empleados(id_empleado),
+    created_by      bigint references empleados(id_empleado),
+    updated_by      bigint references empleados(id_empleado),
     created_at      timestamp not null default now(),
     updated_at      timestamp not null default now()
 );
@@ -97,13 +99,13 @@ comment on table billeteras is 'Catálogo maestro de billeteras digitales.';
 -- Billeteras Digitales de Clientes
 create table billeteras_digitales (
     id_billetera_digital bigint generated always as identity primary key,
-    id_cliente bigint not null references clientes(id_cliente) on delete cascade,
-    id_billetera bigint not null references billeteras(id_billetera),
-    numero_telefono varchar(20) not null,
-    created_by bigint references empleados(id_empleado),
-    updated_by bigint references empleados(id_empleado),
-    created_at      timestamp not null default now(),
-    updated_at      timestamp not null default now()
+    id_cliente           bigint not null references clientes(id_cliente) on delete cascade,
+    id_billetera         bigint not null references billeteras(id_billetera),
+    numero_telefono      varchar(20) not null,
+    created_by           bigint references empleados(id_empleado),
+    updated_by           bigint references empleados(id_empleado),
+    created_at           timestamp not null default now(),
+    updated_at           timestamp not null default now()
 );
 comment on table billeteras_digitales is 'Billeteras digitales (asociadas a un número de teléfono) vinculadas a un cliente externo.';
 
@@ -119,8 +121,8 @@ create table tipos_transaccion (
     naturaleza      naturaleza_movimiento not null,
     impacto_saldo   tipo_impacto_saldo not null,
     activo          boolean not null default true,
-    created_by bigint references empleados(id_empleado),
-    updated_by bigint references empleados(id_empleado),
+    created_by      bigint references empleados(id_empleado),
+    updated_by      bigint references empleados(id_empleado),
     created_at      timestamp not null default now(),
     updated_at      timestamp not null default now()
 );
@@ -132,9 +134,9 @@ comment on table tipos_transaccion is 'Catálogo configurable de los tipos de op
 /*Solo maneja efectivo*/
 create table cajas (
     id_caja         bigint generated always as identity primary key,
-    id_empresa bigint not null references empresas(id_empresa),
-    id_sucursal bigint not null references sucursales(id_sucursal),
-    id_empleado bigint not null references empleados(id_empleado),
+    id_empresa      bigint not null references empresas(id_empresa),
+    id_sucursal     bigint not null references sucursales(id_sucursal),
+    id_empleado     bigint not null references empleados(id_empleado),
     fecha_apertura  timestamp not null default now(),
     fecha_cierre    timestamp,
     saldo_inicial_efectivo numeric(12,2) not null default 0,
@@ -142,16 +144,16 @@ create table cajas (
     saldo_final_efectivo   numeric(12,2),
     saldo_final_cuenta     numeric(12,2),
     estado          estado_caja not null default 'ABIERTA',
-    created_by bigint references empleados(id_empleado),
-    updated_by bigint references empleados(id_empleado),
-    created_at      timestamp not null default now(),
-    updated_at      timestamp not null default now()
+    created_by        bigint references empleados(id_empleado),
+    updated_by        bigint references empleados(id_empleado),
+    created_at        timestamp not null default now(),
+    updated_at        timestamp not null default now()
 );
 comment on table cajas is 'Registro de apertura y cierre de caja diario operado por un empleado en una sucursal.';
 
 create table movimientos_caja (
     id_movimiento_caja  bigint generated always as identity primary key,
-    id_caja bigint not null references cajas(id_caja),
+    id_caja             bigint not null references cajas(id_caja),
     id_tipo_transaccion bigint references tipos_transaccion(id_tipo_transaccion),
     naturaleza          naturaleza_movimiento not null,
     medio               medio_movimiento_caja not null,
@@ -159,10 +161,39 @@ create table movimientos_caja (
     categoria           varchar(100), /*explicacion  */
     descripcion         text, /*explicacion*/
     responsable         varchar(50) not null, /*nombre del responsable*/
-    created_by bigint references empleados(id_empleado),
+    created_by          bigint references empleados(id_empleado),
     created_at          timestamp not null default now()
 );
 comment on table movimientos_caja is 'Detalle de cada ingreso o egreso de dinero (en efectivo o cuenta) asociado a una caja diaria.';
+
+-- 4.1) ARQUEO DE CAJA DIARIA
+create table arqueo_caja (
+    id_arqueo               bigint generated always as identity primary key,
+    id_caja                 bigint not null references cajas(id_caja),
+    tipo                    tipo_arqueo not null default 'CUADRE_CIEGO',
+    moneda                  varchar(3) not null default 'PEN',
+    fecha_arqueo            timestamp not null default now(),
+    monto_fisico_contado    numeric(12,2) not null,
+    diferencia              numeric(12,2) not null,
+    created_by              bigint references empleados(id_empleado),
+    updated_by              bigint references empleados(id_empleado),
+    created_at              timestamp not null default now(),
+    updated_at              timestamp not null default now()
+);
+comment on table arqueo_caja is 'Cabecera del arqueo o conteo físico de dinero (por divisa) para cuadrar con el sistema.';
+
+create table detalle_arqueo (
+    id_detalle_arqueo       bigint generated always as identity primary key,
+    id_arqueo               bigint not null references arqueo_caja(id_arqueo) on delete cascade,
+    denominacion            numeric(12,2) not null,
+    cantidad                integer not null,
+    subtotal                numeric(12,2) not null,
+    created_by              bigint references empleados(id_empleado),
+    updated_by              bigint references empleados(id_empleado),
+    created_at              timestamp not null default now(),
+    updated_at              timestamp not null default now()
+);
+comment on table detalle_arqueo is 'Desglose del arqueo: cuántos billetes/monedas de cada denominación se contaron.';
 
 -- ----------------------------------------------------------------------------
 -- 5) MÓDULO DE CUENTAS EMPRESA (ASOCIADOS)
@@ -305,26 +336,61 @@ comment on table asignacion_agentes_sucursales is 'Asignación de agentes a sucu
 -- 7) MÓDULO DE REMESAS
 -- ----------------------------------------------------------------------------
 create table remesas (
-    id_remesa       bigint generated always as identity primary key,
-    codigo_remesa   varchar(10) unique not null,
-    id_empresa bigint not null references empresas(id_empresa),
-    id_remitente bigint not null references clientes(id_cliente),
-    id_beneficiario bigint not null references clientes(id_cliente),
-    id_sucursal_origen bigint not null references sucursales(id_sucursal),
+    id_remesa           bigint generated always as identity primary key,
+    codigo_remesa       varchar(10) unique not null,
+    id_empresa          bigint not null references empresas(id_empresa),
+    id_remitente        bigint not null references clientes(id_cliente),
+    id_beneficiario     bigint not null references clientes(id_cliente),
+    id_sucursal_origen  bigint not null references sucursales(id_sucursal),
     id_sucursal_destino bigint not null references sucursales(id_sucursal),
-    monto           numeric(12,2) not null check (monto > 0),
-    comision        numeric(12,2) not null default 0 check (comision >= 0),
-    moneda          varchar(3) not null default 'PEN',
-    modo_entrega    modo_entrega_remesa not null,
-    id_cuenta_cliente bigint references cuentas_cliente(id_cuenta_cliente),
+    monto               numeric(12,2) not null check (monto > 0),
+    comision            numeric(12,2) not null default 0 check (comision >= 0),
+    moneda              varchar(3) not null default 'PEN',
+    estado              estado_remesa not null default 'REGISTRADA',
+    modo_entrega        modo_entrega_remesa not null,
+    id_cuenta_cliente   bigint references cuentas_cliente(id_cuenta_cliente),
     id_billetera_digital bigint references billeteras_digitales(id_billetera_digital),
-    observacion     varchar(200),
-    created_by bigint references empleados(id_empleado),
-    updated_by bigint references empleados(id_empleado),
-    created_at      timestamp not null default now(),
-    updated_at      timestamp not null default now()
+    observacion         varchar(200),
+    id_sucursal_entrega bigint references sucursales(id_sucursal),
+    creado_por          bigint references empleados(id_empleado),
+    entregado_por       bigint references empleados(id_empleado),
+    fecha_creacion      timestamp not null default now(),
+    fecha_entrega       timestamp,
+    nro_operacion       varchar(50),
+    datos_pago_edicion  text,
+    updated_at          timestamp not null default now()
 );
 comment on table remesas is 'Transacciones de giros de dinero entre sucursales para ser cobrados por beneficiarios.';
+-- ----------------------------------------------------------------------------
+-- 7.1) remesas pendientes
+-- ----------------------------------------------------------------------------
+create table remesas_pendientesxdia (
+    fecha_cierre             timestamp not null default now(), --fecha de cierre de caja
+    id_remesa                bigint not null references remesas(id_remesa),
+    id_sucursal_entrega      bigint not null references sucursales(id_sucursal),
+    fecha_entrega            timestamp,
+    created_at               timestamp not null default now(),
+    created_by               bigint references empleados(id_empleado),
+    estado                   estado_remesa not null default 'REGISTRADA'
+);
+comment on table remesas_pendientesxdia is 'Registro de remesas pendientes de cobro. Se registra cuando el operador cierra caja.';
+
+-- ----------------------------------------------------------------------------
+-- 7.2) vouchers de las remesas y agentes/asociados
+-- ----------------------------------------------------------------------------
+create table vouchers
+(
+    id_voucher      bigint generated always as identity primary key,
+    id_remesa       bigint references remesas(id_remesa),
+    nro_cuenta      varchar(50), -- del agente o asociado
+    imagen_url      varchar(500) not null, -- URL donde se almacena la imagen
+    created_by      bigint references empleados(id_empleado),
+    updated_by      bigint references empleados(id_empleado),
+    created_at      timestamp not null default now(),
+    updated_at      timestamp not null default now(),
+    estado          estado_general NOT NULL DEFAULT 'ACTIVO'
+);
+comment on table vouchers is 'guarda la ubicacion de los voucher, agentes y cuentas empresa';
 
 -- ----------------------------------------------------------------------------
 -- 8) MÓDULO DE FACTURACIÓN Y NUMERACIÓN
@@ -388,6 +454,12 @@ create trigger trg_updated_at_tipos_transaccion
 
 create trigger trg_updated_at_cajas
     before update on cajas for each row execute function fn_set_updated_at();
+
+create trigger trg_updated_at_arqueo_caja
+    before update on arqueo_caja for each row execute function fn_set_updated_at();
+
+create trigger trg_updated_at_detalle_arqueo
+    before update on detalle_arqueo for each row execute function fn_set_updated_at();
 
 create trigger trg_updated_at_cuentas_empresa
     before update on cuentas_empresa for each row execute function fn_set_updated_at();

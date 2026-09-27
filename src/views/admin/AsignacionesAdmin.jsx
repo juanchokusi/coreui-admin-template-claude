@@ -17,7 +17,6 @@ import {
   CModalTitle,
   CModalBody,
   CModalFooter,
-  CAlert,
   CNav,
   CNavItem,
   CNavLink,
@@ -34,6 +33,7 @@ import { employeeService } from '../../services/employeeService'
 import { agenteBancarioService } from '../../services/agenteBancarioService'
 import { companyService } from '../../services/companyService'
 import { asignacionesService } from '../../services/asignacionesService'
+import AutoDismissAlert from '../../components/common/AutoDismissAlert'
 
 const AsignacionesAdmin = () => {
   const { token } = useSession()
@@ -242,14 +242,14 @@ const AsignacionesAdmin = () => {
           </CCardHeader>
           <CCardBody>
             {error && (
-              <CAlert color="danger" dismissible onClose={() => setError('')}>
+              <AutoDismissAlert color="danger" dismissible onClose={() => setError('')}>
                 {error}
-              </CAlert>
+              </AutoDismissAlert>
             )}
             {success && (
-              <CAlert color="success" dismissible onClose={() => setSuccess('')}>
+              <AutoDismissAlert color="success" dismissible onClose={() => setSuccess('')}>
                 {success}
-              </CAlert>
+              </AutoDismissAlert>
             )}
 
             <CNav variant="tabs" className="mb-4">
@@ -498,9 +498,9 @@ const AsignacionesAdmin = () => {
         </CModalHeader>
         <CModalBody>
           {modalCuentasError && (
-            <CAlert color="danger" dismissible onClose={() => setModalCuentasError('')}>
+            <AutoDismissAlert color="danger" dismissible onClose={() => setModalCuentasError('')}>
               {modalCuentasError}
-            </CAlert>
+            </AutoDismissAlert>
           )}
           <p className="text-muted small mb-2">
             Seleccione la cuenta de la empresa que este empleado podrá administrar. Una cuenta solo

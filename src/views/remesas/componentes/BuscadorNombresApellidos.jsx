@@ -1,10 +1,11 @@
 import React, { useState } from 'react'
-import { buscarClientesPorNombreYApellido } from '../../../services/clientesService'
+import AutoDismissAlert from '../../../components/common/AutoDismissAlert'
+import {
+  buscarClientesPorNombreYApellido } from '../../../services/clientesService'
 import {
   CInputGroup,
   CFormInput,
   CButton,
-  CAlert,
   CFormSelect,
   CSpinner,
   CFormLabel,
@@ -174,15 +175,15 @@ const BuscadorNombresApellidos = ({ label, onClienteSeleccionado, ocultarAlertaI
         <div className="mt-1">
           {mensaje.tipo === 'success' ? (
             !ocultarAlertaInterna && (
-              <CAlert color="success" className="p-1 px-2 mb-0 small">
+              <AutoDismissAlert color="success" className="p-1 px-2 mb-0 small">
                 {mensaje.texto}
-              </CAlert>
+              </AutoDismissAlert>
             )
           ) : (
             <div className="d-flex align-items-center gap-2">
-              <CAlert color="warning" className="p-1 px-2 mb-0 flex-grow-1 small">
+              <AutoDismissAlert color="warning" className="p-1 px-2 mb-0 flex-grow-1 small">
                 {mensaje.texto}
-              </CAlert>
+              </AutoDismissAlert>
               <CButton color="primary" size="sm" onClick={() => setModalVisible(true)}>
                 + Crear Nuevo
               </CButton>

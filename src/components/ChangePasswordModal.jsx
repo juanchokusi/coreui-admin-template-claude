@@ -10,9 +10,9 @@ import {
   CFormLabel,
   CFormInput,
   CButton,
-  CAlert,
-} from '@coreui/react'
+  } from '@coreui/react'
 import { employeeService } from '../services/employeeService'
+import AutoDismissAlert from './common/AutoDismissAlert'
 
 const ChangePasswordModal = ({ visible, onClose, idEmpleado }) => {
   const [newPassword, setNewPassword] = useState('')
@@ -68,11 +68,11 @@ const ChangePasswordModal = ({ visible, onClose, idEmpleado }) => {
       <CForm onSubmit={handleSubmit}>
         <CModalBody>
           {error && (
-            <CAlert color="danger" dismissible onClose={() => setError('')}>
+            <AutoDismissAlert color="danger" dismissible onClose={() => setError('')}>
               {error}
-            </CAlert>
+            </AutoDismissAlert>
           )}
-          {success && <CAlert color="success">{success}</CAlert>}
+          {success && <AutoDismissAlert color="success">{success}</AutoDismissAlert>}
           <div className="mb-3">
             <CFormLabel htmlFor="modalNewPassword">Nueva Contraseña</CFormLabel>
             <CFormInput

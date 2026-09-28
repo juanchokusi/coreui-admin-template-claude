@@ -9,6 +9,7 @@ import GrupoBotonesAccion from '../../../components/common/GrupoBotonesAccion'
 import VoucherUpload from '../../../components/VoucherUpload'
 import ModalEditarRemesa from './ModalEditarRemesa'
 import AutoDismissAlert from '../../../components/common/AutoDismissAlert'
+import ModalImprimirTicket from '../../../components/common/ModalImprimirTicket'
 
 const TablaRemesasDia = ({ refreshKey }) => {
   const [remesas, setRemesas] = useState([])
@@ -25,6 +26,8 @@ const TablaRemesasDia = ({ refreshKey }) => {
   const [alertConfig, setAlertConfig] = useState({ visible: false, color: 'primary', message: '' })
   const [modalEditarVisible, setModalEditarVisible] = useState(false)
   const [remesaAEditar, setRemesaAEditar] = useState(null)
+  const [modalImprimirVisible, setModalImprimirVisible] = useState(false)
+  const [remesaAImprimirId, setRemesaAImprimirId] = useState(null)
   const { token } = useSession()
 
   const clearAlert = () => {
@@ -424,7 +427,8 @@ const TablaRemesasDia = ({ refreshKey }) => {
             title: 'Imprimir comprobante',
             onClick: (data) => {
               clearAlert()
-              console.log('Imprimir comprobante:', data.id_remesa || data.codigo_remesa)
+              setRemesaAImprimirId(data.id_remesa)
+              setModalImprimirVisible(true)
             },
           },
           {
@@ -606,6 +610,18 @@ const TablaRemesasDia = ({ refreshKey }) => {
             setRemesaAEditar(null)
             setAlertConfig({ visible: true, color: 'success', message: 'Remesa actualizada exitosamente.' })
             cargarRemesas()
+          }}
+        />
+      )}
+
+      {/* Modal Imprimir Ticket */}
+      {modalImprimirVisible && (
+        <ModalImprimirTicket
+          visible={modalImprimirVisible}
+          idRemesa={remesaAImprimirId}
+          onClose={() => {
+            setModalImprimirVisible(false)
+            setRemesaAImprimirId(null)
           }}
         />
       )}

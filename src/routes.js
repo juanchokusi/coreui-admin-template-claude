@@ -16,6 +16,7 @@ const AgentesBancariosAdmin = React.lazy(() => import('./views/admin/AgentesBanc
 const BilleterasAdmin = React.lazy(() => import('./views/admin/BilleterasAdmin'))
 const TipoTransaccionAdmin = React.lazy(() => import('./views/admin/TipoTransaccionAdmin'))
 const AsignacionesAdmin = React.lazy(() => import('./views/admin/AsignacionesAdmin'))
+const TicketConfig = React.lazy(() => import('./views/configuracion/TicketConfig'))
 
 // Componentes de Página Completa (Rutas Públicas)
 const Login = React.lazy(() => import('./views/pages/login/Login'))
@@ -35,6 +36,7 @@ export const protectedRoutes = [
   { path: '/sucursales', name: 'Administración de Sucursales', element: BranchAdmin },
   { path: '/empresas', name: 'Administración de Empresas', element: CompanyAdmin },
   { path: '/bancos', name: 'Administración de Bancos', element: BancosAdmin },
+  { path: '/ticket', name: 'Plantilla de Ticket', element: TicketConfig },
   {
     path: '/agentes-bancarios',
     name: 'Administración de Agentes Bancarios',

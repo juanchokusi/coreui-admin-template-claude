@@ -1517,3 +1517,175 @@ EXCEPTION WHEN OTHERS THEN
     RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- sp_obtener_ticket_config.sql
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_obtener_ticket_config(
+    p_token UUID,
+    p_id_sucursal BIGINT DEFAULT NULL
+) RETURNS JSON AS $function$
+DECLARE
+    v_empleado bigint;
+    v_sucursal bigint;
+    v_global JSON;
+    v_branch JSON;
+    v_merged JSON;
+BEGIN
+    -- Validar sesión y obtener empleado (Seguridad)
+    SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal 
+    FROM fn_validar_token(p_token) f;
+
+    -- Obtener la configuración global (id_sucursal IS NULL)
+    SELECT row_to_json(t) INTO v_global
+    FROM (
+        SELECT * FROM configuracion_ticket WHERE id_sucursal IS NULL
+    ) t;
+
+    -- Obtener la configuración específica de la sucursal (si aplica)
+    IF p_id_sucursal IS NOT NULL THEN
+        SELECT row_to_json(t) INTO v_branch
+        FROM (
+            SELECT * FROM configuracion_ticket WHERE id_sucursal = p_id_sucursal
+        ) t;
+    END IF;
+
+    -- Hacer el Merge en Base de Datos
+    -- Prioridad: Sucursal -> Global
+    SELECT json_build_object(
+        'logo_1_url', COALESCE(v_global->>'logo_1_url', ''),
+        'logo_2_url', COALESCE(v_global->>'logo_2_url', ''),
+        'empresa_nombre', COALESCE(v_branch->>'empresa_nombre', v_global->>'empresa_nombre', ''),
+        'empresa_mensaje', COALESCE(v_branch->>'empresa_mensaje', v_global->>'empresa_mensaje', ''),
+        'agencia_info', COALESCE(v_branch->>'agencia_info', v_global->>'agencia_info', ''),
+        'msj_sec_7', COALESCE(v_branch->>'msj_sec_7', v_global->>'msj_sec_7', ''),
+        'msj_sec_8', COALESCE(v_branch->>'msj_sec_8', v_global->>'msj_sec_8', '')
+    ) INTO v_merged;
+
+    -- Retornamos los 3 objetos para que React dibuje el formulario y el PDF
+    RETURN json_build_object(
+        'globalData', v_global,
+        'branchData', v_branch,
+        'result', v_merged
+    );
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+
+-- ============================================================================
+-- sp_guardar_ticket_config.sql
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_guardar_ticket_config(
+    p_token UUID,
+    p_id_sucursal BIGINT,
+    p_logo_1_url VARCHAR,
+    p_logo_2_url VARCHAR,
+    p_empresa_nombre VARCHAR,
+    p_empresa_mensaje VARCHAR,
+    p_agencia_info TEXT,
+    p_msj_sec_7 VARCHAR,
+    p_msj_sec_8 VARCHAR
+) RETURNS VOID AS $function$
+DECLARE
+    v_empleado bigint;
+    v_sucursal bigint;
+    v_id bigint;
+BEGIN
+    -- Validar sesión (Seguridad)
+    SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal 
+    FROM fn_validar_token(p_token) f;
+
+    -- Buscar si ya existe la configuración (Upsert logic)
+    IF p_id_sucursal IS NULL THEN
+        SELECT id INTO v_id FROM configuracion_ticket WHERE id_sucursal IS NULL;
+    ELSE
+        SELECT id INTO v_id FROM configuracion_ticket WHERE id_sucursal = p_id_sucursal;
+    END IF;
+
+    IF v_id IS NOT NULL THEN
+        UPDATE configuracion_ticket SET
+            logo_1_url = COALESCE(p_logo_1_url, logo_1_url),
+            logo_2_url = COALESCE(p_logo_2_url, logo_2_url),
+            empresa_nombre = p_empresa_nombre,
+            empresa_mensaje = p_empresa_mensaje,
+            agencia_info = p_agencia_info,
+            msj_sec_7 = p_msj_sec_7,
+            msj_sec_8 = p_msj_sec_8,
+            updated_at = NOW()
+        WHERE id = v_id;
+    ELSE
+        INSERT INTO configuracion_ticket (
+            id_sucursal, logo_1_url, logo_2_url, 
+            empresa_nombre, empresa_mensaje, agencia_info, 
+            msj_sec_7, msj_sec_8
+        ) VALUES (
+            p_id_sucursal, p_logo_1_url, p_logo_2_url, 
+            p_empresa_nombre, p_empresa_mensaje, p_agencia_info, 
+            p_msj_sec_7, p_msj_sec_8
+        );
+    END IF;
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- sp_obtener_datos_ticket_remesa.sql
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_obtener_datos_ticket_remesa(
+    p_token UUID,
+    p_id_remesa BIGINT
+) RETURNS JSON AS $function$
+DECLARE
+    v_empleado bigint;
+    v_sucursal bigint;
+    v_result JSON;
+BEGIN
+    -- Validar sesión
+    SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal 
+    FROM fn_validar_token(p_token) f;
+
+    SELECT row_to_json(t) INTO v_result
+    FROM (
+        SELECT 
+            r.id_remesa,
+            r.codigo_remesa,
+            r.fecha_creacion AS created_at,
+            r.monto,
+            r.comision,
+            r.moneda,
+            r.id_sucursal_origen,
+            cc.numero_cuenta,
+            bd.numero_telefono AS numero_billetera,
+            json_build_object(
+                'nombres', rem.nombres,
+                'apellidos', rem.apellidos,
+                'numero_documento', rem.numero_documento
+            ) AS remitente,
+            json_build_object(
+                'nombres', ben.nombres,
+                'apellidos', ben.apellidos,
+                'numero_documento', ben.numero_documento
+            ) AS beneficiario,
+            json_build_object(
+                'nombre', sd.nombre
+            ) AS sucursal_destino,
+            json_build_object(
+                'nombres', COALESCE(e.nombres, ''),
+                'apellidos', COALESCE(e.apellidos, '')
+            ) AS usuario
+        FROM remesas r
+        JOIN clientes rem ON r.id_remitente = rem.id_cliente
+        JOIN clientes ben ON r.id_beneficiario = ben.id_cliente
+        JOIN sucursales sd ON r.id_sucursal_destino = sd.id_sucursal
+        LEFT JOIN empleados e ON r.creado_por = e.id_empleado
+        LEFT JOIN cuentas_cliente cc ON r.id_cuenta_cliente = cc.id_cuenta_cliente
+        LEFT JOIN billeteras_digitales bd ON r.id_billetera_digital = bd.id_billetera_digital
+        WHERE r.id_remesa = p_id_remesa
+    ) t;
+
+    IF v_result IS NULL THEN
+        RAISE EXCEPTION 'Remesa no encontrada.';
+    END IF;
+
+    RETURN v_result;
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;

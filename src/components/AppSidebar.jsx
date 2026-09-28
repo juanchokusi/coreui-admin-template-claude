@@ -136,6 +136,12 @@ const AppSidebar = () => {
         items = [
           ...items,
           {
+            component: CNavItem,
+            name: 'Plantilla de Ticket',
+            to: '/config/ticket',
+            icon: <CIcon icon={iconSet.cilPrint} customClassName="nav-icon" />,
+          },
+          {
             component: 'div', // Renderizado como div para admitir eventos personalizados
             name: 'Temporizador',
             icon: <CIcon icon={iconSet.cilSettings} customClassName="nav-icon" />,

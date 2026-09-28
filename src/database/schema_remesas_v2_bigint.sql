@@ -393,6 +393,35 @@ create table vouchers
 comment on table vouchers is 'guarda la ubicacion de los voucher, agentes y cuentas empresa';
 
 -- ----------------------------------------------------------------------------
+-- 7.3 TABLA DE CONFIGURACIÓN DE TICKET (MULTISUCURSAL)
+-- ----------------------------------------------------------------------------
+CREATE TABLE configuracion_ticket (
+    id bigint generated always as identity primary key,
+    id_empresa bigint not null references empresas(id_empresa) on delete cascade,
+    -- Si es NULL, representa la configuración global de la EMPRESA. 
+    -- Si tiene un ID, representa la excepción de esa sucursal.
+    id_sucursal bigint references sucursales(id_sucursal) on delete cascade,
+    -- Logos (generalmente solo se llenan en el registro global, es decir, donde id_sucursal is null)
+    logo_1_url varchar(1000),
+    -- Mensajes (pueden sobreescribirse por sucursal)
+    empresa_nombre varchar(255),
+    empresa_mensaje varchar(255),
+    agencia_info text,
+    msj_sec_7 varchar(500),
+    msj_sec_8 varchar(300),
+
+    created_at timestamp not null default now(),
+    updated_at timestamp not null default now()
+);
+
+-- Garantizar que solo exista un registro por sucursal (y un solo registro global por empresa)
+-- COALESCE asegura que los NULL (el global) sean tratados como un único valor 0
+CREATE UNIQUE INDEX idx_configuracion_ticket_sucursal 
+ON configuracion_ticket (id_empresa, COALESCE(id_sucursal, 0));
+
+COMMENT ON TABLE configuracion_ticket IS 'Almacena la configuración visual de los tickets de impresión, soportando una configuración global por empresa y excepciones por sucursal.';
+
+-- ----------------------------------------------------------------------------
 -- 8) MÓDULO DE FACTURACIÓN Y NUMERACIÓN
 -- ----------------------------------------------------------------------------
 

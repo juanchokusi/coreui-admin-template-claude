@@ -115,4 +115,17 @@ export const remesasService = {
 
     return data
   },
+
+  obtenerDatosTicketRemesa: async (token, idRemesa) => {
+    const { data, error } = await supabase.rpc('sp_obtener_datos_ticket_remesa', {
+      p_token: token,
+      p_id_remesa: idRemesa
+    })
+
+    if (error) {
+      throw new Error(error.message || 'Error al obtener los datos de la remesa para el ticket.')
+    }
+
+    return data
+  },
 }

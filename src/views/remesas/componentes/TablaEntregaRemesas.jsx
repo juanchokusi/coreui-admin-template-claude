@@ -14,7 +14,7 @@ import AutoDismissAlert from '../../../components/common/AutoDismissAlert'
 import ModalImprimirTicket from '../../../components/common/ModalImprimirTicket'
 import VoucherUpload from '../../../components/VoucherUpload'
 
-const TablaEntregaRemesas = ({ refreshKey }) => {
+const TablaEntregaRemesas = ({ refreshKey, idSucursalFiltro }) => {
   const [remesas, setRemesas] = useState([])
   const [cargando, setCargando] = useState(false)
   const [busqueda, setBusqueda] = useState('')
@@ -39,16 +39,14 @@ const TablaEntregaRemesas = ({ refreshKey }) => {
     }
   }
 
-  // TODO: Reemplazar con el endpoint específico de "remesas pendientes de entrega"
+  // Cargamos remesas pendientes usando el nuevo endpoint
   const cargarRemesasPendientes = async () => {
     try {
       setCargando(true)
-      const data = await remesasService.listarRemesasDelDia(token) // Ajustar al endpoint de entrega
-      // Filtramos solo las que se pueden cobrar (REGISTRADA o COBRADA_PARCIALMENTE)
-      const pendientes = (data || []).filter(r => r.estado === 'REGISTRADA' || r.estado === 'COBRADA_PARCIALMENTE')
+      const data = await remesasService.listarRemesasPendientes(token, idSucursalFiltro || id_sucursal)
       
-      // Usar la data que ya trae las fracciones
-      setRemesas(pendientes)
+      // Usar la data que ya trae las fracciones y ya viene filtrada por estado en el SP
+      setRemesas(data || [])
     } catch (error) {
       console.error('Error cargando remesas para entrega:', error)
       setAlertConfig({ visible: true, color: 'danger', message: 'Error cargando remesas.' })
@@ -61,7 +59,7 @@ const TablaEntregaRemesas = ({ refreshKey }) => {
     if (token) {
       cargarRemesasPendientes()
     }
-  }, [token, refreshKey])
+  }, [token, refreshKey, idSucursalFiltro])
 
   const confirmarPago = async () => {
     if (!fraccionSeleccionada) {

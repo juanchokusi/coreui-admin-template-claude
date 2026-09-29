@@ -10,6 +10,7 @@ const EmployeeAdmin = React.lazy(() => import('./views/admin/EmployeeAdmin'))
 const BranchAdmin = React.lazy(() => import('./views/admin/BranchAdmin'))
 const CompanyAdmin = React.lazy(() => import('./views/admin/CompanyAdmin'))
 const ReceptorRemesas = React.lazy(() => import('./views/remesas/ReceptorRemesas'))
+const EntregaRemesas = React.lazy(() => import('./views/remesas/EntregaRemesas'))
 const AdminClientes = React.lazy(() => import('./views/clientes/AdminClientes'))
 const BancosAdmin = React.lazy(() => import('./views/admin/BancosAdmin'))
 const AgentesBancariosAdmin = React.lazy(() => import('./views/admin/AgentesBancariosAdmin'))
@@ -51,7 +52,7 @@ export const protectedRoutes = [
   { path: '/asignaciones', name: 'Asignaciones', element: AsignacionesAdmin },
   // Remesas
   { path: '/remesas/recepcion', name: 'Recepción de Remesas', element: ReceptorRemesas },
-  { path: '/remesas/entrega', name: 'Entrega de Remesas', element: Blank },
+  { path: '/remesas/entrega', name: 'Entrega de Remesas', element: EntregaRemesas },
   { path: '/remesas/historial', name: 'Historial de Remesas', element: Blank },
   { path: '/remesas/cuentas-empresa', name: 'Cuentas Empresa', element: Blank },
 

@@ -71,6 +71,22 @@ export const remesasService = {
     return data
   },
 
+  listarRemesasPendientes: async (token, idSucursal, idEmpresa = null) => {
+    if (!token) throw new Error('No hay token de sesión para listar remesas.')
+
+    const { data, error } = await supabase.rpc('sp_listar_remesas_pendientes', {
+      p_token: token,
+      p_id_sucursal: idSucursal || null,
+      p_id_empresa: idEmpresa || null
+    })
+
+    if (error) {
+      throw new Error(error.message || 'Error al listar las remesas pendientes de entrega.')
+    }
+
+    return data
+  },
+
   listarRemesasFiltros: async (token, filtros) => {
     if (!token) throw new Error('No hay token de sesión para listar remesas.')
 

@@ -9,6 +9,7 @@ export const useSession = () => {
     apellidos: sessionStorage.getItem('session_apellidos'),
     rol: sessionStorage.getItem('session_rol'),
     empresa: sessionStorage.getItem('session_nombre_empresa'),
+    id_empresa: sessionStorage.getItem('session_id_empresa'), // <-- Agregado
     id_sucursal: sessionStorage.getItem('session_id_sucursal'), // <-- Agregado
     sucursal: sessionStorage.getItem('session_nombre_sucursal'),
     foto_url: sessionStorage.getItem('session_foto_url'), // <-- Agregado
@@ -24,6 +25,7 @@ export const useSession = () => {
         apellidos: sessionStorage.getItem('session_apellidos'),
         rol: sessionStorage.getItem('session_rol'),
         empresa: sessionStorage.getItem('session_nombre_empresa'),
+        id_empresa: sessionStorage.getItem('session_id_empresa'),
         id_sucursal: sessionStorage.getItem('session_id_sucursal'),
         sucursal: sessionStorage.getItem('session_nombre_sucursal'),
         foto_url: sessionStorage.getItem('session_foto_url'),
@@ -42,6 +44,7 @@ export const useSession = () => {
     sessionStorage.setItem('session_apellidos', sessionData.apellidos || '')
     sessionStorage.setItem('session_rol', sessionData.rol || '')
     sessionStorage.setItem('session_nombre_empresa', sessionData.nombre_empresa || '')
+    sessionStorage.setItem('session_id_empresa', sessionData.id_empresa || '') // <-- Agregado
     sessionStorage.setItem('session_foto_url', sessionData.foto_url || '') // <-- Agregado
 
     setSession({
@@ -51,6 +54,7 @@ export const useSession = () => {
       apellidos: sessionData.apellidos,
       rol: sessionData.rol,
       empresa: sessionData.nombre_empresa,
+      id_empresa: sessionData.id_empresa, // <-- Agregado
       sucursal: sessionStorage.getItem('session_nombre_sucursal'),
       foto_url: sessionData.foto_url, // <-- Agregado
     })
@@ -80,6 +84,7 @@ export const useSession = () => {
       apellidos: null,
       rol: null,
       empresa: null,
+      id_empresa: null,
       sucursal: null,
       foto_url: null, // <-- Agregado
     })

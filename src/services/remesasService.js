@@ -76,8 +76,8 @@ export const remesasService = {
 
     const { data, error } = await supabase.rpc('sp_listar_remesas_pendientes', {
       p_token: token,
-      p_id_sucursal: idSucursal || null,
-      p_id_empresa: idEmpresa || null
+      p_id_sucursal: idSucursal ? Number(idSucursal) : null,
+      p_id_empresa: idEmpresa ? Number(idEmpresa) : null
     })
 
     if (error) {

@@ -30,7 +30,7 @@ const TablaEntregaRemesas = ({ refreshKey, idSucursalFiltro }) => {
   const [remesaAImprimirId, setRemesaAImprimirId] = useState(null)
   const [fraccionAImprimirId, setFraccionAImprimirId] = useState(null)
 
-  const { token, id_sucursal } = useSession()
+  const { token, id_sucursal, id_empresa } = useSession()
   const { currentShift: cajaActiva } = useSelector((state) => state)
 
   const clearAlert = () => {
@@ -43,7 +43,7 @@ const TablaEntregaRemesas = ({ refreshKey, idSucursalFiltro }) => {
   const cargarRemesasPendientes = async () => {
     try {
       setCargando(true)
-      const data = await remesasService.listarRemesasPendientes(token, idSucursalFiltro || id_sucursal)
+      const data = await remesasService.listarRemesasPendientes(token, idSucursalFiltro || id_sucursal, id_empresa)
       
       // Usar la data que ya trae las fracciones y ya viene filtrada por estado en el SP
       setRemesas(data || [])

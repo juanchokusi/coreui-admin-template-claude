@@ -24,10 +24,11 @@ create type tipo_billetera_digital as enum ('YAPE','PLIN','SIP');
 create type origen_pago_remesa as enum ('EFECTIVO','AGENTE','ASOCIADO');
 create type modo_entrega_remesa as enum ('EFECTIVO','CUENTA_BANCARIA','BILLETERA_DIGITAL');
 create type estado_asignacion as enum ('ACTIVO','INACTIVO');
-create type estado_remesa as enum ('REGISTRADA','COBRADA','ANULADA');
+create type estado_remesa as enum ('REGISTRADA','COBRADA_PARCIALMENTE','COBRADA','ANULADA');
 create type estado_transaccion as enum ('ACTIVO','ANULADO');
 create type estado_general as enum ('ACTIVO','ANULADO');
 create type tipo_arqueo as enum ('CUADRE_CIEGO', 'CIERRE_TURNO');
+create type estado_fraccion as enum ('PENDIENTE', 'PAGADA');
 
 -- ----------------------------------------------------------------------------
 -- 2) MÓDULOS COMUNES Y CATÁLOGOS
@@ -361,6 +362,23 @@ create table remesas (
     updated_at          timestamp not null default now()
 );
 comment on table remesas is 'Transacciones de giros de dinero entre sucursales para ser cobrados por beneficiarios.';
+
+-- ----------------------------------------------------------------------------
+-- 7.0.1) Fracciones de remesas (Pago en partes)
+-- ----------------------------------------------------------------------------
+create table remesas_fracciones (
+    id_fraccion     bigint generated always as identity primary key,
+    id_remesa       bigint not null references remesas(id_remesa) on delete cascade,
+    numero_parte    integer not null check (numero_parte > 0 and numero_parte <= 10),
+    monto           numeric(12,2) not null check (monto > 0 and monto <= 2000.00),
+    estado          estado_fraccion not null default 'PENDIENTE',
+    id_movimiento_caja_pago bigint references movimientos_caja(id_movimiento_caja),
+    fecha_pago      timestamp,
+    created_at      timestamp not null default now(),
+    updated_at      timestamp not null default now()
+);
+comment on table remesas_fracciones is 'Registro de las partes o fracciones de una remesa (max 10 partes). Aplica cuando el pago se divide en varias entregas (max S/ 2000 por parte).';
+
 -- ----------------------------------------------------------------------------
 -- 7.1) remesas pendientes
 -- ----------------------------------------------------------------------------
@@ -505,6 +523,9 @@ create trigger trg_updated_at_turnos_agente
 create trigger trg_updated_at_remesas
     before update on remesas for each row execute function fn_set_updated_at();
 
+create trigger trg_updated_at_remesas_fracciones
+    before update on remesas_fracciones for each row execute function fn_set_updated_at();
+
 create or replace function fn_set_codigo_remesa()
 returns trigger as $$
 declare
@@ -571,6 +592,9 @@ create index idx_remesas_remitente on remesas(id_remitente);
 create index idx_remesas_beneficiario on remesas(id_beneficiario);
 create index idx_remesas_sucursales on remesas(id_sucursal_origen, id_sucursal_destino);
 create index idx_remesas_estado on remesas(estado);
+
+create index idx_remesas_fracciones_remesa on remesas_fracciones(id_remesa);
+create index idx_remesas_fracciones_estado on remesas_fracciones(estado);
 
 create index idx_comprobantes_empresa on comprobantes(id_empresa);
 create index idx_comprobantes_remesa on comprobantes(id_remesa);

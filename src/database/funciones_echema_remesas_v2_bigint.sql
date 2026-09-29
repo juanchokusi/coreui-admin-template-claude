@@ -326,7 +326,8 @@ CREATE OR REPLACE FUNCTION sp_listar_remesas_dia(
     datos_pago_edicion VARCHAR,
     voucher_url VARCHAR,
     voucher_created_by VARCHAR,
-    voucher_created_at TIMESTAMP
+    voucher_created_at TIMESTAMP,
+    fracciones JSON
 ) AS $function$
 DECLARE
     v_empleado bigint;
@@ -372,7 +373,8 @@ BEGIN
         r.datos_pago_edicion::VARCHAR AS datos_pago_edicion,
         (SELECT v.imagen_url FROM vouchers v WHERE v.id_remesa = r.id_remesa AND v.estado = 'ACTIVO' ORDER BY v.created_at DESC LIMIT 1)::VARCHAR AS voucher_url,
         (SELECT (emp.nombres || ' ' || emp.apellidos) FROM vouchers v LEFT JOIN empleados emp ON v.created_by = emp.id_empleado WHERE v.id_remesa = r.id_remesa AND v.estado = 'ACTIVO' ORDER BY v.created_at DESC LIMIT 1)::VARCHAR AS voucher_created_by,
-        (SELECT v.created_at FROM vouchers v WHERE v.id_remesa = r.id_remesa AND v.estado = 'ACTIVO' ORDER BY v.created_at DESC LIMIT 1)::TIMESTAMP AS voucher_created_at
+        (SELECT v.created_at FROM vouchers v WHERE v.id_remesa = r.id_remesa AND v.estado = 'ACTIVO' ORDER BY v.created_at DESC LIMIT 1)::TIMESTAMP AS voucher_created_at,
+        (SELECT COALESCE(json_agg(json_build_object('id_fraccion', rf.id_fraccion, 'numero_parte', rf.numero_parte, 'monto', rf.monto, 'estado', rf.estado)), '[]'::json) FROM remesas_fracciones rf WHERE rf.id_remesa = r.id_remesa) AS fracciones
     FROM remesas r
     JOIN clientes c_rem ON r.id_remitente = c_rem.id_cliente
     JOIN clientes c_ben ON r.id_beneficiario = c_ben.id_cliente
@@ -883,7 +885,7 @@ CREATE OR REPLACE FUNCTION sp_guardar_agente_bancario(
     p_id_banco bigint,
     p_numero_cuenta VARCHAR,
     p_activo BOOLEAN,
-    p_id_sucursal bigint DEFAULT NULL
+    v_sucursal bigint DEFAULT NULL
 )
 RETURNS JSON AS $$
 DECLARE
@@ -917,14 +919,14 @@ BEGIN
     SET estado = 'INACTIVO', updated_by = v_empleado
     WHERE id_agente = p_id_agente AND estado = 'ACTIVO';
 
-    IF p_id_sucursal IS NOT NULL THEN
-        IF EXISTS (SELECT 1 FROM asignacion_agentes_sucursales WHERE id_agente = p_id_agente AND id_sucursal = p_id_sucursal) THEN
+    IF v_sucursal IS NOT NULL THEN
+        IF EXISTS (SELECT 1 FROM asignacion_agentes_sucursales WHERE id_agente = p_id_agente AND id_sucursal = v_sucursal) THEN
             UPDATE asignacion_agentes_sucursales
             SET estado = 'ACTIVO', updated_by = v_empleado
-            WHERE id_agente = p_id_agente AND id_sucursal = p_id_sucursal;
+            WHERE id_agente = p_id_agente AND id_sucursal = v_sucursal;
         ELSE
             INSERT INTO asignacion_agentes_sucursales (id_agente, id_sucursal, estado, created_by, updated_by)
-            VALUES (p_id_agente, p_id_sucursal, 'ACTIVO', v_empleado, v_empleado);
+            VALUES (p_id_agente, v_sucursal, 'ACTIVO', v_empleado, v_empleado);
         END IF;
     END IF;
 
@@ -1028,7 +1030,7 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 -- ============================================================================
 CREATE OR REPLACE FUNCTION sp_listar_asignaciones_agentes_sucursal(
     p_token UUID,
-    p_id_sucursal bigint
+    v_sucursal bigint
 )
 RETURNS TABLE (
     id_asignacion_agente bigint,
@@ -1057,7 +1059,7 @@ BEGIN
     FROM asignacion_agentes_sucursales aas
     JOIN agentes_bancarios a ON aas.id_agente = a.id_agente
     JOIN bancos b ON a.id_banco = b.id_banco
-    WHERE aas.id_sucursal = p_id_sucursal
+    WHERE aas.id_sucursal = v_sucursal
       AND aas.estado = 'ACTIVO';
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
@@ -1068,7 +1070,7 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 -- ============================================================================
 CREATE OR REPLACE FUNCTION sp_guardar_asignaciones_agentes_sucursal(
     p_token UUID,
-    p_id_sucursal bigint,
+    v_sucursal bigint,
     p_agentes JSON -- Arreglo de objetos con al menos "id_agente"
 )
 RETURNS JSON AS $$
@@ -1091,15 +1093,15 @@ BEGIN
             -- Desactivar de cualquier otra sucursal para mantener exclusividad
             UPDATE asignacion_agentes_sucursales
             SET estado = 'INACTIVO', updated_by = v_empleado
-            WHERE id_agente = v_id_agente AND id_sucursal != p_id_sucursal AND estado = 'ACTIVO';
+            WHERE id_agente = v_id_agente AND id_sucursal != v_sucursal AND estado = 'ACTIVO';
             
-            IF EXISTS (SELECT 1 FROM asignacion_agentes_sucursales WHERE id_agente = v_id_agente AND id_sucursal = p_id_sucursal) THEN
+            IF EXISTS (SELECT 1 FROM asignacion_agentes_sucursales WHERE id_agente = v_id_agente AND id_sucursal = v_sucursal) THEN
                 UPDATE asignacion_agentes_sucursales
                 SET estado = 'ACTIVO', updated_by = v_empleado
-                WHERE id_agente = v_id_agente AND id_sucursal = p_id_sucursal;
+                WHERE id_agente = v_id_agente AND id_sucursal = v_sucursal;
             ELSE
                 INSERT INTO asignacion_agentes_sucursales (id_agente, id_sucursal, estado, created_by, updated_by)
-                VALUES (v_id_agente, p_id_sucursal, 'ACTIVO', v_empleado, v_empleado);
+                VALUES (v_id_agente, v_sucursal, 'ACTIVO', v_empleado, v_empleado);
             END IF;
         END LOOP;
     END IF;
@@ -1108,13 +1110,13 @@ BEGIN
     IF array_length(v_ids_enviados, 1) > 0 THEN
         UPDATE asignacion_agentes_sucursales
         SET estado = 'INACTIVO', updated_by = v_empleado
-        WHERE id_sucursal = p_id_sucursal
+        WHERE id_sucursal = v_sucursal
           AND id_agente != ALL(v_ids_enviados);
     ELSE
         -- Si el arreglo viene vacío, se desactivan todos los de esa sucursal
         UPDATE asignacion_agentes_sucursales
         SET estado = 'INACTIVO', updated_by = v_empleado
-        WHERE id_sucursal = p_id_sucursal;
+        WHERE id_sucursal = v_sucursal;
     END IF;
 
     RETURN json_build_object('exito', true, 'mensaje', 'Asignaciones guardadas correctamente');
@@ -1127,7 +1129,7 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 -- ============================================================================
 CREATE OR REPLACE FUNCTION sp_listar_asignaciones_cuentas_empleado(
     p_token UUID,
-    p_id_empleado_destino bigint
+    v_empleado_destino bigint
 )
 RETURNS TABLE (
     id_asignacion_cuenta bigint,
@@ -1154,7 +1156,7 @@ BEGIN
     FROM asignacion_cuenta_empleado ace
     JOIN cuentas_empresa ce ON ace.id_cuenta_empresa = ce.id_cuenta_empresa
     JOIN bancos b ON ce.id_banco = b.id_banco
-    WHERE ace.id_empleado = p_id_empleado_destino
+    WHERE ace.id_empleado = v_empleado_destino
       AND ace.estado = 'ACTIVO';
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
@@ -1165,7 +1167,7 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 -- ============================================================================
 CREATE OR REPLACE FUNCTION sp_guardar_asignaciones_cuentas_empleado(
     p_token UUID,
-    p_id_empleado_destino bigint,
+    v_empleado_destino bigint,
     p_id_cuenta_empresa bigint -- Puede ser NULL si se desea quitar la asignación
 )
 RETURNS JSON AS $$
@@ -1178,7 +1180,7 @@ BEGIN
     -- 2. Desactivar cualquier cuenta que el empleado tuviera asignada previamente
     UPDATE asignacion_cuenta_empleado
     SET estado = 'INACTIVO', updated_by = v_empleado
-    WHERE id_empleado = p_id_empleado_destino AND estado = 'ACTIVO';
+    WHERE id_empleado = v_empleado_destino AND estado = 'ACTIVO';
 
     -- 3. Si se envía una cuenta, asignarla de forma exclusiva
     IF p_id_cuenta_empresa IS NOT NULL THEN
@@ -1188,13 +1190,13 @@ BEGIN
         WHERE id_cuenta_empresa = p_id_cuenta_empresa AND estado = 'ACTIVO';
 
         -- Insertar o reactivar la asignación
-        IF EXISTS (SELECT 1 FROM asignacion_cuenta_empleado WHERE id_cuenta_empresa = p_id_cuenta_empresa AND id_empleado = p_id_empleado_destino) THEN
+        IF EXISTS (SELECT 1 FROM asignacion_cuenta_empleado WHERE id_cuenta_empresa = p_id_cuenta_empresa AND id_empleado = v_empleado_destino) THEN
             UPDATE asignacion_cuenta_empleado
             SET estado = 'ACTIVO', updated_by = v_empleado
-            WHERE id_cuenta_empresa = p_id_cuenta_empresa AND id_empleado = p_id_empleado_destino;
+            WHERE id_cuenta_empresa = p_id_cuenta_empresa AND id_empleado = v_empleado_destino;
         ELSE
             INSERT INTO asignacion_cuenta_empleado (id_cuenta_empresa, id_empleado, estado, created_by, updated_by)
-            VALUES (p_id_cuenta_empresa, p_id_empleado_destino, 'ACTIVO', v_empleado, v_empleado);
+            VALUES (p_id_cuenta_empresa, v_empleado_destino, 'ACTIVO', v_empleado, v_empleado);
         END IF;
     END IF;
 
@@ -1463,7 +1465,7 @@ CREATE OR REPLACE FUNCTION sp_actualizar_remesa(
     p_id_remesa bigint,
     p_id_remitente bigint,
     p_id_beneficiario bigint,
-    p_id_sucursal_destino bigint,
+    v_sucursal_destino bigint,
     p_monto numeric(12,2),
     p_comision numeric(12,2),
     p_modo_entrega modo_entrega_remesa,
@@ -1498,7 +1500,7 @@ BEGIN
     SET
         id_remitente = p_id_remitente,
         id_beneficiario = p_id_beneficiario,
-        id_sucursal_destino = p_id_sucursal_destino,
+        id_sucursal_destino = v_sucursal_destino,
         monto = p_monto,
         comision = p_comision,
         modo_entrega = p_modo_entrega,
@@ -1523,7 +1525,7 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 -- ============================================================================
 CREATE OR REPLACE FUNCTION sp_obtener_ticket_config(
     p_token UUID,
-    p_id_sucursal BIGINT DEFAULT NULL
+    v_sucursal BIGINT DEFAULT NULL
 ) RETURNS JSON AS $function$
 DECLARE
     v_empleado bigint;
@@ -1543,10 +1545,10 @@ BEGIN
     ) t;
 
     -- Obtener la configuración específica de la sucursal (si aplica)
-    IF p_id_sucursal IS NOT NULL THEN
+    IF v_sucursal IS NOT NULL THEN
         SELECT row_to_json(t) INTO v_branch
         FROM (
-            SELECT * FROM configuracion_ticket WHERE id_sucursal = p_id_sucursal
+            SELECT * FROM configuracion_ticket WHERE id_sucursal = v_sucursal
         ) t;
     END IF;
 
@@ -1577,7 +1579,7 @@ $function$ LANGUAGE plpgsql SECURITY DEFINER;
 -- ============================================================================
 CREATE OR REPLACE FUNCTION sp_guardar_ticket_config(
     p_token UUID,
-    p_id_sucursal BIGINT,
+    v_sucursal BIGINT,
     p_logo_1_url VARCHAR,
     p_logo_2_url VARCHAR,
     p_empresa_nombre VARCHAR,
@@ -1596,10 +1598,10 @@ BEGIN
     FROM fn_validar_token(p_token) f;
 
     -- Buscar si ya existe la configuración (Upsert logic)
-    IF p_id_sucursal IS NULL THEN
+    IF v_sucursal IS NULL THEN
         SELECT id INTO v_id FROM configuracion_ticket WHERE id_sucursal IS NULL;
     ELSE
-        SELECT id INTO v_id FROM configuracion_ticket WHERE id_sucursal = p_id_sucursal;
+        SELECT id INTO v_id FROM configuracion_ticket WHERE id_sucursal = v_sucursal;
     END IF;
 
     IF v_id IS NOT NULL THEN
@@ -1619,7 +1621,7 @@ BEGIN
             empresa_nombre, empresa_mensaje, agencia_info, 
             msj_sec_7, msj_sec_8
         ) VALUES (
-            p_id_sucursal, p_logo_1_url, p_logo_2_url, 
+            v_sucursal, p_logo_1_url, p_logo_2_url, 
             p_empresa_nombre, p_empresa_mensaje, p_agencia_info, 
             p_msj_sec_7, p_msj_sec_8
         );
@@ -1671,7 +1673,8 @@ BEGIN
             json_build_object(
                 'nombres', COALESCE(e.nombres, ''),
                 'apellidos', COALESCE(e.apellidos, '')
-            ) AS usuario
+            ) AS usuario,
+            (SELECT COALESCE(json_agg(json_build_object('id_fraccion', rf.id_fraccion, 'numero_parte', rf.numero_parte, 'monto', rf.monto, 'estado', rf.estado)), '[]'::json) FROM remesas_fracciones rf WHERE rf.id_remesa = r.id_remesa) AS fracciones
         FROM remesas r
         JOIN clientes rem ON r.id_remitente = rem.id_cliente
         JOIN clientes ben ON r.id_beneficiario = ben.id_cliente
@@ -1687,5 +1690,281 @@ BEGIN
     END IF;
 
     RETURN v_result;
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- Funciones para Fraccionamiento de Remesas
+-- ============================================================================
+
+-- Registrar remesa con fracciones
+CREATE OR REPLACE FUNCTION sp_registrar_remesa_fraccionada(
+    p_token UUID,
+    p_id_remitente BIGINT,
+    p_id_beneficiario BIGINT,
+    p_id_sucursal_origen BIGINT,
+    p_id_sucursal_destino BIGINT,
+    p_monto NUMERIC,
+    p_comision NUMERIC,
+    p_moneda VARCHAR,
+    p_modo_entrega VARCHAR,
+    p_observacion VARCHAR,
+    p_id_cuenta_cliente BIGINT,
+    p_id_billetera_digital BIGINT,
+
+    p_fracciones JSONB -- Array de objetos: [{"numero_parte": 1, "monto": 2000}]
+
+) RETURNS JSON AS $$
+DECLARE
+    v_id_remesa BIGINT;
+    v_codigo_remesa VARCHAR(10);
+    v_fraccion JSONB;
+    v_empleado BIGINT;
+    v_sucursal BIGINT;
+    v_empresa BIGINT;
+BEGIN
+    -- Validar sesión
+    IF p_token IS NOT NULL THEN
+        SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal 
+        FROM fn_validar_token(p_token) f;
+        SELECT e.id_empresa INTO v_empresa FROM empleados e WHERE e.id_empleado = v_empleado;
+    END IF;
+
+    -- 1. Crear la remesa
+    INSERT INTO remesas (
+        id_empresa, id_remitente, id_beneficiario, 
+        id_sucursal_origen, id_sucursal_destino, 
+        monto, comision, moneda, modo_entrega, observacion, 
+        id_cuenta_cliente, id_billetera_digital, creado_por
+    ) VALUES (
+        v_empresa, p_id_remitente, p_id_beneficiario, 
+        p_id_sucursal_origen, p_id_sucursal_destino, 
+        p_monto, p_comision, p_moneda, p_modo_entrega::modo_entrega_remesa, p_observacion, 
+        p_id_cuenta_cliente, p_id_billetera_digital, v_empleado
+    ) RETURNING id_remesa, codigo_remesa INTO v_id_remesa, v_codigo_remesa;
+
+    -- 2. Insertar fracciones
+    IF jsonb_array_length(p_fracciones) > 0 THEN
+        FOR v_fraccion IN SELECT * FROM jsonb_array_elements(p_fracciones)
+        LOOP
+            IF (v_fraccion->>'monto')::NUMERIC > 2000 THEN
+                RAISE EXCEPTION 'El monto de una fracción no puede superar S/ 2000.00';
+            END IF;
+
+            INSERT INTO remesas_fracciones (id_remesa, numero_parte, monto, estado)
+            VALUES (
+                v_id_remesa, 
+                (v_fraccion->>'numero_parte')::INTEGER, 
+                (v_fraccion->>'monto')::NUMERIC, 
+                'PENDIENTE'
+            );
+        END LOOP;
+    ELSE
+        -- Si no envían fracciones pero el monto es <= 2000, crear una sola
+        INSERT INTO remesas_fracciones (id_remesa, numero_parte, monto, estado)
+        VALUES (v_id_remesa, 1, p_monto, 'PENDIENTE');
+    END IF;
+
+    RETURN json_build_object('id_remesa', v_id_remesa, 'codigo_remesa', v_codigo_remesa);
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+
+-- Pagar una fracción específica
+CREATE OR REPLACE FUNCTION sp_pagar_fraccion_remesa(
+    p_id_remesa BIGINT,
+    p_id_fraccion BIGINT,
+    p_token UUID,
+    p_id_caja BIGINT
+
+
+) RETURNS VOID AS $$
+DECLARE
+    v_monto_fraccion NUMERIC;
+    v_estado_fraccion VARCHAR;
+    v_pendientes INTEGER;
+    v_id_movimiento_caja BIGINT;
+    v_tipo_transaccion BIGINT;
+    v_remesa RECORD;
+    v_empleado BIGINT;
+    v_sucursal BIGINT;
+BEGIN
+    -- Validar sesión
+    IF p_token IS NOT NULL THEN
+        SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal 
+        FROM fn_validar_token(p_token) f;
+    END IF;
+
+    -- 1. Validar fracción
+    SELECT monto, estado::VARCHAR INTO v_monto_fraccion, v_estado_fraccion
+    FROM remesas_fracciones 
+    WHERE id_fraccion = p_id_fraccion AND id_remesa = p_id_remesa;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Fracción no encontrada.';
+    END IF;
+
+    IF v_estado_fraccion = 'PAGADA' THEN
+        RAISE EXCEPTION 'Esta fracción ya ha sido pagada.';
+    END IF;
+
+    -- Datos de la remesa principal
+    SELECT * INTO v_remesa FROM remesas WHERE id_remesa = p_id_remesa;
+    
+    IF v_remesa.estado = 'ANULADA' THEN
+        RAISE EXCEPTION 'La remesa ha sido anulada, no se puede cobrar.';
+    END IF;
+
+    -- 2. Registrar el movimiento de caja (Salida)
+    -- Asumiendo que el ID del tipo_transaccion para PAGO_REMESA existe. 
+    SELECT id_tipo_transaccion INTO v_tipo_transaccion FROM tipos_transaccion WHERE nombre ILIKE '%PAGO REMESA%' LIMIT 1;
+    
+    IF v_tipo_transaccion IS NULL THEN
+        RAISE EXCEPTION 'No se encontró el tipo de transacción para PAGO REMESA.';
+    END IF;
+
+    INSERT INTO movimientos_caja (
+        id_caja, id_tipo_transaccion, naturaleza, medio, monto, categoria, descripcion, responsable, created_by
+    ) VALUES (
+        p_id_caja, v_tipo_transaccion, 'EGRESO', 'EFECTIVO', v_monto_fraccion, 
+        'PAGO_FRACCION_REMESA', 
+        'Pago de fracción ' || p_id_fraccion || ' de la remesa ' || v_remesa.codigo_remesa,
+        (SELECT CONCAT(nombres, ' ', apellidos) FROM empleados WHERE id_empleado = v_empleado),
+        v_empleado
+    ) RETURNING id_movimiento_caja INTO v_id_movimiento_caja;
+
+    -- 3. Actualizar la fracción
+    UPDATE remesas_fracciones
+    SET estado = 'PAGADA', id_movimiento_caja_pago = v_id_movimiento_caja, fecha_pago = NOW(), updated_at = NOW()
+    WHERE id_fraccion = p_id_fraccion;
+
+    -- 4. Evaluar estado de la remesa madre
+    SELECT COUNT(*) INTO v_pendientes 
+    FROM remesas_fracciones 
+    WHERE id_remesa = p_id_remesa AND estado = 'PENDIENTE';
+
+    IF v_pendientes > 0 THEN
+        UPDATE remesas 
+        SET estado = 'COBRADA_PARCIALMENTE', id_sucursal_entrega = v_sucursal, entregado_por = v_empleado, updated_at = NOW()
+        WHERE id_remesa = p_id_remesa;
+    ELSE
+        UPDATE remesas 
+        SET estado = 'COBRADA', id_sucursal_entrega = v_sucursal, entregado_por = v_empleado, fecha_entrega = NOW(), updated_at = NOW()
+        WHERE id_remesa = p_id_remesa;
+    END IF;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- Función para listar remesas por filtros (fechas, sucursal, empresa)
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_listar_remesas_filtros(
+    p_token UUID,
+    p_fecha_inicio DATE DEFAULT NULL,
+    p_fecha_fin DATE DEFAULT NULL,
+    p_id_sucursal bigint DEFAULT NULL,
+    p_id_empresa bigint DEFAULT NULL
+) RETURNS TABLE (
+    id_remesa bigint,
+    id_remitente bigint,
+    id_beneficiario bigint,
+    id_sucursal_origen bigint,
+    id_sucursal_destino bigint,
+    id_cuenta_cliente bigint,
+    id_billetera_digital bigint,
+    codigo_remesa VARCHAR,
+    hora VARCHAR,
+    remitente_nombre VARCHAR,
+    remitente_dni VARCHAR,
+    beneficiario_nombre VARCHAR,
+    beneficiario_dni VARCHAR,
+    origen VARCHAR,
+    destino VARCHAR,
+    monto NUMERIC(12,2),
+    comision NUMERIC(12,2),
+    registrado_por VARCHAR,
+    estado VARCHAR,
+    modo_entrega VARCHAR,
+    numero_cuenta VARCHAR,
+    abreviatura_banco VARCHAR,
+    numero_billetera VARCHAR,
+    nombre_billetera VARCHAR,
+    observacion VARCHAR,
+    moneda VARCHAR,
+    fecha_creacion TIMESTAMP,
+    fecha_entrega TIMESTAMP,
+    nro_operacion VARCHAR,
+    entregado_por VARCHAR,
+    sucursal_entrega VARCHAR,
+    datos_pago_edicion VARCHAR,
+    voucher_url VARCHAR,
+    voucher_created_by VARCHAR,
+    voucher_created_at TIMESTAMP,
+    fracciones JSON
+) AS $function$
+DECLARE
+    v_empleado bigint;
+    v_sucursal bigint;
+BEGIN
+    -- Validar sesión y obtener empleado y sucursal
+    SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal 
+    FROM fn_validar_token(p_token) f;
+    
+    RETURN QUERY
+    SELECT 
+        r.id_remesa,
+        r.id_remitente,
+        r.id_beneficiario,
+        r.id_sucursal_origen,
+        r.id_sucursal_destino,
+        r.id_cuenta_cliente,
+        r.id_billetera_digital,
+        r.codigo_remesa::VARCHAR,
+        to_char(r.fecha_creacion, 'HH24:MI')::VARCHAR AS hora,
+        (c_rem.nombres || ' ' || c_rem.apellidos)::VARCHAR AS remitente_nombre,
+        c_rem.numero_documento::VARCHAR AS remitente_dni,
+        (c_ben.nombres || ' ' || c_ben.apellidos)::VARCHAR AS beneficiario_nombre,
+        c_ben.numero_documento::VARCHAR AS beneficiario_dni,
+        s_ori.nombre::VARCHAR AS origen,
+        s_des.nombre::VARCHAR AS destino,
+        r.monto,
+        r.comision,
+        (emp_reg.nombres || ' ' || emp_reg.apellidos)::VARCHAR AS registrado_por,
+        r.estado::VARCHAR AS estado,
+        r.modo_entrega::VARCHAR AS modo_entrega,
+        COALESCE(cc.numero_cuenta, '-')::VARCHAR AS numero_cuenta,
+        COALESCE(b.abreviatura, '-')::VARCHAR AS abreviatura_banco,
+        COALESCE(bd.numero_telefono, '-')::VARCHAR AS numero_billetera,
+        COALESCE(bi.nombre, '-')::VARCHAR AS nombre_billetera,
+        COALESCE(r.observacion, 'Ninguna')::VARCHAR AS observacion,
+        r.moneda::VARCHAR AS moneda,
+        r.fecha_creacion AS fecha_creacion,
+        r.fecha_entrega AS fecha_entrega,
+        r.nro_operacion::VARCHAR AS nro_operacion,
+        (emp_ent.nombres || ' ' || emp_ent.apellidos)::VARCHAR AS entregado_por,
+        s_ent.nombre::VARCHAR AS sucursal_entrega,
+        r.datos_pago_edicion::VARCHAR AS datos_pago_edicion,
+        (SELECT v.imagen_url FROM vouchers v WHERE v.id_remesa = r.id_remesa AND v.estado = 'ACTIVO' ORDER BY v.created_at DESC LIMIT 1)::VARCHAR AS voucher_url,
+        (SELECT (emp.nombres || ' ' || emp.apellidos) FROM vouchers v LEFT JOIN empleados emp ON v.created_by = emp.id_empleado WHERE v.id_remesa = r.id_remesa AND v.estado = 'ACTIVO' ORDER BY v.created_at DESC LIMIT 1)::VARCHAR AS voucher_created_by,
+        (SELECT v.created_at FROM vouchers v WHERE v.id_remesa = r.id_remesa AND v.estado = 'ACTIVO' ORDER BY v.created_at DESC LIMIT 1)::TIMESTAMP AS voucher_created_at,
+        (SELECT COALESCE(json_agg(json_build_object('id_fraccion', rf.id_fraccion, 'numero_parte', rf.numero_parte, 'monto', rf.monto, 'estado', rf.estado)), '[]'::json) FROM remesas_fracciones rf WHERE rf.id_remesa = r.id_remesa) AS fracciones
+    FROM remesas r
+    JOIN clientes c_rem ON r.id_remitente = c_rem.id_cliente
+    JOIN clientes c_ben ON r.id_beneficiario = c_ben.id_cliente
+    JOIN sucursales s_ori ON r.id_sucursal_origen = s_ori.id_sucursal
+    JOIN sucursales s_des ON r.id_sucursal_destino = s_des.id_sucursal
+    JOIN empleados emp_reg ON r.creado_por = emp_reg.id_empleado
+    LEFT JOIN empleados emp_ent ON r.entregado_por = emp_ent.id_empleado
+    LEFT JOIN sucursales s_ent ON r.id_sucursal_entrega = s_ent.id_sucursal
+    LEFT JOIN cuentas_cliente cc ON r.id_cuenta_cliente = cc.id_cuenta_cliente
+    LEFT JOIN bancos b ON cc.id_banco = b.id_banco
+    LEFT JOIN billeteras_digitales bd ON r.id_billetera_digital = bd.id_billetera_digital
+    LEFT JOIN billeteras bi ON bd.id_billetera = bi.id_billetera
+    WHERE (p_fecha_inicio IS NULL OR DATE(r.fecha_creacion) >= p_fecha_inicio)
+      AND (p_fecha_fin IS NULL OR DATE(r.fecha_creacion) <= p_fecha_fin)
+      AND (p_id_sucursal IS NULL OR r.id_sucursal_origen = p_id_sucursal OR r.id_sucursal_destino = p_id_sucursal)
+      AND (p_id_empresa IS NULL OR r.id_empresa = p_id_empresa)
+      AND (p_id_sucursal IS NOT NULL OR (r.id_sucursal_origen = v_sucursal OR r.id_sucursal_destino = v_sucursal))
+    ORDER BY r.fecha_creacion DESC;
 END;
 $function$ LANGUAGE plpgsql SECURITY DEFINER;

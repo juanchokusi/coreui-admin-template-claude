@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { CAlert } from '@coreui/react'
 
-const AutoDismissAlert = ({ children, visible, onClose, dismissOnTimeout = false, timeout = 5000, ...props }) => {
+const AutoDismissAlert = ({ children, visible, onClose, dismissOnTimeout = true, timeout = 10000, ...props }) => {
   const [internalVisible, setInternalVisible] = useState(true)
 
   // Sincronizar el estado interno si el prop visible cambia explícitamente a false

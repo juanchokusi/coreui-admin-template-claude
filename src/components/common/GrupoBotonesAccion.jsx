@@ -23,9 +23,9 @@ const GrupoBotonesAccion = ({ acciones = [], rowData, maxColumnas }) => {
             variant="ghost"
             size="sm"
             onClick={() => accion.onClick && accion.onClick(rowData)}
-            className="p-1 m-0 d-flex align-items-center justify-content-center"
+            className="p-2 m-0 d-flex align-items-center justify-content-center"
           >
-            <CIcon icon={accion.icono} size="sm" />
+            <CIcon icon={accion.icono} />
           </CButton>
         </CTooltip>
       ))}

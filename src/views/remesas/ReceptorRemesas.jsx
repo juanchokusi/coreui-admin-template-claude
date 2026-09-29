@@ -4,13 +4,18 @@ import PanelNuevaRemesa from './PanelNuevaRemesa'
 import TablaRemesasDia from './componentes/TablaRemesasDia'
 import ModalAdvertenciaSucursal from '../../components/common/ModalAdvertenciaSucursal'
 import { useSession } from '../../hooks/useSession'
+import { tienePermiso, getFechaActualLima } from '../../utils/validaciones'
 
 const ReceptorRemesas = () => {
+  const limaHoy = getFechaActualLima()
   // 1. Aquí inicializamos el estado: 'visible' es false por defecto.
   const [visible, setVisible] = useState(false)
   const [refreshKey, setRefreshKey] = useState(0)
   const [modalSucursalVisible, setModalSucursalVisible] = useState(false)
+  const [fechaSeleccionada, setFechaSeleccionada] = useState(limaHoy)
   const { rol, id_sucursal: sessionBranchId, setSucursalSession } = useSession()
+  
+  const puedeVerHistorial = tienePermiso(rol, ['ADMIN', 'SUPERVISOR'])
 
   React.useEffect(() => {
     // Si es ADMIN (sucursal por defecto es 0 o 'Todas'), exigir que seleccione una sucursal de origen
@@ -40,16 +45,30 @@ const ReceptorRemesas = () => {
         <CCol xs={12}>
           <CCard className="mb-4">
             <CCardHeader className="d-flex justify-content-between align-items-center">
-              <strong>Recepción de Giros del Día</strong>
+              <strong>
+                {fechaSeleccionada === limaHoy
+                  ? 'Recepción de Giros del Día' 
+                  : `Remesas del ${fechaSeleccionada.split('-').reverse().join('/')}`}
+              </strong>
 
-              {/* 2. Al hacer clic, cambiamos el estado 'visible' a true o exigimos sucursal */}
-              <CButton color="primary" onClick={handleNuevoGiro}>
-                Nuevo Giro
-              </CButton>
+              <div className="d-flex gap-3 align-items-center">
+                <input 
+                  type="date" 
+                  className="form-control form-control-sm" 
+                  value={fechaSeleccionada}
+                  onChange={(e) => setFechaSeleccionada(e.target.value)}
+                  max={limaHoy} 
+                  disabled={!puedeVerHistorial}
+                  title={!puedeVerHistorial ? "No tiene permisos para ver fechas pasadas" : ""}
+                />
+                <CButton color="primary" onClick={handleNuevoGiro} className="text-nowrap">
+                  Nuevo Giro
+                </CButton>
+              </div>
             </CCardHeader>
             <CCardBody>
               <div className="text-medium-emphasis small">
-                <TablaRemesasDia refreshKey={refreshKey} />
+                <TablaRemesasDia refreshKey={refreshKey} fechaFiltro={fechaSeleccionada} />
               </div>
 
               {/* Aquí irá el componente TablaRemesasDia más adelante */}

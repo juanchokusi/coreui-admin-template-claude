@@ -143,7 +143,7 @@ const styles = StyleSheet.create({
   }
 });
 
-const TicketPDF = ({ config, remesa }) => {
+const TicketPDF = ({ config, remesa, idFraccion }) => {
   if (!config || !remesa) return null;
 
   const moneda = remesa.moneda || 'PEN';
@@ -151,7 +151,20 @@ const TicketPDF = ({ config, remesa }) => {
 
   const monto = Number(remesa.monto) || 0;
   const comision = Number(remesa.comision) || 0;
-  const total = monto + comision;
+  let total = monto + comision;
+
+  let fraccionActual = null;
+  let saldoRestante = 0;
+
+  if (idFraccion && remesa.fracciones) {
+    fraccionActual = remesa.fracciones.find(f => String(f.id_fraccion) === String(idFraccion));
+    if (fraccionActual) {
+       total = Number(fraccionActual.monto);
+       saldoRestante = remesa.fracciones
+         .filter(f => f.estado === 'PENDIENTE' && String(f.id_fraccion) !== String(idFraccion))
+         .reduce((acc, f) => acc + Number(f.monto), 0);
+    }
+  }
 
   return (
     <Document>
@@ -223,26 +236,48 @@ const TicketPDF = ({ config, remesa }) => {
 
         {/* SECCION 5: Importes */}
         <View style={styles.section5_Importes}>
-          <View style={styles.rowImporte}>
-            <Text style={styles.labelImporte}>Importe:</Text>
-            <Text style={styles.simboloImporte}>{simbolo}</Text>
-            <Text style={styles.valorImporte}>{monto.toFixed(2)}</Text>
-          </View>
-          <View style={styles.rowImporte}>
-            <Text style={styles.labelImporte}>Cargo:</Text>
-            <Text style={styles.simboloImporte}></Text>
-            <Text style={styles.valorImporte}>{comision.toFixed(2)}</Text>
-          </View>
-          <View style={styles.rowImporte}>
-            <Text style={styles.labelImporte}>Otros:</Text>
-            <Text style={styles.simboloImporte}></Text>
-            <Text style={styles.valorImporte}>0.00</Text>
-          </View>
-          <View style={styles.rowImporte}>
-            <Text style={styles.labelImporte}>Total:</Text>
-            <Text style={styles.simboloImporte}>{simbolo}</Text>
-            <Text style={styles.valorImporte}>{total.toFixed(2)}</Text>
-          </View>
+          {idFraccion && fraccionActual ? (
+            <>
+              <View style={styles.rowImporte}>
+                <Text style={styles.labelImporte}>Fracción:</Text>
+                <Text style={styles.simboloImporte}></Text>
+                <Text style={styles.valorImporte}>{fraccionActual.numero_parte} de {remesa.fracciones.length}</Text>
+              </View>
+              <View style={styles.rowImporte}>
+                <Text style={styles.labelImporte}>Pago Actual:</Text>
+                <Text style={styles.simboloImporte}>{simbolo}</Text>
+                <Text style={styles.valorImporte}>{Number(fraccionActual.monto).toFixed(2)}</Text>
+              </View>
+              <View style={styles.rowImporte}>
+                <Text style={styles.labelImporte}>Saldo Rest.:</Text>
+                <Text style={styles.simboloImporte}>{simbolo}</Text>
+                <Text style={styles.valorImporte}>{saldoRestante.toFixed(2)}</Text>
+              </View>
+            </>
+          ) : (
+            <>
+              <View style={styles.rowImporte}>
+                <Text style={styles.labelImporte}>Importe:</Text>
+                <Text style={styles.simboloImporte}>{simbolo}</Text>
+                <Text style={styles.valorImporte}>{monto.toFixed(2)}</Text>
+              </View>
+              <View style={styles.rowImporte}>
+                <Text style={styles.labelImporte}>Cargo:</Text>
+                <Text style={styles.simboloImporte}></Text>
+                <Text style={styles.valorImporte}>{comision.toFixed(2)}</Text>
+              </View>
+              <View style={styles.rowImporte}>
+                <Text style={styles.labelImporte}>Otros:</Text>
+                <Text style={styles.simboloImporte}></Text>
+                <Text style={styles.valorImporte}>0.00</Text>
+              </View>
+              <View style={styles.rowImporte}>
+                <Text style={styles.labelImporte}>Total:</Text>
+                <Text style={styles.simboloImporte}>{simbolo}</Text>
+                <Text style={styles.valorImporte}>{total.toFixed(2)}</Text>
+              </View>
+            </>
+          )}
         </View>
 
         {/* SECCION 6: Totales en letras y auditoría */}

@@ -11,7 +11,7 @@ import ModalEditarRemesa from './ModalEditarRemesa'
 import AutoDismissAlert from '../../../components/common/AutoDismissAlert'
 import ModalImprimirTicket from '../../../components/common/ModalImprimirTicket'
 
-const TablaRemesasDia = ({ refreshKey }) => {
+const TablaRemesasDia = ({ refreshKey, fechaFiltro }) => {
   const [remesas, setRemesas] = useState([])
   const [cargando, setCargando] = useState(false)
   const [busqueda, setBusqueda] = useState('')
@@ -39,7 +39,12 @@ const TablaRemesasDia = ({ refreshKey }) => {
   const cargarRemesas = async () => {
     try {
       setCargando(true)
-      const data = await remesasService.listarRemesasDelDia(token)
+      let data = []
+      if (fechaFiltro) {
+        data = await remesasService.listarRemesasFiltros(token, { fechaInicio: fechaFiltro, fechaFin: fechaFiltro })
+      } else {
+        data = await remesasService.listarRemesasDelDia(token)
+      }
       setRemesas(data || [])
     } catch (error) {
       console.error('Error cargando remesas:', error)
@@ -52,7 +57,7 @@ const TablaRemesasDia = ({ refreshKey }) => {
     if (token) {
       cargarRemesas()
     }
-  }, [token, refreshKey])
+  }, [token, refreshKey, fechaFiltro])
 
   const confirmarAnulacion = async () => {
     if (!motivoAnulacion.trim()) {
@@ -411,7 +416,7 @@ const TablaRemesasDia = ({ refreshKey }) => {
             title: 'Anular remesa',
             onClick: (data) => {
               clearAlert()
-              if (data.estado === 'ANULADA' || data.estado === 'COBRADA') {
+              if (data.estado === 'ANULADA' || data.estado === 'COBRADA' || data.estado === 'COBRADA_PARCIALMENTE') {
                 setAlertConfig({ visible: true, color: 'warning', message: `No se puede anular una remesa ${data.estado.toLowerCase()}.` })
                 return
               }

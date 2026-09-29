@@ -165,3 +165,35 @@ export const formatATM = (val) => {
   const amount = parseInt(digits, 10) / 100
   return 'S/. ' + amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
+
+// ----------------------------------------------------------------------------
+// Funciones Genéricas de Permisos y Utilidades de Fecha
+// ----------------------------------------------------------------------------
+
+/**
+ * Valida si un rol de usuario está dentro de los roles permitidos.
+ * @param {string} rolUsuario - El rol actual del usuario (ej: 'CAJERO', 'ADMIN')
+ * @param {Array} rolesPermitidos - Arreglo de roles permitidos (ej: ['ADMIN', 'SUPERVISOR'])
+ * @returns {boolean} true si el usuario tiene permiso, false en caso contrario
+ */
+export const tienePermiso = (rolUsuario, rolesPermitidos = []) => {
+  if (!rolUsuario) return false;
+  return rolesPermitidos.includes(rolUsuario.toUpperCase());
+};
+
+/**
+ * Retorna la fecha actual estrictamente en la zona horaria de Lima (América/Lima).
+ * Esto evita problemas donde la fecha del navegador del usuario cause un desfase
+ * por configuraciones locales o de UTC.
+ * @returns {string} Fecha en formato 'YYYY-MM-DD'
+ */
+export const getFechaActualLima = () => {
+  const options = { timeZone: 'America/Lima', year: 'numeric', month: '2-digit', day: '2-digit' };
+  // Usamos 'en-CA' para forzar el formato YYYY-MM-DD que requieren los inputs type="date"
+  const formatter = new Intl.DateTimeFormat('en-CA', options);
+  const parts = formatter.formatToParts(new Date());
+  const year = parts.find(p => p.type === 'year').value;
+  const month = parts.find(p => p.type === 'month').value;
+  const day = parts.find(p => p.type === 'day').value;
+  return `${year}-${month}-${day}`;
+};

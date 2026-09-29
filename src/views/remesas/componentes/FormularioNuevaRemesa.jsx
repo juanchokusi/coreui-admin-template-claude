@@ -21,6 +21,7 @@ import {
   CAccordionBody,
   CListGroup,
   CListGroupItem,
+  CAlert,
 } from '@coreui/react'
 import BuscadorCliente from './BuscadorCliente'
 import ModalCreacionRapidaClientes from '../../clientes/componentes/ModalCreacionRapidaClientes'
@@ -28,7 +29,6 @@ import { branchService } from '../../../services/branchService'
 import { remesasService } from '../../../services/remesasService'
 import { useSession } from '../../../hooks/useSession'
 import { isValidSalario, toUpperCaseText, formatATM } from '../../../utils/validaciones'
-import AutoDismissAlert from '../../../components/common/AutoDismissAlert'
 
 const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
   // Estados para capturar los clientes seleccionados
@@ -58,6 +58,9 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
   // Estado para el modal
   const [modalResumenVisible, setModalResumenVisible] = useState(false)
   const [modalClienteVisible, setModalClienteVisible] = useState(false)
+  const [modalFraccionamientoVisible, setModalFraccionamientoVisible] = useState(false)
+  const [modalConfirmarFraccionamientoVisible, setModalConfirmarFraccionamientoVisible] = useState(false)
+  const [fracciones, setFracciones] = useState([])
   const [cargando, setCargando] = useState(false)
 
   // Extraemos el token y la sucursal actual de la sesión logueada
@@ -184,7 +187,68 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
     setModalResumenVisible(true)
   }
 
-  const confirmarGuardarRemesa = async () => {
+  const initFracciones = () => {
+    let restante = Number(monto);
+    let partes = [];
+    let id = 1;
+    while (restante > 0) {
+      if (restante > 2000) {
+        partes.push({ id, monto: 2000 });
+        restante -= 2000;
+      } else {
+        partes.push({ id, monto: Number(restante.toFixed(2)) });
+        restante = 0;
+      }
+      id++;
+    }
+    setFracciones(partes);
+  };
+
+  const handleFraccionChange = (index, value) => {
+    let newMonto = Number(value);
+    if (isNaN(newMonto) || newMonto < 0) return;
+    if (newMonto > 2000) newMonto = 2000;
+    
+    let totalRemesa = Number(monto);
+    let newFracciones = [...fracciones];
+    newFracciones[index].monto = newMonto;
+    
+    let sumUpToIndex = 0;
+    for (let i = 0; i <= index; i++) {
+       sumUpToIndex += newFracciones[i].monto;
+    }
+    
+    if (sumUpToIndex >= totalRemesa) {
+       newFracciones[index].monto = totalRemesa - (sumUpToIndex - newMonto);
+       newFracciones = newFracciones.slice(0, index + 1);
+    } else {
+       newFracciones = newFracciones.slice(0, index + 1);
+       let restante = totalRemesa - sumUpToIndex;
+       let nextId = newFracciones[newFracciones.length - 1].id + 1;
+       while (restante > 0) {
+         if (restante > 2000) {
+           newFracciones.push({ id: nextId++, monto: 2000 });
+           restante -= 2000;
+         } else {
+           newFracciones.push({ id: nextId++, monto: Number(restante.toFixed(2)) });
+           restante = 0;
+         }
+       }
+    }
+    setFracciones(newFracciones);
+  };
+
+  const handlePreguntarFraccionamiento = () => {
+    setModalResumenVisible(false);
+    if (Number(monto) > 2000) {
+        initFracciones();
+        setModalFraccionamientoVisible(true);
+    } else {
+        setModalConfirmarFraccionamientoVisible(true);
+    }
+  };
+
+  const confirmarGuardarRemesa = async (usaFracciones = false) => {
     setCargando(true)
     const payload = {
       id_remitente: remitente.id_cliente,
@@ -199,8 +263,16 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
       id_billetera_digital: canalCobro === 'BILLETERA_DIGITAL' ? idBilleteraDigital : null,
     }
 
+    let fraccionesPayload = [];
+    if (usaFracciones) {
+        fraccionesPayload = fracciones.map((f, i) => ({
+            numero_parte: i + 1,
+            monto: Number(f.monto)
+        }));
+    }
+
     try {
-      const respuesta = await remesasService.guardarRemesa(token, payload)
+      const respuesta = await remesasService.guardarRemesa(token, payload, fraccionesPayload)
       const idRemesa = typeof respuesta === 'object' ? respuesta.id_remesa : respuesta
       const codigoRemesa = typeof respuesta === 'object' ? respuesta.codigo_remesa : null
 
@@ -228,6 +300,7 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
       setMetodoCobroConfirmado(false)
       setSucursalDestino('')
       setModalResumenVisible(false)
+      setModalFraccionamientoVisible(false)
     } catch (error) {
       console.error('Error al guardar:', error)
       setMensajeAlerta({ tipo: 'danger', texto: 'Hubo un error al guardar el Giro: ' + error.message })
@@ -258,53 +331,59 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
     }
 
     return (
-      <AutoDismissAlert color="success" className="p-2 mb-3 d-flex flex-column mt-2">
-        <div className="d-flex justify-content-between align-items-start">
-          <div>
-            <span className="small text-muted mb-1 d-block">Beneficiario seleccionado:</span>
-            <span className="fw-bold fs-6 text-dark">{beneficiario.razon_social || `${beneficiario.nombres} ${beneficiario.apellidos}`}</span>
-            <span className="small text-muted mb-1 d-block">{beneficiario.tipo_documento}: {beneficiario.numero_documento}</span>
-            {cuentaTxt && <span className="small fw-bold text-dark d-block">{cuentaTxt}</span>}
-            {billeteraTxt && <span className="small fw-bold text-dark d-block">{billeteraTxt}</span>}
-            {efectivoTxt && <span className="small fw-bold text-dark d-block">{efectivoTxt}</span>}
-          </div>
-          <div className="d-flex flex-column gap-1">
-            {metodoCobroConfirmado && (
-              <CButton color="warning" variant="outline" size="sm" onClick={() => setMetodoCobroConfirmado(false)}>
-                Cambiar
+      <CCard className="border-success bg-light mb-3 mt-2">
+        <CCardBody className="p-2 d-flex flex-column">
+          <div className="d-flex justify-content-between align-items-start">
+            <div>
+              <span className="small text-muted mb-1 d-block">Beneficiario seleccionado:</span>
+              <span className="fw-bold fs-6 text-dark">{beneficiario.razon_social || `${beneficiario.nombres} ${beneficiario.apellidos}`}</span>
+              <span className="small text-muted mb-1 d-block">{beneficiario.tipo_documento}: {beneficiario.numero_documento}</span>
+              {cuentaTxt && <span className="small fw-bold text-dark d-block">{cuentaTxt}</span>}
+              {billeteraTxt && <span className="small fw-bold text-dark d-block">{billeteraTxt}</span>}
+              {efectivoTxt && <span className="small fw-bold text-dark d-block">{efectivoTxt}</span>}
+            </div>
+            <div className="d-flex flex-column gap-1">
+              {metodoCobroConfirmado && (
+                <CButton color="warning" variant="outline" size="sm" onClick={(e) => { e.stopPropagation(); setMetodoCobroConfirmado(false) }}>
+                  Cambiar
+                </CButton>
+              )}
+              <CButton color="danger" variant="outline" size="sm" onClick={(e) => {
+                e.stopPropagation()
+                setBeneficiario(null)
+                setIdCuentaCliente(null)
+                setIdBilleteraDigital(null)
+                setCanalCobro('EFECTIVO')
+                setMetodoCobroConfirmado(false)
+              }}>
+                Quitar
               </CButton>
-            )}
-            <CButton color="danger" variant="outline" size="sm" onClick={() => {
-              setBeneficiario(null)
-              setIdCuentaCliente(null)
-              setIdBilleteraDigital(null)
-              setCanalCobro('EFECTIVO')
-              setMetodoCobroConfirmado(false)
-            }}>
-              Quitar
-            </CButton>
+            </div>
           </div>
-        </div>
-      </AutoDismissAlert>
+        </CCardBody>
+      </CCard>
     )
   }
 
   const renderRemitenteConfirmado = () => {
     if (!remitente) return null;
     return (
-      <AutoDismissAlert color="success" className="p-2 mb-3 d-flex flex-column mt-2">
-        <div className="d-flex justify-content-between align-items-start">
-          <div>
-            <span className="small text-muted mb-1 d-block">Remitente seleccionado:</span>
-            <span className="fw-bold fs-6 text-dark">{remitente.razon_social || `${remitente.nombres} ${remitente.apellidos}`}</span>
-            <span className="small text-muted mb-1 d-block">{remitente.tipo_documento}: {remitente.numero_documento}</span>
+      <CCard className="border-success bg-light mb-3 mt-2">
+        <CCardBody className="p-2 d-flex flex-column">
+          <div className="d-flex justify-content-between align-items-start">
+            <div>
+              <span className="small text-muted mb-1 d-block">Remitente seleccionado:</span>
+              <span className="fw-bold fs-6 text-dark">{remitente.razon_social || `${remitente.nombres} ${remitente.apellidos}`}</span>
+              <span className="small text-muted mb-1 d-block">{remitente.tipo_documento}: {remitente.numero_documento}</span>
+            </div>
+            <CButton color="danger" variant="outline" size="sm" onClick={(e) => {
+              e.stopPropagation()
+              setRemitente(null)
+              setActiveAccordionKeys(prev => Array.from(new Set([...prev, 2])))
+            }}>Quitar</CButton>
           </div>
-          <CButton color="danger" variant="outline" size="sm" onClick={() => {
-            setRemitente(null)
-            setActiveAccordionKeys(prev => Array.from(new Set([...prev, 2])))
-          }}>Quitar</CButton>
-        </div>
-      </AutoDismissAlert>
+        </CCardBody>
+      </CCard>
     )
   }
 
@@ -317,9 +396,9 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
   return (
     <CForm onSubmit={handleGuardarRemesa}>
       {mensajeAlerta && (
-        <AutoDismissAlert color={mensajeAlerta.tipo} dismissible onClose={() => setMensajeAlerta(null)}>
+        <CAlert color={mensajeAlerta.tipo} dismissible onClose={() => setMensajeAlerta(null)}>
           {mensajeAlerta.texto}
-        </AutoDismissAlert>
+        </CAlert>
       )}
       <h6 className="text-medium-emphasis mb-2">1. Datos de los Clientes</h6>
       
@@ -356,9 +435,9 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
               <div className="mt-3 bg-light p-2 rounded border">
                 <h6 className="small fw-bold">Seleccione un método de cobro:</h6>
                 {(!beneficiario.cuentas || beneficiario.cuentas.length === 0) && (!beneficiario.billeteras || beneficiario.billeteras.length === 0) ? (
-                  <AutoDismissAlert color="info" className="mb-2 small text-center p-2">
+                  <CAlert color="info" className="mb-2 small text-center p-2">
                     El cliente no tiene cuentas ni billeteras registradas. Seleccione "Cobro en Efectivo" o agregue una cuenta.
-                  </AutoDismissAlert>
+                  </CAlert>
                 ) : null}
                 <CListGroup className="small">
                   <CListGroupItem 
@@ -413,7 +492,11 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
         </CAccordionItem>
 
         <CAccordionItem itemKey={2}>
-          <CAccordionHeader>Buscar Remitente</CAccordionHeader>
+          <CAccordionHeader>
+            <div className="d-flex justify-content-between align-items-center w-100 me-3">
+              <span>Buscar Remitente</span>
+            </div>
+          </CAccordionHeader>
           <CAccordionBody className="p-2 pt-3">
             <BuscadorCliente
               key={remitenteKey}
@@ -583,8 +666,107 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
           >
             Cancelar
           </CButton>
-          <CButton color="primary" size="sm" onClick={confirmarGuardarRemesa} disabled={cargando}>
+          <CButton color="primary" size="sm" onClick={handlePreguntarFraccionamiento} disabled={cargando}>
             {cargando ? 'Guardando...' : 'Confirmar y Guardar'}
+          </CButton>
+        </CModalFooter>
+      </CModal>
+
+      {/* Modal de Fraccionamiento */}
+      <CModal
+        visible={modalFraccionamientoVisible}
+        onClose={() => setModalFraccionamientoVisible(false)}
+        size="lg"
+        backdrop="static"
+      >
+        <CModalHeader>
+          <CModalTitle>Fraccionar Remesa</CModalTitle>
+        </CModalHeader>
+        <CModalBody>
+          <div className="mb-3 text-center">
+             <h5 className="mb-0"><strong>Total a Fraccionar:</strong> S/ {Number(monto).toFixed(2)}</h5>
+          </div>
+          
+          {fracciones.length > 10 && (
+            <AutoDismissAlert color="danger">
+               Advertencia: Se han generado más de 10 partes ({fracciones.length}). El límite permitido por transacción es 10. Por favor, ajuste los montos.
+            </AutoDismissAlert>
+          )}
+
+          <table className="table table-bordered table-sm text-center align-middle">
+             <thead className="table-light">
+                <tr>
+                   <th style={{ width: '20%' }}>Parte</th>
+                   <th>Monto (S/) (Max 2000)</th>
+                </tr>
+             </thead>
+             <tbody>
+                {fracciones.map((f, i) => (
+                   <tr key={f.id}>
+                      <td className="fw-bold">Fracción {i + 1}</td>
+                      <td>
+                         <CFormInput 
+                           type="number" 
+                           max="2000" 
+                           min="0" 
+                           step="0.01"
+                           value={f.monto === 0 ? '' : f.monto} 
+                           onChange={(e) => handleFraccionChange(i, e.target.value)} 
+                           className="text-center fw-bold text-primary"
+                         />
+                      </td>
+                   </tr>
+                ))}
+             </tbody>
+          </table>
+          <div className="d-flex justify-content-end">
+            <CButton color="secondary" size="sm" onClick={initFracciones}>
+              Recalcular / Reiniciar
+            </CButton>
+          </div>
+        </CModalBody>
+        <CModalFooter>
+          <CButton color="secondary" onClick={() => {
+              if (Number(monto) > 2000) {
+                 setMensajeAlerta({tipo: 'danger', texto: 'El monto supera S/ 2000. Debe fraccionarse obligatoriamente.'});
+                 setModalFraccionamientoVisible(false);
+              } else {
+                 setModalFraccionamientoVisible(false);
+                 confirmarGuardarRemesa(false);
+              }
+          }} disabled={cargando}>
+            Cancelar (Guardar sin fraccionar)
+          </CButton>
+          <CButton 
+            color="primary" 
+            onClick={() => confirmarGuardarRemesa(true)} 
+            disabled={cargando || fracciones.length > 10 || fracciones.some(f => f.monto > 2000 || f.monto <= 0)}
+          >
+            {cargando ? 'Guardando...' : 'Confirmar y Guardar Fracciones'}
+          </CButton>
+        </CModalFooter>
+      </CModal>
+
+      <CModal visible={modalConfirmarFraccionamientoVisible} onClose={() => setModalConfirmarFraccionamientoVisible(false)}>
+        <CModalHeader>
+          <CModalTitle>Confirmar Fraccionamiento</CModalTitle>
+        </CModalHeader>
+        <CModalBody>
+          <p>¿Desea fraccionar esta remesa o prefiere guardarla completa?</p>
+        </CModalBody>
+        <CModalFooter>
+          <CButton color="secondary" onClick={() => {
+            setModalConfirmarFraccionamientoVisible(false);
+            confirmarGuardarRemesa(false);
+          }}>
+            Guardar Completa
+          </CButton>
+          <CButton color="primary" onClick={() => {
+            setModalConfirmarFraccionamientoVisible(false);
+            initFracciones();
+            setModalFraccionamientoVisible(true);
+          }}>
+            Sí, Fraccionar
           </CButton>
         </CModalFooter>
       </CModal>

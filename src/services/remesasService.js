@@ -1,7 +1,7 @@
 import { supabase } from './supabase'
 
 export const remesasService = {
-  guardarRemesa: async (token, datosRemesa) => {
+  guardarRemesa: async (token, datosRemesa, fracciones = []) => {
     // [MODO DESARROLLO] Bypass temporal si no hay token (aunque ya tenemos token global)
     if (!token) {
       console.warn('Llamando a guardar remesa sin token (bypass temporal)')
@@ -10,27 +10,51 @@ export const remesasService = {
       return { id_remesa: data[0]?.id_remesa, codigo_remesa: data[0]?.codigo_remesa }
     }
 
-    // Llamamos al RPC oficial con el token
-    const { data, error } = await supabase.rpc('sp_guardar_remesa', {
-      p_token: token,
-      p_id_remitente: datosRemesa.id_remitente,
-      p_id_beneficiario: datosRemesa.id_beneficiario,
-      p_id_sucursal_origen: datosRemesa.id_sucursal_origen,
-      p_id_sucursal_destino: datosRemesa.id_sucursal_destino,
-      p_monto: datosRemesa.monto,
-      p_comision: datosRemesa.comision,
-      p_modo_entrega: datosRemesa.modo_entrega,
-      p_id_cuenta_cliente: datosRemesa.id_cuenta_cliente || null,
-      p_id_billetera_digital: datosRemesa.id_billetera_digital || null,
-      p_observacion: datosRemesa.observacion || null,
-      p_moneda: datosRemesa.moneda || 'PEN',
-    })
+    if (fracciones && fracciones.length > 0) {
+      // Usamos el nuevo RPC para remesas fraccionadas
+      const { data, error } = await supabase.rpc('sp_registrar_remesa_fraccionada', {
+        p_token: token,
+        p_id_remitente: datosRemesa.id_remitente,
+        p_id_beneficiario: datosRemesa.id_beneficiario,
+        p_id_sucursal_origen: datosRemesa.id_sucursal_origen,
+        p_id_sucursal_destino: datosRemesa.id_sucursal_destino,
+        p_monto: datosRemesa.monto,
+        p_comision: datosRemesa.comision,
+        p_modo_entrega: datosRemesa.modo_entrega,
+        p_id_cuenta_cliente: datosRemesa.id_cuenta_cliente || null,
+        p_id_billetera_digital: datosRemesa.id_billetera_digital || null,
+        p_observacion: datosRemesa.observacion || null,
+        p_moneda: datosRemesa.moneda || 'PEN',
+        p_fracciones: fracciones
+      })
 
-    if (error) {
-      throw new Error(error.message || 'Error al guardar la remesa en BD.')
+      if (error) {
+        throw new Error(error.message || 'Error al guardar la remesa fraccionada en BD.')
+      }
+      return data // Retorna el objeto JSON con id_remesa y codigo_remesa
+    } else {
+      // Llamamos al RPC oficial clásico
+      const { data, error } = await supabase.rpc('sp_guardar_remesa', {
+        p_token: token,
+        p_id_remitente: datosRemesa.id_remitente,
+        p_id_beneficiario: datosRemesa.id_beneficiario,
+        p_id_sucursal_origen: datosRemesa.id_sucursal_origen,
+        p_id_sucursal_destino: datosRemesa.id_sucursal_destino,
+        p_monto: datosRemesa.monto,
+        p_comision: datosRemesa.comision,
+        p_modo_entrega: datosRemesa.modo_entrega,
+        p_id_cuenta_cliente: datosRemesa.id_cuenta_cliente || null,
+        p_id_billetera_digital: datosRemesa.id_billetera_digital || null,
+        p_observacion: datosRemesa.observacion || null,
+        p_moneda: datosRemesa.moneda || 'PEN',
+      })
+
+      if (error) {
+        throw new Error(error.message || 'Error al guardar la remesa en BD.')
+      }
+
+      return data // Retorna el objeto JSON con id_remesa y codigo_remesa
     }
-
-    return data // Retorna el objeto JSON con id_remesa y codigo_remesa
   },
 
   listarRemesasDelDia: async (token) => {
@@ -42,6 +66,24 @@ export const remesasService = {
 
     if (error) {
       throw new Error(error.message || 'Error al listar las remesas del día.')
+    }
+
+    return data
+  },
+
+  listarRemesasFiltros: async (token, filtros) => {
+    if (!token) throw new Error('No hay token de sesión para listar remesas.')
+
+    const { data, error } = await supabase.rpc('sp_listar_remesas_filtros', {
+      p_token: token,
+      p_fecha_inicio: filtros?.fechaInicio || null,
+      p_fecha_fin: filtros?.fechaFin || null,
+      p_id_sucursal: filtros?.idSucursal || null,
+      p_id_empresa: filtros?.idEmpresa || null
+    })
+
+    if (error) {
+      throw new Error(error.message || 'Error al listar las remesas por filtros.')
     }
 
     return data
@@ -124,6 +166,25 @@ export const remesasService = {
 
     if (error) {
       throw new Error(error.message || 'Error al obtener los datos de la remesa para el ticket.')
+    }
+
+    return data
+  },
+
+  pagarFraccionRemesa: async (token, idRemesa, idFraccion, idCaja, idSucursal) => {
+    if (!token) throw new Error('No hay token de sesión para pagar la fracción.')
+
+    const { data, error } = await supabase.rpc('sp_pagar_fraccion_remesa', {
+      p_token: token,
+      p_id_remesa: idRemesa,
+      p_id_fraccion: idFraccion,
+      p_id_caja: idCaja,
+      p_id_sucursal: idSucursal,
+      // p_id_empleado es extraído del token en el SP
+    })
+
+    if (error) {
+      throw new Error(error.message || 'Error al pagar la fracción de la remesa.')
     }
 
     return data

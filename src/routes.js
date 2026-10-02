@@ -5,6 +5,7 @@ const Dashboard = React.lazy(() => import('./views/dashboard/Dashboard'))
 const Tables = React.lazy(() => import('./views/base/tables/Tables'))
 const FormControl = React.lazy(() => import('./views/forms/form-control/FormControl'))
 const Blank = React.lazy(() => import('./views/pages/blank/Blank'))
+const Profile = React.lazy(() => import('./views/pages/profile/Profile'))
 const MenuAdmin = React.lazy(() => import('./views/admin/MenuAdmin'))
 const EmployeeAdmin = React.lazy(() => import('./views/admin/EmployeeAdmin'))
 const BranchAdmin = React.lazy(() => import('./views/admin/BranchAdmin'))
@@ -31,7 +32,7 @@ export const protectedRoutes = [
   { path: '/dashboard', name: 'Dashboard', element: Dashboard },
   { path: '/base/tables', name: 'Tablas', element: Tables },
   { path: '/forms/form-control', name: 'Controles de Formulario', element: FormControl },
-  { path: '/blank', name: 'Perfil de Usuario', element: Blank },
+  { path: '/profile', name: 'Perfil de Usuario', element: Profile },
   { path: '/admin/menus', name: 'Administración de Menú', element: MenuAdmin },
   { path: '/empleados', name: 'Administración de Empleados', element: EmployeeAdmin },
   { path: '/sucursales', name: 'Administración de Sucursales', element: BranchAdmin },

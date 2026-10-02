@@ -13,6 +13,7 @@ export const useSession = () => {
     id_sucursal: sessionStorage.getItem('session_id_sucursal'), // <-- Agregado
     sucursal: sessionStorage.getItem('session_nombre_sucursal'),
     foto_url: sessionStorage.getItem('session_foto_url'), // <-- Agregado
+    theme_slug: sessionStorage.getItem('session_theme_slug'), // <-- Agregado
   })
 
   // Sincronizar el estado en todos los componentes cuando cambia la sesión
@@ -29,6 +30,7 @@ export const useSession = () => {
         id_sucursal: sessionStorage.getItem('session_id_sucursal'),
         sucursal: sessionStorage.getItem('session_nombre_sucursal'),
         foto_url: sessionStorage.getItem('session_foto_url'),
+        theme_slug: sessionStorage.getItem('session_theme_slug'),
       })
     }
 
@@ -57,19 +59,26 @@ export const useSession = () => {
       id_empresa: sessionData.id_empresa, // <-- Agregado
       sucursal: sessionStorage.getItem('session_nombre_sucursal'),
       foto_url: sessionData.foto_url, // <-- Agregado
+      theme_slug: sessionStorage.getItem('session_theme_slug'),
     })
     window.dispatchEvent(new Event('sessionUpdated'))
   }
 
   // Función para actualizar la sucursal seleccionada
-  const setSucursalSession = (idSucursal, sucursalNombre) => {
+  const setSucursalSession = (idSucursal, sucursalNombre, themeSlug) => {
     sessionStorage.setItem('session_id_sucursal', idSucursal)
     sessionStorage.setItem('session_nombre_sucursal', sucursalNombre)
+    if (themeSlug) {
+      sessionStorage.setItem('session_theme_slug', themeSlug)
+    } else {
+      sessionStorage.removeItem('session_theme_slug')
+    }
     sessionStorage.setItem('user_logged', 'true')
     setSession((prev) => ({
       ...prev,
       id_sucursal: idSucursal,
       sucursal: sucursalNombre,
+      theme_slug: themeSlug || null,
     }))
     window.dispatchEvent(new Event('sessionUpdated'))
   }
@@ -87,6 +96,7 @@ export const useSession = () => {
       id_empresa: null,
       sucursal: null,
       foto_url: null, // <-- Agregado
+      theme_slug: null,
     })
     window.dispatchEvent(new Event('sessionUpdated'))
   }

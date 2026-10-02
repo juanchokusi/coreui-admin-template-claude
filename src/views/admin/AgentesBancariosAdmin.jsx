@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
-import {
 import AutoDismissAlert from '../../components/common/AutoDismissAlert'
+import {
   CCard,
   CCardBody,
   CCardHeader,
@@ -22,7 +22,7 @@ import AutoDismissAlert from '../../components/common/AutoDismissAlert'
   CFormSelect,
   CFormSwitch,
   CFormFeedback,
-  } from '@coreui/react'
+} from '@coreui/react'
 import CIcon from '@coreui/icons-react'
 import { cilPencil } from '@coreui/icons'
 import { useSession } from '../../hooks/useSession'
@@ -181,15 +181,17 @@ const AgentesBancariosAdmin = () => {
     e.preventDefault()
 
     const nuevosErrores = {}
-    if (!(formData.nombre_agente || '').trim()) nuevosErrores.nombre_agente = 'El nombre es obligatorio.'
+    if (!(formData.nombre_agente || '').trim())
+      nuevosErrores.nombre_agente = 'El nombre es obligatorio.'
     if (!formData.id_empresa) nuevosErrores.id_empresa = 'Seleccione una empresa.'
     if (!formData.id_banco) nuevosErrores.id_banco = 'Seleccione un banco.'
-    if (!isValidCuenta(formData.numero_cuenta || '')) nuevosErrores.numero_cuenta = 'Cuenta inválida (solo números/guiones, 10-30 caracteres).'
+    if (!isValidCuenta(formData.numero_cuenta || ''))
+      nuevosErrores.numero_cuenta = 'Cuenta inválida (solo números/guiones, 10-30 caracteres).'
 
     if (Object.keys(nuevosErrores).length > 0) {
       setErrores(nuevosErrores)
       setModalError('Por favor revise los campos marcados en rojo.')
-      console.log("Errores de validación:", nuevosErrores, "FormData actual:", formData)
+      console.log('Errores de validación:', nuevosErrores, 'FormData actual:', formData)
       return
     }
 
@@ -296,7 +298,11 @@ const AgentesBancariosAdmin = () => {
         </CModalHeader>
         <CForm onSubmit={handleSubmit}>
           <CModalBody>
-            {modalError && <AutoDismissAlert color="danger" dismissible onClose={() => setModalError('')}>{modalError}</AutoDismissAlert>}
+            {modalError && (
+              <AutoDismissAlert color="danger" dismissible onClose={() => setModalError('')}>
+                {modalError}
+              </AutoDismissAlert>
+            )}
 
             <div className="mb-3">
               <CFormInput

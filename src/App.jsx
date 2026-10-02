@@ -50,6 +50,7 @@ const SelectBranch = React.lazy(() => import('./views/pages/login/SelectBranch')
 const App = () => {
   const { isColorModeSet, setColorMode } = useColorModes('coreui-free-react-admin-template-theme')
   const storedTheme = useSelector((state) => state.theme)
+  const themeSlug = useSelector((state) => state.themeSlug)
 
   // Tema del sitio web inicializado en el primer renderizado
   useEffect(() => {
@@ -65,6 +66,18 @@ const App = () => {
 
     setColorMode(storedTheme)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Efecto para inyectar dinámicamente el tema Bootswatch
+  useEffect(() => {
+    console.log('[App.jsx] themeSlug actual desde Redux:', themeSlug)
+    if (themeSlug) {
+      document.documentElement.setAttribute('data-theme', themeSlug)
+      console.log(`[App.jsx] Aplicado data-theme="${themeSlug}" a documentElement`)
+    } else {
+      document.documentElement.removeAttribute('data-theme')
+      console.log('[App.jsx] Removido data-theme de documentElement')
+    }
+  }, [themeSlug])
 
   return (
     <HashRouter>

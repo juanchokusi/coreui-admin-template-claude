@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useDispatch } from 'react-redux'
 import {
   CButton,
   CCard,
@@ -64,6 +65,7 @@ const Login = () => {
   const [showLiberar, setShowLiberar] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const { loginSession, setSucursalSession } = useSession()
+  const dispatch = useDispatch()
 
   // Nueva función para cambiar el método de login y limpiar campos
   const handleMetodoChange = (nuevoMetodo) => {
@@ -124,6 +126,11 @@ const Login = () => {
       // Si es ADMIN, saltar selección de sucursal
       if (res.rol === 'ADMIN') {
         setSucursalSession(0, 'Todas')
+        
+        // Cargar el tema manual del ADMIN si lo tiene configurado en su perfil
+        const userOverride = localStorage.getItem(`theme_override_${res.id_empleado}`)
+        dispatch({ type: 'set', themeSlug: userOverride || null })
+        
         navigate('/dashboard')
       } else {
         // Redirigir a selección de sucursal

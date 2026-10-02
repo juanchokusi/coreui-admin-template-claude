@@ -1,0 +1,62 @@
+// src/scss/_bootswatch-themes.scss
+@use "sass:color";
+// Define themes and map their primary colors to CSS variables
+
+@mixin apply-theme-vars($primary, $secondary, $success, $info, $warning, $danger, $light, $dark) {
+  --cui-primary: #{$primary} !important;
+  --cui-primary-rgb: #{color.channel($primary, "red", $space: rgb)}, #{color.channel($primary, "green", $space: rgb)}, #{color.channel($primary, "blue", $space: rgb)} !important;
+  
+  --cui-secondary: #{$secondary} !important;
+  --cui-secondary-rgb: #{color.channel($secondary, "red", $space: rgb)}, #{color.channel($secondary, "green", $space: rgb)}, #{color.channel($secondary, "blue", $space: rgb)} !important;
+  
+  --cui-success: #{$success} !important;
+  --cui-success-rgb: #{color.channel($success, "red", $space: rgb)}, #{color.channel($success, "green", $space: rgb)}, #{color.channel($success, "blue", $space: rgb)} !important;
+  
+  --cui-info: #{$info} !important;
+  --cui-info-rgb: #{color.channel($info, "red", $space: rgb)}, #{color.channel($info, "green", $space: rgb)}, #{color.channel($info, "blue", $space: rgb)} !important;
+  
+  --cui-warning: #{$warning} !important;
+  --cui-warning-rgb: #{color.channel($warning, "red", $space: rgb)}, #{color.channel($warning, "green", $space: rgb)}, #{color.channel($warning, "blue", $space: rgb)} !important;
+  
+  --cui-danger: #{$danger} !important;
+  --cui-danger-rgb: #{color.channel($danger, "red", $space: rgb)}, #{color.channel($danger, "green", $space: rgb)}, #{color.channel($danger, "blue", $space: rgb)} !important;
+  
+  --cui-light: #{$light} !important;
+  --cui-light-rgb: #{color.channel($light, "red", $space: rgb)}, #{color.channel($light, "green", $space: rgb)}, #{color.channel($light, "blue", $space: rgb)} !important;
+  
+  --cui-dark: #{$dark} !important;
+  --cui-dark-rgb: #{color.channel($dark, "red", $space: rgb)}, #{color.channel($dark, "green", $space: rgb)}, #{color.channel($dark, "blue", $space: rgb)} !important;
+  
+  --cui-sidebar-bg: #{$dark} !important;
+  --cui-sidebar-brand-bg: rgba(0, 0, 0, 0.2) !important;
+  --cui-sidebar-nav-link-active-bg: rgba(255, 255, 255, 0.05) !important;
+}
+
+// Cosmo
+:root[data-theme="cosmo"] { @include apply-theme-vars(#2780e3, #373a3c, #3fb618, #9954bb, #ff7518, #ff0039, #f8f9fa, #373a3c); }
+// Flatly
+:root[data-theme="flatly"] { @include apply-theme-vars(#2c3e50, #95a5a6, #18bc9c, #3498db, #f39c12, #e74c3c, #ecf0f1, #7b8a8b); }
+// Journal
+:root[data-theme="journal"] { @include apply-theme-vars(#eb6864, #aaa, #22b24c, #336699, #f5e625, #f05050, #fff, #222); }
+// Litera
+:root[data-theme="litera"] { @include apply-theme-vars(#4582ec, #adb5bd, #02b875, #17a2b8, #f0ad4e, #d9534f, #f8f9fa, #343a40); }
+// Lumen
+:root[data-theme="lumen"] { @include apply-theme-vars(#158CBA, #f0f0f0, #28B62C, #75CAEB, #FF851B, #FF4136, #f6f6f6, #555); }
+// Lux
+:root[data-theme="lux"] { @include apply-theme-vars(#1a1a1a, #999, #4caf50, #00bcd4, #ff9800, #e51c23, #f8f9fa, #343a40); }
+// Minty
+:root[data-theme="minty"] { @include apply-theme-vars(#78C2AD, #F3969A, #56CC9D, #6CC3D5, #FFCE67, #FF7851, #f8f9fa, #343a40); }
+// Pulse
+:root[data-theme="pulse"] { @include apply-theme-vars(#593196, #A991D4, #13b955, #009ceb, #efa31d, #fc3939, #fdfbfe, #17141f); }
+// Quartz
+:root[data-theme="quartz"] { @include apply-theme-vars(#800080, #836db1, #51a351, #0088cc, #f89406, #bd362f, #fff, #343a40); }
+// Simplex
+:root[data-theme="simplex"] { @include apply-theme-vars(#d9230f, #777, #469408, #029acf, #d9831f, #9b479f, #f8f9fa, #373a3c); }
+// Sketchy
+:root[data-theme="sketchy"] { @include apply-theme-vars(#333, #555, #28a745, #17a2b8, #ffc107, #dc3545, #f8f9fa, #343a40); }
+// Solar
+:root[data-theme="solar"] { @include apply-theme-vars(#b58900, #839496, #2aa198, #268bd2, #cb4b16, #dc322f, #fdf6e3, #002b36); }
+// Yeti
+:root[data-theme="yeti"] { @include apply-theme-vars(#008cba, #eee, #43ac6a, #5bc0de, #e99002, #f04124, #fff, #222); }
+// Zephyr
+:root[data-theme="zephyr"] { @include apply-theme-vars(#007bff, #6c757d, #28a745, #17a2b8, #ffc107, #dc3545, #f8f9fa, #343a40); }

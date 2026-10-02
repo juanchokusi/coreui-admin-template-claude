@@ -571,6 +571,7 @@ const EmployeeAdmin = () => {
                     selectAllRowsItemText: 'Todos',
                   }}
                   customStyles={customStyles}
+                  striped
                   highlightOnHover
                   pointerOnHover
                   expandableRows

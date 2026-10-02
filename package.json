@@ -30,6 +30,7 @@
     "@popperjs/core": "^2.11.8",
     "@react-pdf/renderer": "^4.9.0",
     "@supabase/supabase-js": "^2.112.3",
+    "bootswatch": "^5.3.8",
     "chart.js": "^4.5.1",
     "classnames": "^2.5.1",
     "core-js": "^3.49.0",

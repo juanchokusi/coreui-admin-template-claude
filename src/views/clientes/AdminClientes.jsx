@@ -337,6 +337,7 @@ const GestionClientes = () => {
                       selectAllRowsItemText: 'Todos',
                     }}
                     customStyles={customStyles}
+                    striped
                     highlightOnHover
                     pointerOnHover
                     expandableRows

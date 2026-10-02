@@ -478,6 +478,8 @@ const TablaRemesasDia = ({ refreshKey, fechaFiltro }) => {
           columns={columns}
           data={remesasFiltradas}
           pagination
+          striped
+          highlightOnHover
           paginationPerPage={15}
           paginationRowsPerPageOptions={[10, 15, 30, 50, 100]}
           paginationComponentOptions={{

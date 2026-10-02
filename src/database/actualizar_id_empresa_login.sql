@@ -46,7 +46,7 @@ begin
         end if;
     end if;
 
-    select razon_social into v_empresa from empresas where id_empresa = v_empleado.id_empresa;
+    select razon_social into v_empresa from empresas where empresas.id_empresa = v_empleado.id_empresa;
 
     insert into sesiones (id_empleado, id_sucursal, ip_address, nombre_pc)
     values (v_empleado.id_empleado, null, p_ip, p_pc)
@@ -72,16 +72,19 @@ returns table (
     nombre_sucursal varchar,
     id_empresa bigint,       -- <-- CAMBIO AQUI
     nombre_empresa varchar,
-    foto_url text
+    foto_url text,
+    theme_slug varchar
 ) as $$
 begin
     return query
     select s.id_sesion, e.id_empleado, e.nombres, e.apellidos, e.rol,
-           s.id_sucursal, su.nombre, e.id_empresa, em.razon_social, e.foto_url
+           s.id_sucursal, su.nombre, e.id_empresa, em.razon_social, e.foto_url,
+           st.theme_slug
     from sesiones s
     join empleados e on e.id_empleado = s.id_empleado
     join empresas em on em.id_empresa = e.id_empresa
     left join sucursales su on su.id_sucursal = s.id_sucursal
+    left join sucursal_thema st on st.sucursal_id = s.id_sucursal
     where s.token = p_token
       and s.activa = true;
 end;

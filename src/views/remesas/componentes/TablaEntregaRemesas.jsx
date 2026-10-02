@@ -274,6 +274,7 @@ const TablaEntregaRemesas = ({ refreshKey, idSucursalFiltro }) => {
           pagination
           paginationPerPage={10}
           customStyles={customStyles}
+          striped
           highlightOnHover
           pointerOnHover
           expandableRows

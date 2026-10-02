@@ -89,7 +89,7 @@ const AppHeaderDropdown = () => {
           </CBadge>
         </CDropdownItem> */}
         <CDropdownHeader className="bg-body-secondary fw-semibold my-2">Settings</CDropdownHeader>
-        <CDropdownItem onClick={() => navigate('/blank')} style={{ cursor: 'pointer' }}>
+        <CDropdownItem onClick={() => navigate('/profile')} style={{ cursor: 'pointer' }}>
           <CIcon icon={cilUser} className="me-2" />
           Perfil
         </CDropdownItem>

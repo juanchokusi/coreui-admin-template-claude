@@ -19,6 +19,7 @@ const initialState = {
   sidebarShow: true,
   sidebarUnfoldable: true,
   theme: 'light',
+  themeSlug: sessionStorage.getItem('session_theme_slug') || null,
   cajaActiva: null,
   empleadoActivo: null,
   token: null,

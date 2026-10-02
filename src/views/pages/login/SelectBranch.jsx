@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useDispatch } from 'react-redux'
 import { CButton, CCard, CCardBody, CCol, CContainer, CRow, CSpinner, CFormInput } from '@coreui/react'
 import { authService } from '../../../services/authService'
 import { useSession } from '../../../hooks/useSession'
@@ -69,6 +70,7 @@ const SelectBranch = () => {
 
   // Reemplazamos los localStorage.getItem por desestructuración de useSession()
   const { token, rol, empresa: nombreEmpresa, nombres, apellidos, setSucursalSession } = useSession()
+  const dispatch = useDispatch()
 
   useEffect(() => {
     if (!token) {
@@ -113,9 +115,15 @@ const SelectBranch = () => {
     setSelecting(id_sucursal)
     try {
       const res = await authService.seleccionarSucursal(token, id_sucursal)
+      console.log('[SelectBranch.jsx] Respuesta de seleccionarSucursal:', res)
 
       // Guardar información de la sucursal seleccionada
-      setSucursalSession(res.id_sucursal, res.nombre_sucursal)
+      setSucursalSession(res.id_sucursal, res.nombre_sucursal, res.theme_slug)
+      
+      // Priorizamos siempre el tema de la sucursal (ignorar overrides viejos si tiene uno)
+      console.log(`[SelectBranch.jsx] theme_slug recuperado: ${res.theme_slug}`)
+      dispatch({ type: 'set', themeSlug: res.theme_slug || null })
+
       /* localStorage.setItem('session_id_sucursal', res.id_sucursal)
       localStorage.setItem('session_nombre_sucursal', res.nombre_sucursal)
       localStorage.setItem('user_logged', 'true') // Para compatibilidad con otras vistas de CoreUI si es necesario

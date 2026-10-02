@@ -218,6 +218,20 @@ create table dias_no_laborados (
 );
 comment on table dias_no_laborados is 'Feriados/días no laborables. Si id_empresa es NULL aplica a todas las empresas.';
 
+-- ----------------------------------------------------------------------------
+-- 11) SUCURSAL_THEMA (temas Bootswatch por sucursal)
+-- ----------------------------------------------------------------------------
+create table sucursal_thema (
+    id_sucursal_thema   bigint generated always as identity primary key,
+    empresa_id bigint not null references empresas(id_empresa) on delete cascade,
+    sucursal_id bigint not null references sucursales(id_sucursal) on delete cascade,
+    theme_slug varchar(50) not null,
+    created_at timestamp not null default now(),
+    updated_at timestamp not null default now(),
+    unique (empresa_id, sucursal_id)
+);
+comment on table sucursal_thema is 'Tema de interfaz (Bootswatch) asignado a cada sucursal.';
+
 -- ============================================================================
 -- 02_triggers_funciones.sql
 -- Triggers y Stored Procedures
@@ -254,6 +268,10 @@ create trigger trg_updated_at_permisos
 
 create trigger trg_updated_at_pagos
     before update on pagos
+    for each row execute function fn_set_updated_at();
+
+create trigger trg_updated_at_sucursal_thema
+    before update on sucursal_thema
     for each row execute function fn_set_updated_at();
 
 
@@ -716,16 +734,19 @@ returns table (
     id_sucursal bigint,
     nombre_sucursal varchar,
     nombre_empresa varchar,
-    foto_url text
+    foto_url text,
+    theme_slug varchar
 ) as $$
 begin
     return query
     select s.id_sesion, e.id_empleado, e.nombres, e.apellidos, e.rol,
-           s.id_sucursal, su.nombre, em.razon_social, e.foto_url
+           s.id_sucursal, su.nombre, em.razon_social, e.foto_url,
+           st.theme_slug
     from sesiones s
     join empleados e on e.id_empleado = s.id_empleado
     join empresas em on em.id_empresa = e.id_empresa -- <-- Join con empresas
     left join sucursales su on su.id_sucursal = s.id_sucursal
+    left join sucursal_thema st on st.sucursal_id = s.id_sucursal
     where s.token = p_token
       and s.activa = true
       and e.activo = true;
@@ -1600,7 +1621,8 @@ RETURNS TABLE (
     telefono VARCHAR,
     activo BOOLEAN,
     creado_por VARCHAR,
-    actualizado_por VARCHAR
+    actualizado_por VARCHAR,
+    theme_slug VARCHAR
 ) AS $$
 DECLARE
     v_empleado bigint;
@@ -1619,16 +1641,60 @@ BEGIN
     RETURN QUERY
     SELECT su.id_sucursal, su.codigo, su.nombre, su.direccion, su.telefono, su.activo,
            (c.codigo_empleado)::VARCHAR AS creado_por,
-           (u.codigo_empleado)::VARCHAR AS actualizado_por
+           (u.codigo_empleado)::VARCHAR AS actualizado_por,
+           st.theme_slug::VARCHAR AS theme_slug
     FROM sucursales su
     LEFT JOIN empleados c on su.created_by = c.id_empleado
     LEFT JOIN empleados u on su.updated_by = u.id_empleado
+    LEFT JOIN sucursal_thema st on st.sucursal_id = su.id_sucursal
     WHERE su.id_empresa = v_empresa
     ORDER BY su.nombre;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
 GRANT EXECUTE ON FUNCTION fn_listar_sucursales_crud(UUID) TO anon;
+
+-- A2) Asignar tema a sucursal de forma segura
+CREATE OR REPLACE FUNCTION sp_asignar_tema_sucursal(
+    p_token UUID,
+    p_id_sucursal bigint,
+    p_theme_slug VARCHAR
+) RETURNS BOOLEAN AS $$
+DECLARE
+    v_empleado bigint;
+    v_empresa bigint;
+    v_rol      rol_empleado;
+BEGIN
+    -- Validamos sesión del llamante
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    SELECT e.id_empresa, e.rol INTO v_empresa, v_rol FROM empleados e WHERE e.id_empleado = v_empleado;
+
+    -- Validamos rol de administrador/supervisor
+    IF v_rol NOT IN ('ADMIN', 'SUPERVISOR') THEN
+        RAISE EXCEPTION 'No tiene permisos para asignar temas a las sucursales';
+    END IF;
+
+    -- Validar que la sucursal pertenece a la empresa
+    IF NOT EXISTS (SELECT 1 FROM sucursales WHERE id_sucursal = p_id_sucursal AND id_empresa = v_empresa) THEN
+        RAISE EXCEPTION 'Sucursal no encontrada o no pertenece a la empresa';
+    END IF;
+
+    -- Guardar o eliminar el tema
+    IF p_theme_slug IS NULL OR p_theme_slug = '' THEN
+        DELETE FROM sucursal_thema WHERE sucursal_id = p_id_sucursal AND empresa_id = v_empresa;
+    ELSE
+        INSERT INTO sucursal_thema (empresa_id, sucursal_id, theme_slug)
+        VALUES (v_empresa, p_id_sucursal, p_theme_slug)
+        ON CONFLICT (empresa_id, sucursal_id) DO UPDATE
+        SET theme_slug = EXCLUDED.theme_slug,
+            updated_at = now();
+    END IF;
+
+    RETURN TRUE;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+GRANT EXECUTE ON FUNCTION sp_asignar_tema_sucursal(UUID, bigint, VARCHAR) TO anon;
 
 
 -- B) Guardar (Insert/Update) sucursal segura

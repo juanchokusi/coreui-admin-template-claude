@@ -76,10 +76,12 @@ const AppHeader = () => {
 
   const handleSucursalSelect = async (suc) => {
     try {
+      let currentTheme = null
       if (token) {
-        await authService.seleccionarSucursal(token, suc.id_sucursal)
+        const res = await authService.seleccionarSucursal(token, suc.id_sucursal)
+        currentTheme = res.theme_slug
       }
-      setSucursalSession(suc.id_sucursal, suc.nombre)
+      setSucursalSession(suc.id_sucursal, suc.nombre, currentTheme)
       window.location.reload()
     } catch (error) {
       console.error('Error al cambiar sucursal en backend:', error)

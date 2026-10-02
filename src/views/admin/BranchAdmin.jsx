@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react'
-import {
 import AutoDismissAlert from '../../components/common/AutoDismissAlert'
+import {
   CCard,
   CCardBody,
   CCardHeader,
@@ -23,11 +23,13 @@ import AutoDismissAlert from '../../components/common/AutoDismissAlert'
   CFormInput,
   CFormLabel,
   CFormSwitch,
+  CFormSelect,
   } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
-import { cilPlus, cilPencil, cilBan } from '@coreui/icons'
+import { cilPlus, cilPencil, cilBan, cilPaint } from '@coreui/icons'
 import { useSession } from '../../hooks/useSession'
 import { branchService } from '../../services/branchService'
+import { themeService } from '../../services/themeService'
 import {
   isValidEmployeeCode,
   isValidNameOrLastName,
@@ -41,7 +43,7 @@ import {
 } from '../../utils/validaciones'
 
 const BranchAdmin = () => {
-  const { token } = useSession()
+  const { token, rol, id_empresa } = useSession()
 
   // 1. Estados reactivos
   const [sucursales, setSucursales] = useState([])
@@ -50,6 +52,10 @@ const BranchAdmin = () => {
   const [modalVisible, setModalVisible] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [themeModalVisible, setThemeModalVisible] = useState(false)
+  const [selectedBranchForTheme, setSelectedBranchForTheme] = useState(null)
+  const [selectedThemeSlug, setSelectedThemeSlug] = useState('')
+  const [isSavingTheme, setIsSavingTheme] = useState(false)
 
   // Estado para el formulario de la sucursal
   const [formData, setFormData] = useState({
@@ -200,6 +206,46 @@ const BranchAdmin = () => {
     }
   }
 
+  // 9. Funciones para Asignar Tema
+  const handleOpenThemeModal = (sucursal) => {
+    setSelectedBranchForTheme(sucursal)
+    setSelectedThemeSlug(sucursal.theme_slug || 'default')
+    setThemeModalVisible(true)
+  }
+
+  const handleSaveTheme = async () => {
+    try {
+      setIsSavingTheme(true)
+      const themeToSave = selectedThemeSlug === 'default' ? null : selectedThemeSlug
+      await themeService.setSucursalTheme(token, selectedBranchForTheme.id_sucursal, themeToSave)
+      setSuccess('Tema visual asignado exitosamente.')
+      setThemeModalVisible(false)
+      cargarSucursales()
+    } catch (err) {
+      setError('Error al asignar el tema.')
+    } finally {
+      setIsSavingTheme(false)
+    }
+  }
+
+  const bootswatchThemes = [
+    { value: 'default', label: 'Default (CoreUI)' },
+    { value: 'cosmo', label: 'Cosmo' },
+    { value: 'flatly', label: 'Flatly' },
+    { value: 'journal', label: 'Journal' },
+    { value: 'litera', label: 'Litera' },
+    { value: 'lumen', label: 'Lumen' },
+    { value: 'lux', label: 'Lux' },
+    { value: 'minty', label: 'Minty' },
+    { value: 'pulse', label: 'Pulse' },
+    { value: 'quartz', label: 'Quartz' },
+    { value: 'simplex', label: 'Simplex' },
+    { value: 'sketchy', label: 'Sketchy' },
+    { value: 'solar', label: 'Solar' },
+    { value: 'yeti', label: 'Yeti' },
+    { value: 'zephyr', label: 'Zephyr' },
+  ]
+
   return (
     <CRow>
       <CCol xs={12}>
@@ -239,6 +285,7 @@ const BranchAdmin = () => {
                     <CTableHeaderCell>Nombre</CTableHeaderCell>
                     <CTableHeaderCell>Dirección</CTableHeaderCell>
                     <CTableHeaderCell>Teléfono</CTableHeaderCell>
+                    <CTableHeaderCell className="text-center">Tema</CTableHeaderCell>
                     <CTableHeaderCell className="text-center">Estado</CTableHeaderCell>
                     <CTableHeaderCell className="text-center">Auditoría</CTableHeaderCell>
                     <CTableHeaderCell className="text-center">Acciones</CTableHeaderCell>
@@ -253,6 +300,11 @@ const BranchAdmin = () => {
                       </CTableDataCell>
                       <CTableDataCell>{sucursal.direccion || '-'}</CTableDataCell>
                       <CTableDataCell>{sucursal.telefono || '-'}</CTableDataCell>
+                      <CTableDataCell className="text-center">
+                        <CBadge color={sucursal.theme_slug ? 'info' : 'secondary'}>
+                          {sucursal.theme_slug ? sucursal.theme_slug.toUpperCase() : 'DEFAULT'}
+                        </CBadge>
+                      </CTableDataCell>
                       <CTableDataCell className="text-center">
                         <CBadge color={sucursal.activo ? 'success' : 'danger'}>
                           {sucursal.activo ? 'Activo' : 'Inactivo'}
@@ -281,6 +333,18 @@ const BranchAdmin = () => {
                         >
                           <CIcon icon={cilPencil} />
                         </CButton>
+                        {(rol === 'ADMIN' || rol === 'SUPERVISOR') && (
+                          <CButton
+                            color="dark"
+                            size="sm"
+                            variant="outline"
+                            className="me-2"
+                            title="Asignar Tema"
+                            onClick={() => handleOpenThemeModal(sucursal)}
+                          >
+                            <CIcon icon={cilPaint} />
+                          </CButton>
+                        )}
                         {sucursal.activo && (
                           <CButton
                             color="danger"
@@ -296,7 +360,7 @@ const BranchAdmin = () => {
                   ))}
                   {sucursalesFiltradas.length === 0 && (
                     <CTableRow>
-                      <CTableDataCell colSpan="7" className="text-center py-4 text-muted">
+                      <CTableDataCell colSpan="8" className="text-center py-4 text-muted">
                         No se encontraron sucursales.
                       </CTableDataCell>
                     </CTableRow>
@@ -420,6 +484,59 @@ const BranchAdmin = () => {
           </CButton>
           <CButton color="danger" onClick={handleConfirmDesactivar}>
             Desactivar
+          </CButton>
+        </CModalFooter>
+      </CModal>
+      
+      {/* Modal para Asignar Tema */}
+      <CModal visible={themeModalVisible} onClose={() => setThemeModalVisible(false)} size="lg">
+        <CModalHeader closeButton>
+          <CModalTitle>Asignar Tema Visual a la Sucursal</CModalTitle>
+        </CModalHeader>
+        <CModalBody>
+          <p>
+            Selecciona un tema visual para la sucursal <strong>{selectedBranchForTheme?.nombre}</strong>. 
+            El tema afectará los colores principales (primary, success, danger, etc.) en tiempo real para todos los usuarios en esta sucursal (salvo si configuraron un override personal).
+          </p>
+          
+          <div className="mb-4">
+            <CFormSelect 
+              value={selectedThemeSlug} 
+              onChange={(e) => setSelectedThemeSlug(e.target.value)}
+            >
+              {bootswatchThemes.map(t => (
+                <option key={t.value} value={t.value}>{t.label}</option>
+              ))}
+            </CFormSelect>
+          </div>
+
+          <div 
+            className="p-4 border rounded" 
+            data-theme={selectedThemeSlug === 'default' ? null : selectedThemeSlug}
+            style={{ 
+              backgroundColor: 'var(--cui-body-bg, #fff)', 
+              color: 'var(--cui-body-color, #333)'
+            }}
+          >
+            <h5>Vista Previa del Tema ({selectedThemeSlug.toUpperCase()})</h5>
+            <div className="d-flex gap-2 mb-3 mt-3">
+              <CButton color="primary">Primary</CButton>
+              <CButton color="secondary">Secondary</CButton>
+              <CButton color="success">Success</CButton>
+              <CButton color="danger">Danger</CButton>
+              <CButton color="info">Info</CButton>
+            </div>
+            <div className="p-3 mb-2" style={{ backgroundColor: 'var(--cui-primary)', color: '#fff', borderRadius: '4px' }}>
+              Este es un bloque utilizando el color primary actual.
+            </div>
+          </div>
+        </CModalBody>
+        <CModalFooter>
+          <CButton color="secondary" variant="ghost" onClick={() => setThemeModalVisible(false)}>
+            Cancelar
+          </CButton>
+          <CButton color="primary" onClick={handleSaveTheme} disabled={isSavingTheme}>
+            {isSavingTheme ? 'Guardando...' : 'Guardar Tema'}
           </CButton>
         </CModalFooter>
       </CModal>

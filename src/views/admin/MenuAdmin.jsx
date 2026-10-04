@@ -26,6 +26,7 @@ import {
   CInputGroup,
   CInputGroupText,
 } from '@coreui/react'
+import DataTableGenerico from '../../components/common/DataTableGenerico'
 import CIcon from '@coreui/icons-react'
 import * as iconSet from '@coreui/icons'
 import { useSession } from '../../hooks/useSession'
@@ -82,13 +83,6 @@ const MenuAdmin = () => {
   useEffect(() => {
     cargarOpciones()
   }, [token])
-
-  // Filtrado de opciones
-  const opcionesFiltradas = opciones.filter(
-    (opc) =>
-      opc.nombre.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      opc.codigo.toLowerCase().includes(searchTerm.toLowerCase()),
-  )
 
   // 3. Manejo de borrado
   const handleEliminarClick = (idOpcion) => {
@@ -265,120 +259,128 @@ const MenuAdmin = () => {
               </CButton>
             </CCardHeader>
             <CCardBody>
-              <div className="mb-3" style={{ maxWidth: '300px' }}>
-                <CFormInput
-                  type="text"
-                  placeholder="Buscar por nombre o código..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                />
-              </div>
-
               {loading ? (
                 <div className="text-center py-4">Cargando menús...</div>
               ) : (
                 <div
                   style={{ maxHeight: 'calc(100vh - 280px)', minHeight: '300px', overflow: 'auto' }}
                 >
-                  <CTable align="middle" hover className="mb-0">
-                    <CTableHead
-                      className="text-muted fw-semibold"
-                      style={{ position: 'sticky', top: 0, zIndex: 2 }}
-                    >
-                      <CTableRow>
-                        <CTableHeaderCell>Nombre</CTableHeaderCell>
-                        <CTableHeaderCell>Menú Superior</CTableHeaderCell>
-                        <CTableHeaderCell>Código</CTableHeaderCell>
-                        <CTableHeaderCell>Ruta</CTableHeaderCell>
-                        <CTableHeaderCell className="text-center">Icono</CTableHeaderCell>
-                        <CTableHeaderCell>Orden</CTableHeaderCell>
-                        <CTableHeaderCell>Estado</CTableHeaderCell>
-                        <CTableHeaderCell>Roles Permitidos</CTableHeaderCell>
-                        <CTableHeaderCell className="text-center">Acciones</CTableHeaderCell>
-                      </CTableRow>
-                    </CTableHead>
-                    <CTableBody>
-                      {opcionesFiltradas.length > 0 ? (
-                        opcionesFiltradas.map((opc) => {
-                          const esHijo = !!opc.id_padre
+                  <DataTableGenerico
+                    columns={[
+                      {
+                        name: 'Nombre',
+                        selector: (row) => row.nombre,
+                        sortable: true,
+                        cell: (row) => {
+                          const esHijo = !!row.id_padre
                           return (
-                            <CTableRow key={opc.id_opcion}>
-                              <CTableDataCell
-                                className={esHijo ? 'ps-4 text-muted' : 'fw-semibold'}
-                              >
-                                {esHijo ? '↳ ' : ''}
-                                {opc.nombre}
-                              </CTableDataCell>
-                              <CTableDataCell>
-                                {opc.id_padre ? (
-                                  <CBadge color="light" className="text-dark border">
-                                    {opciones.find((o) => o.id_opcion === opc.id_padre)?.nombre ||
-                                      'Desconocido'}
-                                  </CBadge>
-                                ) : (
-                                  <span className="text-muted small">
-                                    <em>Menú Raíz (Cabecera)</em>
-                                  </span>
-                                )}
-                              </CTableDataCell>
-                              <CTableDataCell>
-                                <small className="text-monospace text-dark bg-transparent border px-1 rounded">
-                                  {opc.codigo}
-                                </small>
-                              </CTableDataCell>
-                              <CTableDataCell>
-                                {opc.ruta || <em className="text-muted">(Grupo)</em>}
-                              </CTableDataCell>
-                              <CTableDataCell className="text-center">
-                                {renderIcono(opc.icono)}
-                              </CTableDataCell>
-                              <CTableDataCell>{opc.orden}</CTableDataCell>
-                              <CTableDataCell>
-                                <CBadge color={opc.activo ? 'success' : 'secondary'}>
-                                  {opc.activo ? 'Activo' : 'Inactivo'}
-                                </CBadge>
-                              </CTableDataCell>
-                              <CTableDataCell>
-                                {opc.roles && opc.roles.length > 0 ? (
-                                  opc.roles.map((rol) => (
-                                    <CBadge
-                                      key={rol}
-                                      color="info"
-                                      className="me-1"
-                                      shape="rounded-pill"
-                                    >
-                                      {rol}
-                                    </CBadge>
-                                  ))
-                                ) : (
-                                  <span className="text-danger small">Ninguno (Oculto)</span>
-                                )}
-                              </CTableDataCell>
-                              <CTableDataCell className="text-center">
-                                <CButton color="link" size="sm" onClick={() => handleEditar(opc)}>
-                                  <CIcon icon={iconSet.cilPencil} size="sm" />
-                                </CButton>
-                                <CButton
-                                  color="link"
-                                  size="sm"
-                                  className="text-danger"
-                                  onClick={() => handleEliminarClick(opc.id_opcion)}
-                                >
-                                  <CIcon icon={iconSet.cilTrash} size="sm" />
-                                </CButton>
-                              </CTableDataCell>
-                            </CTableRow>
+                            <span className={esHijo ? 'ps-4 text-muted' : 'fw-semibold'}>
+                              {esHijo ? '↳ ' : ''}
+                              {row.nombre}
+                            </span>
                           )
-                        })
-                      ) : (
-                        <CTableRow>
-                          <CTableDataCell colSpan="9" className="text-center py-4">
-                            No se encontraron resultados.
-                          </CTableDataCell>
-                        </CTableRow>
-                      )}
-                    </CTableBody>
-                  </CTable>
+                        },
+                      },
+                      {
+                        name: 'Menú Superior',
+                        selector: (row) => row.id_padre,
+                        sortable: true,
+                        cell: (row) =>
+                          row.id_padre ? (
+                            <CBadge color="light" className="text-dark border">
+                              {opciones.find((o) => o.id_opcion === row.id_padre)?.nombre ||
+                                'Desconocido'}
+                            </CBadge>
+                          ) : (
+                            <span className="text-muted small">
+                              <em>Menú Raíz (Cabecera)</em>
+                            </span>
+                          ),
+                      },
+                      {
+                        name: 'Código',
+                        selector: (row) => row.codigo,
+                        sortable: true,
+                        cell: (row) => (
+                          <small className="text-monospace text-dark bg-transparent border px-1 rounded">
+                            {row.codigo}
+                          </small>
+                        ),
+                      },
+                      {
+                        name: 'Ruta',
+                        selector: (row) => row.ruta,
+                        sortable: true,
+                        cell: (row) => row.ruta || <em className="text-muted">(Grupo)</em>,
+                      },
+                      {
+                        name: 'Icono',
+                        selector: (row) => row.icono,
+                        center: true,
+                        cell: (row) => renderIcono(row.icono),
+                      },
+                      {
+                        name: 'Orden',
+                        selector: (row) => row.orden,
+                        sortable: true,
+                      },
+                      {
+                        name: 'Estado',
+                        selector: (row) => row.activo,
+                        sortable: true,
+                        cell: (row) => (
+                          <CBadge color={row.activo ? 'success' : 'secondary'}>
+                            {row.activo ? 'Activo' : 'Inactivo'}
+                          </CBadge>
+                        ),
+                      },
+                      {
+                        name: 'Roles Permitidos',
+                        selector: (row) => row.roles,
+                        cell: (row) =>
+                          row.roles && row.roles.length > 0 ? (
+                            <div>
+                              {row.roles.map((rol) => (
+                                <CBadge
+                                  key={rol}
+                                  color="info"
+                                  className="me-1 mb-1"
+                                  shape="rounded-pill"
+                                >
+                                  {rol}
+                                </CBadge>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="text-danger small">Ninguno (Oculto)</span>
+                          ),
+                      },
+                    ]}
+                    data={opciones}
+                    cargando={loading}
+                    buscador={true}
+                    exportar={true}
+                    nombreExportacion="menu_opciones_reporte"
+                    mostrarNumeracion={true}
+                    accionesFila={[
+                      {
+                        id: 'editar',
+                        icono: iconSet.cilPencil,
+                        color: 'info',
+                        title: 'Editar',
+                        onClick: (data) => handleEditar(data),
+                      },
+                      {
+                        id: 'eliminar',
+                        icono: iconSet.cilTrash,
+                        color: 'danger',
+                        title: 'Eliminar',
+                        onClick: (data) => handleEliminarClick(data.id_opcion),
+                      },
+                    ]}
+                    paginationPerPage={15}
+                    noDataText="No se encontraron opciones de menú."
+                  />
                 </div>
               )}
             </CCardBody>
@@ -488,7 +490,7 @@ const MenuAdmin = () => {
                 </CCol>
                 <CCol xs={12}>
                   <CFormLabel className="d-block">Roles con Acceso a este menú</CFormLabel>
-                  <div className="d-flex gap-3 p-3 rounded bg-light">
+                  <div className="d-flex gap-3 p-3 rounded">
                     {rolesDisponibles.map((rol) => (
                       <CFormSwitch
                         key={rol}

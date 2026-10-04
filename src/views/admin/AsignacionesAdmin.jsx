@@ -6,12 +6,6 @@ import {
   CCol,
   CRow,
   CButton,
-  CTable,
-  CTableHead,
-  CTableRow,
-  CTableHeaderCell,
-  CTableBody,
-  CTableDataCell,
   CModal,
   CModalHeader,
   CModalTitle,
@@ -25,6 +19,7 @@ import {
   CFormCheck,
   CBadge,
 } from '@coreui/react'
+import DataTableGenerico from '../../components/common/DataTableGenerico'
 import CIcon from '@coreui/icons-react'
 import { cilBank, cilUser, cilHome, cilPencil, cilList } from '@coreui/icons'
 import { useSession } from '../../hooks/useSession'
@@ -281,44 +276,31 @@ const AsignacionesAdmin = () => {
                 {loading ? (
                   <div className="text-center py-4">Cargando...</div>
                 ) : (
-                  <CTable align="middle" responsive hover className="mb-0 border">
-                    <CTableHead
-                      className="text-muted fw-semibold"
-                      style={{ position: 'sticky', top: 0, zIndex: 2 }}
-                    >
-                      <CTableRow>
-                        <CTableHeaderCell>Sucursal</CTableHeaderCell>
-                        <CTableHeaderCell>Ubicación</CTableHeaderCell>
-                        <CTableHeaderCell>Estado</CTableHeaderCell>
-                        <CTableHeaderCell className="text-center">Asignar Agentes</CTableHeaderCell>
-                      </CTableRow>
-                    </CTableHead>
-                    <CTableBody>
-                      {sucursales.map((sucursal) => (
-                        <CTableRow key={sucursal.id_sucursal}>
-                          <CTableDataCell className="fw-semibold">{sucursal.nombre}</CTableDataCell>
-                          <CTableDataCell>{sucursal.direccion || '-'}</CTableDataCell>
-                          <CTableDataCell>
-                            <CBadge color={sucursal.activo ? 'success' : 'secondary'}>
-                              {sucursal.activo ? 'Activa' : 'Inactiva'}
-                            </CBadge>
-                          </CTableDataCell>
-                          <CTableDataCell className="text-center">
-                            <CButton
-                              color="primary"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => handleAbrirAsignarAgentes(sucursal)}
-                              disabled={!sucursal.activo}
-                            >
-                              <CIcon icon={cilBank} className="me-1" />
-                              Gestionar Agentes
-                            </CButton>
-                          </CTableDataCell>
-                        </CTableRow>
-                      ))}
-                    </CTableBody>
-                  </CTable>
+                  <DataTableGenerico
+                    columns={[
+                      { name: 'Sucursal', selector: row => row.nombre, sortable: true, cell: row => <span className="fw-semibold">{row.nombre}</span> },
+                      { name: 'Ubicación', selector: row => row.direccion, sortable: true, cell: row => row.direccion || '-' },
+                      { name: 'Estado', selector: row => row.activo, sortable: true, cell: row => <CBadge color={row.activo ? 'success' : 'secondary'}>{row.activo ? 'Activa' : 'Inactiva'}</CBadge> },
+                    ]}
+                    data={sucursales}
+                    cargando={loading}
+                    buscador={true}
+                    exportar={true}
+                    nombreExportacion="asignaciones_sucursales"
+                    mostrarNumeracion={true}
+                    accionesFila={[
+                      {
+                        id: 'gestionar_agentes',
+                        icono: cilBank,
+                        color: 'primary',
+                        title: 'Gestionar Agentes',
+                        show: (row) => row.activo,
+                        onClick: (data) => handleAbrirAsignarAgentes(data)
+                      }
+                    ]}
+                    paginationPerPage={15}
+                    noDataText="No se encontraron sucursales."
+                  />
                 )}
               </CTabPane>
 
@@ -327,51 +309,32 @@ const AsignacionesAdmin = () => {
                 {loading ? (
                   <div className="text-center py-4">Cargando...</div>
                 ) : (
-                  <CTable align="middle" responsive hover className="mb-0 border">
-                    <CTableHead color="light">
-                      <CTableRow>
-                        <CTableHeaderCell>Código</CTableHeaderCell>
-                        <CTableHeaderCell>Empleado</CTableHeaderCell>
-                        <CTableHeaderCell>Rol</CTableHeaderCell>
-                        <CTableHeaderCell>Estado</CTableHeaderCell>
-                        <CTableHeaderCell className="text-center">Asignar Cuentas</CTableHeaderCell>
-                      </CTableRow>
-                    </CTableHead>
-                    <CTableBody>
-                      {empleados.map((emp) => (
-                        <CTableRow key={emp.id_empleado}>
-                          <CTableDataCell>
-                            <small className="text-monospace bg-secondary text-white px-1 rounded">
-                              {emp.codigo_empleado}
-                            </small>
-                          </CTableDataCell>
-                          <CTableDataCell className="fw-semibold">
-                            {emp.nombres} {emp.apellidos}
-                          </CTableDataCell>
-                          <CTableDataCell>
-                            <CBadge color="info">{emp.rol}</CBadge>
-                          </CTableDataCell>
-                          <CTableDataCell>
-                            <CBadge color={emp.activo ? 'success' : 'secondary'}>
-                              {emp.activo ? 'Activo' : 'Inactivo'}
-                            </CBadge>
-                          </CTableDataCell>
-                          <CTableDataCell className="text-center">
-                            <CButton
-                              color="primary"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => handleAbrirAsignarCuentas(emp)}
-                              disabled={!emp.activo}
-                            >
-                              <CIcon icon={cilBank} className="me-1" />
-                              Gestionar Cuentas
-                            </CButton>
-                          </CTableDataCell>
-                        </CTableRow>
-                      ))}
-                    </CTableBody>
-                  </CTable>
+                  <DataTableGenerico
+                    columns={[
+                      { name: 'Código', selector: row => row.codigo_empleado, sortable: true, cell: row => <small className="text-monospace bg-secondary text-white px-1 rounded">{row.codigo_empleado}</small> },
+                      { name: 'Empleado', selector: row => row.nombres + ' ' + row.apellidos, sortable: true, cell: row => <span className="fw-semibold">{row.nombres} {row.apellidos}</span> },
+                      { name: 'Rol', selector: row => row.rol, sortable: true, cell: row => <CBadge color="info">{row.rol}</CBadge> },
+                      { name: 'Estado', selector: row => row.activo, sortable: true, cell: row => <CBadge color={row.activo ? 'success' : 'secondary'}>{row.activo ? 'Activo' : 'Inactivo'}</CBadge> },
+                    ]}
+                    data={empleados}
+                    cargando={loading}
+                    buscador={true}
+                    exportar={true}
+                    nombreExportacion="asignaciones_empleados"
+                    mostrarNumeracion={true}
+                    accionesFila={[
+                      {
+                        id: 'gestionar_cuentas',
+                        icono: cilBank,
+                        color: 'primary',
+                        title: 'Gestionar Cuentas',
+                        show: (row) => row.activo,
+                        onClick: (data) => handleAbrirAsignarCuentas(data)
+                      }
+                    ]}
+                    paginationPerPage={15}
+                    noDataText="No se encontraron empleados."
+                  />
                 )}
               </CTabPane>
             </CTabContent>

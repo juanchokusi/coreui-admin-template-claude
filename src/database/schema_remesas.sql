@@ -11,6 +11,9 @@
 -- ----------------------------------------------------------------------------
 -- 1) TIPOS ENUM
 -- ----------------------------------------------------------------------------
+create type tipo_moneda as enum ('PEN', 'USD');
+create type tipo_cuenta_bancaria as enum ('AHORROS', 'CORRIENTE', 'MAESTRA');
+create type estado_cuenta_empresa as enum ('ACTIVO', 'ENUSO', 'INACTIVO');
 create type canal_cobro as enum ('EFECTIVO', 'CUENTA_BANCARIA', 'BILLETERA_DIGITAL');
 create type estado_caja as enum ('ABIERTA', 'CERRADA');
 create type naturaleza_movimiento as enum ('INGRESO', 'EGRESO');
@@ -205,6 +208,12 @@ create table cuentas_empresa (
     id_empresa bigint not null references empresas(id_empresa),
     id_banco bigint not null references bancos(id_banco),
     numero_cuenta   varchar(50) not null,
+    moneda          tipo_moneda not null default 'PEN',
+    tipo_cuenta     tipo_cuenta_bancaria not null default 'AHORROS',
+    cci             varchar(30),
+    alias_cuenta    varchar(50),
+    saldo_actual    numeric(12,2) not null default 0,
+    estado          estado_cuenta_empresa not null default 'ACTIVO',
     activo          boolean not null default true,
     created_by bigint references empleados(id_empleado),
     updated_by bigint references empleados(id_empleado),

@@ -16,19 +16,23 @@ const GrupoBotonesAccion = ({ acciones = [], rowData, maxColumnas }) => {
 
   return (
     <div className={containerClass} style={containerStyle}>
-      {acciones.map((accion) => (
-        <CTooltip key={accion.id} content={accion.title} placement="top">
-          <CButton
-            color={accion.color || 'primary'}
-            variant="ghost"
-            size="sm"
-            onClick={() => accion.onClick && accion.onClick(rowData)}
-            className="p-2 m-0 d-flex align-items-center justify-content-center"
-          >
-            <CIcon icon={accion.icono} />
-          </CButton>
-        </CTooltip>
-      ))}
+      {acciones.map((accion) => {
+        if (typeof accion.show === 'function' && !accion.show(rowData)) return null;
+        
+        return (
+          <CTooltip key={accion.id} content={accion.title} placement="top">
+            <CButton
+              color={accion.color || 'primary'}
+              variant="ghost"
+              size="sm"
+              onClick={() => accion.onClick && accion.onClick(rowData)}
+              className="p-2 m-0 d-flex align-items-center justify-content-center"
+            >
+              <CIcon icon={accion.icono} />
+            </CButton>
+          </CTooltip>
+        )
+      })}
     </div>
   )
 }

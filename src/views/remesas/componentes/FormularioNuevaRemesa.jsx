@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react'
-import Select from 'react-select'
+import SelectGenerico from '../../../components/common/SelectGenerico'
+import CardGenerico from '../../../components/common/CardGenerico'
 import {
   CForm,
   CRow,
   CCol,
   CFormInput,
-  CFormSelect,
   CFormTextarea,
   CButton,
   CCard,
@@ -331,16 +331,16 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
     }
 
     return (
-      <CCard className="border-success bg-light mb-3 mt-2">
+      <CardGenerico className="border-success bg-light mb-3 mt-2">
         <CCardBody className="p-2 d-flex flex-column">
           <div className="d-flex justify-content-between align-items-start">
             <div>
               <span className="small text-muted mb-1 d-block">Beneficiario seleccionado:</span>
-              <span className="fw-bold fs-6 text-dark">{beneficiario.razon_social || `${beneficiario.nombres} ${beneficiario.apellidos}`}</span>
+              <span className="fw-bold fs-6 text-body">{beneficiario.razon_social || `${beneficiario.nombres} ${beneficiario.apellidos}`}</span>
               <span className="small text-muted mb-1 d-block">{beneficiario.tipo_documento}: {beneficiario.numero_documento}</span>
-              {cuentaTxt && <span className="small fw-bold text-dark d-block">{cuentaTxt}</span>}
-              {billeteraTxt && <span className="small fw-bold text-dark d-block">{billeteraTxt}</span>}
-              {efectivoTxt && <span className="small fw-bold text-dark d-block">{efectivoTxt}</span>}
+              {cuentaTxt && <span className="small fw-bold text-body d-block">{cuentaTxt}</span>}
+              {billeteraTxt && <span className="small fw-bold text-body d-block">{billeteraTxt}</span>}
+              {efectivoTxt && <span className="small fw-bold text-body d-block">{efectivoTxt}</span>}
             </div>
             <div className="d-flex flex-column gap-1">
               {metodoCobroConfirmado && (
@@ -361,19 +361,19 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
             </div>
           </div>
         </CCardBody>
-      </CCard>
+      </CardGenerico>
     )
   }
 
   const renderRemitenteConfirmado = () => {
     if (!remitente) return null;
     return (
-      <CCard className="border-success bg-light mb-3 mt-2">
+      <CardGenerico className="border-success bg-light mb-3 mt-2">
         <CCardBody className="p-2 d-flex flex-column">
           <div className="d-flex justify-content-between align-items-start">
             <div>
               <span className="small text-muted mb-1 d-block">Remitente seleccionado:</span>
-              <span className="fw-bold fs-6 text-dark">{remitente.razon_social || `${remitente.nombres} ${remitente.apellidos}`}</span>
+              <span className="fw-bold fs-6 text-body">{remitente.razon_social || `${remitente.nombres} ${remitente.apellidos}`}</span>
               <span className="small text-muted mb-1 d-block">{remitente.tipo_documento}: {remitente.numero_documento}</span>
             </div>
             <CButton color="danger" variant="outline" size="sm" onClick={(e) => {
@@ -383,7 +383,7 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
             }}>Quitar</CButton>
           </div>
         </CCardBody>
-      </CCard>
+      </CardGenerico>
     )
   }
 
@@ -432,7 +432,7 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
             {renderBeneficiarioConfirmado()}
 
             {beneficiario && !metodoCobroConfirmado && (
-              <div className="mt-3 bg-light p-2 rounded border">
+              <div className="mt-3 p-2 rounded border" style={{ backgroundColor: 'var(--cui-secondary-bg)' }}>
                 <h6 className="small fw-bold">Seleccione un método de cobro:</h6>
                 {(!beneficiario.cuentas || beneficiario.cuentas.length === 0) && (!beneficiario.billeteras || beneficiario.billeteras.length === 0) ? (
                   <CAlert color="info" className="mb-2 small text-center p-2">
@@ -526,7 +526,7 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
           <div className="mb-1">
             <span className="small fw-bold">Sucursal de Destino</span>
           </div>
-          <Select
+          <SelectGenerico
             options={sucursalesOptions}
             value={sucursalesOptions.find(opt => opt.value === sucursalDestino)}
             onChange={(selectedOption) => setSucursalDestino(selectedOption ? selectedOption.value : '')}
@@ -542,7 +542,7 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
           />
 
           {sucursalDestino && (
-            <CCard className="mt-2 bg-light border-info" style={{ borderLeft: '4px solid #39f' }}>
+            <CardGenerico className="mt-2 bg-light border-info" style={{ borderLeft: '4px solid #39f' }}>
               <CCardBody className="p-2 d-flex justify-content-between align-items-center">
                 <div>
                   <h6 className="mb-0 text-info">
@@ -556,7 +556,7 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
                   Quitar
                 </CButton>
               </CCardBody>
-            </CCard>
+            </CardGenerico>
           )}
         </CCol>
       </CRow>
@@ -574,18 +574,19 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
           />
         </CCol>
         <CCol xs={4}>
-          <CFormSelect
-            label={<span className="small fw-bold">% Comisión</span>}
-            value={porcentajeComision}
-            onChange={handlePorcentajeChange}
-            size="sm"
-            className="mb-1"
-          >
-            <option value="CUSTOM">Manual</option>
-            {[1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10].map(p => (
-              <option key={p} value={p}>{p}%</option>
-            ))}
-          </CFormSelect>
+          <span className="small fw-bold d-block mb-1">% Comisión</span>
+          <SelectGenerico
+            value={
+              porcentajeComision === 'CUSTOM'
+                ? { value: 'CUSTOM', label: 'Manual' }
+                : { value: porcentajeComision, label: `${porcentajeComision}%` }
+            }
+            onChange={(option) => handlePorcentajeChange({ target: { value: option ? option.value : 'CUSTOM' } })}
+            options={[
+              { value: 'CUSTOM', label: 'Manual' },
+              ...[1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10].map(p => ({ value: p, label: `${p}%` }))
+            ]}
+          />
         </CCol>
         <CCol xs={4}>
           <CFormInput

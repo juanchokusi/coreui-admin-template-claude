@@ -147,6 +147,30 @@ export const isPartialDigitoVerificador = (val) => {
   const regex = /^\d{0,1}$/
   return regex.test(val)
 }
+
+// Permite evaluar nombres de bancos (letras, números, espacios y guiones)
+export const isPartialBankName = (val) => {
+  const regex = /^[a-zA-Z0-9áéíóúÁÉÍÓÚñÑ \-]*$/
+  return regex.test(val)
+}
+
+// Permite evaluar abreviaturas de bancos (letras, números y guiones, sin espacios)
+export const isPartialBankAbrev = (val) => {
+  const regex = /^[a-zA-Z0-9\-]*$/
+  return regex.test(val)
+}
+
+// Permite evaluar en tiempo real nombres de agentes (letras, números, espacios y guiones)
+export const isPartialAgentName = (val) => {
+  const regex = /^[a-zA-Z0-9áéíóúÁÉÍÓÚñÑ \-]*$/
+  return regex.test(val)
+}
+
+// Valida que nombres de agentes tengan formato válido al guardar
+export const isValidAgentName = (val) => {
+  const regex = /^[a-zA-Z0-9áéíóúÁÉÍÓÚñÑ]+([ \-][a-zA-Z0-9áéíóúÁÉÍÓÚñÑ]+)*$/
+  return regex.test(val)
+}
 // Convierte el texto a mayúsculas
 export const toUpperCaseText = (val) => {
   if (typeof val !== 'string') return val

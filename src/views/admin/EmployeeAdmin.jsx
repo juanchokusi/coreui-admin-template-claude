@@ -21,7 +21,7 @@ import {
 } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
 import { cilPlus, cilMinus, cilPencil, cilUser, cilHome, cilBan } from '@coreui/icons'
-import DataTable from 'react-data-table-component'
+import DataTableGenerico from '../../components/common/DataTableGenerico'
 import { useSession } from '../../hooks/useSession'
 import { employeeService } from '../../services/employeeService'
 import {
@@ -105,6 +105,31 @@ const EmployeeAdmin = () => {
       }, 2500)
     }
   }
+
+  const misAcciones = [
+    {
+      id: 'editar',
+      icono: cilPencil,
+      color: 'info',
+      title: 'Editar datos',
+      onClick: (row) => handleEditar(row)
+    },
+    {
+      id: 'sucursales',
+      icono: cilHome,
+      color: 'success',
+      title: 'Asignar sucursales',
+      onClick: (row) => handleAbrirSucursales(row)
+    },
+    {
+      id: 'desactivar',
+      icono: cilBan,
+      color: 'danger',
+      title: 'Desactivar Empleado',
+      show: (row) => row.activo,
+      onClick: (row) => handleDesactivarClick(row)
+    }
+  ]
 
   // 2. Cargar listado de empleados
   const cargarEmpleados = async () => {
@@ -327,32 +352,7 @@ const EmployeeAdmin = () => {
     }
   }
 
-  // Filtrar lista por búsqueda en tiempo real
-  const empleadosFiltrados = empleados.filter((emp) => {
-    const termino = busqueda.toLowerCase()
-    return (
-      emp.nombres.toLowerCase().includes(termino) ||
-      emp.apellidos.toLowerCase().includes(termino) ||
-      emp.numero_documento.includes(termino) ||
-      emp.codigo_empleado.toLowerCase().includes(termino)
-    )
-  })
 
-  const customStyles = {
-    headRow: {
-      style: {
-        backgroundColor: '#f8f9fa',
-        color: '#768192',
-        fontWeight: '600',
-      },
-    },
-    cells: {
-      style: {
-        paddingTop: '8px',
-        paddingBottom: '8px',
-      },
-    },
-  }
 
   const ExpandedComponent = ({ data }) => (
     <div className="p-3 bg-light border-bottom">
@@ -486,38 +486,6 @@ const EmployeeAdmin = () => {
         </CBadge>
       ),
     },
-    {
-      name: 'Acciones',
-      center: true,
-      cell: (row) => (
-        <div className="text-center text-nowrap">
-          <CButton color="link" size="sm" onClick={() => handleEditar(row)} title="Editar datos">
-            <CIcon icon={cilPencil} size="sm" />
-          </CButton>
-          <CButton
-            color="link"
-            size="sm"
-            className="text-success"
-            onClick={() => handleAbrirSucursales(row)}
-            title="Asignar sucursales"
-          >
-            <CIcon icon={cilHome} size="sm" />
-          </CButton>
-          {row.activo && (
-            <CButton
-              color="danger"
-              variant="outline"
-              size="sm"
-              title="Desactivar Empleado"
-              onClick={() => handleDesactivarClick(row)}
-              className="ms-1"
-            >
-              <CIcon icon={cilBan} size="sm" />
-            </CButton>
-          )}
-        </div>
-      ),
-    },
   ]
 
   return (
@@ -544,43 +512,21 @@ const EmployeeAdmin = () => {
                 {success}
               </AutoDismissAlert>
             )}
-            {/* Buscador */}
-            <div className="mb-3 flex-shrink-0">
-              <CFormInput
-                type="text"
-                placeholder="Buscar por nombres, apellidos, código o DNI..."
-                value={busqueda}
-                onChange={(e) => setBusqueda(e.target.value)}
-              />
-            </div>
-
-            {loading ? (
-              <div className="text-center py-4">Cargando empleados...</div>
-            ) : (
-              <div className="flex-grow-1 overflow-auto">
-                <DataTable
+                <DataTableGenerico
                   columns={columns}
-                  data={empleadosFiltrados}
-                  pagination
+                  data={empleados}
+                  cargando={loading}
+                  buscador={true}
+                  exportar={true}
+                  nombreExportacion="empleados_reporte"
+                  mostrarNumeracion={true}
+                  accionesFila={misAcciones}
+                  maxColumnasAcciones={3}
                   paginationPerPage={15}
-                  paginationRowsPerPageOptions={[10, 15, 30, 50, 100]}
-                  paginationComponentOptions={{
-                    rowsPerPageText: 'Filas por página:',
-                    rangeSeparatorText: 'de',
-                    selectAllRowsItem: true,
-                    selectAllRowsItemText: 'Todos',
-                  }}
-                  customStyles={customStyles}
-                  striped
-                  highlightOnHover
-                  pointerOnHover
                   expandableRows
                   expandableRowsComponent={ExpandedComponent}
-                  noDataComponent="No se encontraron empleados"
-                  responsive
+                  noDataText="No se encontraron empleados."
                 />
-              </div>
-            )}
           </CCardBody>
         </CCard>
       </CCol>

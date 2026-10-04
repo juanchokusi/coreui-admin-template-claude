@@ -23,9 +23,10 @@ import {
   } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
 import { cilPencil } from '@coreui/icons'
+import DataTableGenerico from '../../components/common/DataTableGenerico'
 import { useSession } from '../../hooks/useSession'
 import { bancoService } from '../../services/bancoServices' // <-- Tu servicio
-import { isPartialNameOrLastName, isPartialEmployeeCode, toUpperCaseText } from '../../utils/validaciones'
+import { isPartialBankName, isPartialBankAbrev, toUpperCaseText } from '../../utils/validaciones'
 import AutoDismissAlert from '../../components/common/AutoDismissAlert'
 
 const BancosAdmin = () => {
@@ -76,18 +77,15 @@ const BancosAdmin = () => {
     cargarBancos()
   }, [token])
 
-  const bancosFiltrados = bancos.filter((banco) =>
-    banco.nombre.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    banco.abreviatura.toLowerCase().includes(searchTerm.toLowerCase())
-  )
+
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target
     const valorConvertido = typeof value === 'string' ? toUpperCaseText(value) : value
     const valorReal = type === 'checkbox' ? checked : valorConvertido
 
-    if (name === 'nombre' && !isPartialNameOrLastName(valorReal)) return
-    if (name === 'abreviatura' && !isPartialEmployeeCode(valorReal)) return
+    if (name === 'nombre' && !isPartialBankName(valorReal)) return
+    if (name === 'abreviatura' && !isPartialBankAbrev(valorReal)) return
 
     // 2. Actualizamos los datos del formulario si pasaron el filtro anterior
     setFormData({
@@ -169,59 +167,50 @@ const BancosAdmin = () => {
           </CButton>
         </CCardHeader>
         <CCardBody>
-          <div className="mb-3" style={{ maxWidth: '300px' }}>
-            <CFormInput
-              type="text"
-              placeholder="Buscar por nombre o abreviatura..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-          </div>
           {loading ? (
             <p>Cargando bancos...</p>
           ) : (
-            <CTable hover responsive>
-              <CTableHead>
-                <CTableRow>
-                  <CTableHeaderCell>Nombre</CTableHeaderCell>
-                  <CTableHeaderCell>Abreviatura</CTableHeaderCell>
-                  <CTableHeaderCell>Estado</CTableHeaderCell>
-                  <CTableHeaderCell>Acciones</CTableHeaderCell>
-                </CTableRow>
-              </CTableHead>
-              <CTableBody>
-                {bancosFiltrados.length > 0 ? (
-                  bancosFiltrados.map((banco) => (
-                    <CTableRow key={banco.id_banco}>
-                      <CTableDataCell>{banco.nombre}</CTableDataCell>
-                      <CTableDataCell>{banco.abreviatura}</CTableDataCell>
-                      <CTableDataCell>
-                        <CBadge color={banco.activo ? 'success' : 'danger'}>
-                          {banco.activo ? 'Activo' : 'Inactivo'}
-                        </CBadge>
-                      </CTableDataCell>
-                      <CTableDataCell>
-                        <CButton
-                          color="info"
-                          size="sm"
-                          variant="outline"
-                          className="me-2"
-                          onClick={() => handleEditar(banco)}
-                        >
-                          <CIcon icon={cilPencil} />
-                        </CButton>
-                      </CTableDataCell>
-                    </CTableRow>
-                  ))
-                ) : (
-                  <CTableRow>
-                    <CTableDataCell colSpan="4" className="text-center">
-                      No se encontraron resultados.
-                    </CTableDataCell>
-                  </CTableRow>
-                )}
-              </CTableBody>
-            </CTable>
+            <DataTableGenerico
+              columns={[
+                {
+                  name: 'Nombre',
+                  selector: row => row.nombre,
+                  sortable: true,
+                },
+                {
+                  name: 'Abreviatura',
+                  selector: row => row.abreviatura,
+                  sortable: true,
+                },
+                {
+                  name: 'Estado',
+                  selector: row => row.activo,
+                  sortable: true,
+                  cell: row => (
+                    <CBadge color={row.activo ? 'success' : 'danger'}>
+                      {row.activo ? 'Activo' : 'Inactivo'}
+                    </CBadge>
+                  )
+                }
+              ]}
+              data={bancos}
+              cargando={loading}
+              buscador={true}
+              exportar={true}
+              nombreExportacion="bancos_reporte"
+              mostrarNumeracion={true}
+              accionesFila={[
+                {
+                  id: 'editar',
+                  icono: cilPencil,
+                  color: 'info',
+                  title: 'Editar Banco',
+                  onClick: (data) => handleEditar(data)
+                }
+              ]}
+              paginationPerPage={15}
+              noDataText="No se encontraron resultados."
+            />
           )}
         </CCardBody>
       </CCard>

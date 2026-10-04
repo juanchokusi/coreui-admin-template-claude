@@ -27,7 +27,6 @@ import CIcon from '@coreui/icons-react'
 import { cilPencil } from '@coreui/icons'
 import { useSession } from '../../hooks/useSession'
 import { agenteBancarioService } from '../../services/agenteBancarioService'
-import { companyService } from '../../services/companyService'
 import { branchService } from '../../services/branchService'
 import { bancoService } from '../../services/bancoServices'
 import {
@@ -35,14 +34,17 @@ import {
   isValidCuenta,
   isPartialNameOrLastName,
   isValidNameOrLastName,
+  isPartialAgentName,
+  isValidAgentName,
+  toUpperCaseText,
 } from '../../utils/validaciones'
+import DataTableGenerico from '../../components/common/DataTableGenerico'
 
 const AgentesBancariosAdmin = () => {
-  const { token } = useSession()
+  const { token, id_empresa } = useSession()
 
   // 1. Estados principales
   const [agentes, setAgentes] = useState([])
-  const [empresas, setEmpresas] = useState([])
   const [sucursales, setSucursales] = useState([])
   const [bancos, setBancos] = useState([])
   const [loading, setLoading] = useState(true)
@@ -74,12 +76,10 @@ const AgentesBancariosAdmin = () => {
   const cargarCatalogos = async () => {
     if (!token) return
     try {
-      const [empresasData, bancosData, sucursalesData] = await Promise.all([
-        companyService.listarEmpresas(token),
+      const [bancosData, sucursalesData] = await Promise.all([
         bancoService.listarBancos(token),
         branchService.listarSucursales(token),
       ])
-      setEmpresas(empresasData)
       setBancos(bancosData)
       setSucursales(sucursalesData)
     } catch (error) {
@@ -107,20 +107,15 @@ const AgentesBancariosAdmin = () => {
     cargarAgentes()
   }, [token])
 
-  // Filtrado simple por numero de cuenta o banco
-  const agentesFiltrados = agentes.filter(
-    (agente) =>
-      (agente.nombre_agente || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (agente.numero_cuenta || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (agente.banco_nombre || '').toLowerCase().includes(searchTerm.toLowerCase()),
-  )
+
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target
-    const valorReal = type === 'checkbox' ? checked : value
+    const valorConvertido = typeof value === 'string' ? toUpperCaseText(value) : value
+    const valorReal = type === 'checkbox' ? checked : valorConvertido
 
     if (name === 'numero_cuenta' && !isPartialCuenta(valorReal)) return
-    if (name === 'nombre_agente' && !isPartialNameOrLastName(valorReal)) return
+    if (name === 'nombre_agente' && !isPartialAgentName(valorReal)) return
 
     setFormData({
       ...formData,
@@ -131,9 +126,8 @@ const AgentesBancariosAdmin = () => {
     let errorMensaje = ''
     if (name === 'nombre_agente') {
       if (!valorReal.trim()) errorMensaje = 'El nombre es obligatorio.'
-      else if (!isValidNameOrLastName(valorReal)) errorMensaje = 'Solo letras y números.'
+      else if (!isValidAgentName(valorReal)) errorMensaje = 'Solo letras, números, espacios y guiones.'
     }
-    if (name === 'id_empresa' && !valorReal) errorMensaje = 'Seleccione una empresa.'
     if (name === 'id_banco' && !valorReal) errorMensaje = 'Seleccione un banco.'
     if (name === 'numero_cuenta') {
       if (!valorReal.trim()) errorMensaje = 'El número de cuenta es obligatorio.'
@@ -183,7 +177,6 @@ const AgentesBancariosAdmin = () => {
     const nuevosErrores = {}
     if (!(formData.nombre_agente || '').trim())
       nuevosErrores.nombre_agente = 'El nombre es obligatorio.'
-    if (!formData.id_empresa) nuevosErrores.id_empresa = 'Seleccione una empresa.'
     if (!formData.id_banco) nuevosErrores.id_banco = 'Seleccione un banco.'
     if (!isValidCuenta(formData.numero_cuenta || ''))
       nuevosErrores.numero_cuenta = 'Cuenta inválida (solo números/guiones, 10-30 caracteres).'
@@ -198,6 +191,7 @@ const AgentesBancariosAdmin = () => {
     try {
       const payload = {
         ...formData,
+        id_empresa: id_empresa,
       }
       await agenteBancarioService.guardarAgente(token, payload)
       setModalVisible(false)
@@ -228,65 +222,62 @@ const AgentesBancariosAdmin = () => {
           </CButton>
         </CCardHeader>
         <CCardBody>
-          <div className="mb-3" style={{ maxWidth: '300px' }}>
-            <CFormInput
-              type="text"
-              placeholder="Buscar por nombre, cuenta o banco..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-          </div>
           {loading ? (
             <p>Cargando agentes...</p>
           ) : (
-            <CTable hover responsive>
-              <CTableHead>
-                <CTableRow>
-                  <CTableHeaderCell>Nombre Agente</CTableHeaderCell>
-                  <CTableHeaderCell>Empresa</CTableHeaderCell>
-                  <CTableHeaderCell>Sucursal</CTableHeaderCell>
-                  <CTableHeaderCell>Banco</CTableHeaderCell>
-                  <CTableHeaderCell>Número Cuenta</CTableHeaderCell>
-                  <CTableHeaderCell>Estado</CTableHeaderCell>
-                  <CTableHeaderCell>Acciones</CTableHeaderCell>
-                </CTableRow>
-              </CTableHead>
-              <CTableBody>
-                {agentesFiltrados.length > 0 ? (
-                  agentesFiltrados.map((agente) => (
-                    <CTableRow key={agente.id_agente}>
-                      <CTableDataCell>{agente.nombre_agente}</CTableDataCell>
-                      <CTableDataCell>{agente.empresa_razon_social || 'N/A'}</CTableDataCell>
-                      <CTableDataCell>{agente.sucursal_nombre || 'Sin sucursal'}</CTableDataCell>
-                      <CTableDataCell>{agente.banco_nombre || 'N/A'}</CTableDataCell>
-                      <CTableDataCell>{agente.numero_cuenta}</CTableDataCell>
-                      <CTableDataCell>
-                        <CBadge color={agente.activo ? 'success' : 'danger'}>
-                          {agente.activo ? 'Activo' : 'Inactivo'}
-                        </CBadge>
-                      </CTableDataCell>
-                      <CTableDataCell>
-                        <CButton
-                          color="info"
-                          size="sm"
-                          variant="outline"
-                          className="me-2"
-                          onClick={() => handleEditar(agente)}
-                        >
-                          <CIcon icon={cilPencil} />
-                        </CButton>
-                      </CTableDataCell>
-                    </CTableRow>
-                  ))
-                ) : (
-                  <CTableRow>
-                    <CTableDataCell colSpan="6" className="text-center">
-                      No se encontraron resultados.
-                    </CTableDataCell>
-                  </CTableRow>
-                )}
-              </CTableBody>
-            </CTable>
+            <DataTableGenerico
+              columns={[
+                {
+                  name: 'Nombre Agente',
+                  selector: row => row.nombre_agente,
+                  sortable: true,
+                },
+                {
+                  name: 'Sucursal',
+                  selector: row => row.sucursal_nombre,
+                  sortable: true,
+                  cell: row => row.sucursal_nombre || 'Sin sucursal'
+                },
+                {
+                  name: 'Banco',
+                  selector: row => row.banco_nombre,
+                  sortable: true,
+                  cell: row => row.banco_nombre || 'N/A'
+                },
+                {
+                  name: 'Número Cuenta',
+                  selector: row => row.numero_cuenta,
+                  sortable: true,
+                },
+                {
+                  name: 'Estado',
+                  selector: row => row.activo,
+                  sortable: true,
+                  cell: row => (
+                    <CBadge color={row.activo ? 'success' : 'danger'}>
+                      {row.activo ? 'Activo' : 'Inactivo'}
+                    </CBadge>
+                  )
+                }
+              ]}
+              data={agentes}
+              cargando={loading}
+              buscador={true}
+              exportar={true}
+              nombreExportacion="agentes_reporte"
+              mostrarNumeracion={true}
+              accionesFila={[
+                {
+                  id: 'editar',
+                  icono: cilPencil,
+                  color: 'info',
+                  title: 'Editar Agente',
+                  onClick: (data) => handleEditar(data)
+                }
+              ]}
+              paginationPerPage={15}
+              noDataText="No se encontraron resultados."
+            />
           )}
         </CCardBody>
       </CCard>
@@ -314,24 +305,6 @@ const AgentesBancariosAdmin = () => {
                 invalid={!!errores.nombre_agente}
               />
               <CFormFeedback invalid>{errores.nombre_agente}</CFormFeedback>
-            </div>
-
-            <div className="mb-3">
-              <CFormSelect
-                label="Empresa *"
-                name="id_empresa"
-                value={formData.id_empresa}
-                onChange={handleChange}
-                invalid={!!errores.id_empresa}
-              >
-                <option value="">-- Seleccione Empresa --</option>
-                {empresas.map((emp) => (
-                  <option key={emp.id_empresa} value={emp.id_empresa}>
-                    {emp.razon_social}
-                  </option>
-                ))}
-              </CFormSelect>
-              <CFormFeedback invalid>{errores.id_empresa}</CFormFeedback>
             </div>
 
             <div className="mb-3">

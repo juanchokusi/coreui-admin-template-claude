@@ -1,11 +1,10 @@
 import React, { useState, useEffect } from 'react'
-import { CBadge, CSpinner, CFormInput, CRow, CCol, CModal, CModalHeader, CModalTitle, CModalBody, CImage, CModalFooter, CButton, CFormTextarea } from '@coreui/react'
-import DataTable from 'react-data-table-component'
+import { CBadge, CSpinner, CRow, CCol, CModal, CModalHeader, CModalTitle, CModalBody, CImage, CModalFooter, CButton, CFormTextarea } from '@coreui/react'
+import DataTableGenerico, { RenderCeldaMedia } from '../../../components/common/DataTableGenerico'
 import { remesasService } from '../../../services/remesasService'
 import { useSession } from '../../../hooks/useSession'
-import { cilPencil, cilBan, cilPrint, cilCloudUpload, cilFile } from '@coreui/icons'
+import { cilPencil, cilBan, cilPrint, cilCloudUpload } from '@coreui/icons'
 import CIcon from '@coreui/icons-react'
-import GrupoBotonesAccion from '../../../components/common/GrupoBotonesAccion'
 import VoucherUpload from '../../../components/VoucherUpload'
 import ModalEditarRemesa from './ModalEditarRemesa'
 import AutoDismissAlert from '../../../components/common/AutoDismissAlert'
@@ -14,7 +13,6 @@ import ModalImprimirTicket from '../../../components/common/ModalImprimirTicket'
 const TablaRemesasDia = ({ refreshKey, fechaFiltro }) => {
   const [remesas, setRemesas] = useState([])
   const [cargando, setCargando] = useState(false)
-  const [busqueda, setBusqueda] = useState('')
   const [modalVoucherVisible, setModalVoucherVisible] = useState(false)
   const [voucherSeleccionado, setVoucherSeleccionado] = useState(null)
   const [modalUploadVisible, setModalUploadVisible] = useState(false)
@@ -102,35 +100,6 @@ const TablaRemesasDia = ({ refreshKey, fechaFiltro }) => {
     )
   }
 
-  const remesasFiltradas = remesas.filter((remesa) => {
-    const termino = busqueda.toLowerCase()
-    return (
-      (remesa.remitente_nombre || '').toLowerCase().includes(termino) ||
-      (remesa.remitente_dni || '').toLowerCase().includes(termino) ||
-      (remesa.beneficiario_nombre || '').toLowerCase().includes(termino) ||
-      (remesa.beneficiario_dni || '').toLowerCase().includes(termino) ||
-      (remesa.codigo_remesa || '').toLowerCase().includes(termino) ||
-      (remesa.estado || '').toLowerCase().includes(termino) ||
-      (remesa.monto || '').toString().includes(termino)
-    )
-  })
-
-  const customStyles = {
-    headRow: {
-      style: {
-        backgroundColor: '#f8f9fa',
-        color: '#768192',
-        fontWeight: '600',
-      },
-    },
-    cells: {
-      style: {
-        paddingTop: '8px',
-        paddingBottom: '8px',
-      },
-    },
-  }
-
   const conditionalRowStyles = [
     {
       when: row => row.estado === 'ANULADA',
@@ -142,6 +111,62 @@ const TablaRemesasDia = ({ refreshKey, fechaFiltro }) => {
       when: row => row.estado === 'COBRADA',
       style: {
         color: 'blue',
+      },
+    },
+  ]
+
+  const misAcciones = [
+    {
+      id: 'editar',
+      icono: cilPencil,
+      color: 'info',
+      title: 'Editar remesa',
+      onClick: (data) => {
+        clearAlert()
+        if (data.estado !== 'REGISTRADA') {
+          setAlertConfig({ visible: true, color: 'warning', message: `No se puede editar una remesa ${data.estado.toLowerCase()}.` })
+          return
+        }
+        setRemesaAEditar(data)
+        setModalEditarVisible(true)
+      },
+    },
+    {
+      id: 'anular',
+      icono: cilBan,
+      color: 'danger',
+      title: 'Anular remesa',
+      onClick: (data) => {
+        clearAlert()
+        if (data.estado === 'ANULADA' || data.estado === 'COBRADA' || data.estado === 'COBRADA_PARCIALMENTE') {
+          setAlertConfig({ visible: true, color: 'warning', message: `No se puede anular una remesa ${data.estado.toLowerCase()}.` })
+          return
+        }
+        setRemesaAAnular(data)
+        setMotivoAnulacion('')
+        setModalAnularVisible(true)
+      },
+    },
+    {
+      id: 'imprimir',
+      icono: cilPrint,
+      color: 'secondary',
+      title: 'Imprimir comprobante',
+      onClick: (data) => {
+        clearAlert()
+        setRemesaAImprimirId(data.id_remesa)
+        setModalImprimirVisible(true)
+      },
+    },
+    {
+      id: 'voucher',
+      icono: cilCloudUpload,
+      color: 'success',
+      title: 'Cargar voucher',
+      onClick: (data) => {
+        clearAlert()
+        setRemesaAVoucher(data)
+        setModalUploadVisible(true)
       },
     },
   ]
@@ -259,35 +284,16 @@ const TablaRemesasDia = ({ refreshKey, fechaFiltro }) => {
   const columns = [
     {
       name: 'Voucher',
-      cell: (row) =>
-        row.voucher_url ? (
-          <div
-            style={{ cursor: 'pointer', padding: '4px 0' }}
-            onClick={() => {
-              setVoucherSeleccionado(row.voucher_url)
-              setModalVoucherVisible(true)
-            }}
-            title="Ver voucher"
-          >
-            {row.voucher_url.toLowerCase().endsWith('.pdf') ? (
-              <div className="d-flex flex-column align-items-center justify-content-center border rounded bg-light" style={{ width: 50, height: 50 }}>
-                <CIcon icon={cilFile} size="lg" className="text-danger" />
-                <span style={{ fontSize: '9px' }} className="fw-bold mt-1">PDF</span>
-              </div>
-            ) : (
-              <CImage
-                src={row.voucher_url}
-                alt="Voucher"
-                width={50}
-                height={50}
-                className="object-fit-cover border rounded"
-              />
-            )}
-          </div>
-        ) : (
-          <span className="text-muted small">Sin voucher</span>
-        ),
-      width: '100px',
+      cell: (row) => (
+        <RenderCeldaMedia 
+          url={row.voucher_url} 
+          onClick={() => {
+            setVoucherSeleccionado(row.voucher_url)
+            setModalVoucherVisible(true)
+          }} 
+        />
+      ),
+      width: '90px',
       center: true,
     },
     {
@@ -390,69 +396,6 @@ const TablaRemesasDia = ({ refreshKey, fechaFiltro }) => {
         return <span className="small">Efectivo</span>
       },
     },
-    {
-      name: 'Acciones',
-      cell: (row) => {
-        const accionesFila = [
-          {
-            id: 'editar',
-            icono: cilPencil,
-            color: 'info',
-            title: 'Editar remesa',
-            onClick: (data) => {
-              clearAlert()
-              if (data.estado !== 'REGISTRADA') {
-                setAlertConfig({ visible: true, color: 'warning', message: `No se puede editar una remesa ${data.estado.toLowerCase()}.` })
-                return
-              }
-              setRemesaAEditar(data)
-              setModalEditarVisible(true)
-            },
-          },
-          {
-            id: 'anular',
-            icono: cilBan,
-            color: 'danger',
-            title: 'Anular remesa',
-            onClick: (data) => {
-              clearAlert()
-              if (data.estado === 'ANULADA' || data.estado === 'COBRADA' || data.estado === 'COBRADA_PARCIALMENTE') {
-                setAlertConfig({ visible: true, color: 'warning', message: `No se puede anular una remesa ${data.estado.toLowerCase()}.` })
-                return
-              }
-              setRemesaAAnular(data)
-              setMotivoAnulacion('')
-              setModalAnularVisible(true)
-            },
-          },
-          {
-            id: 'imprimir',
-            icono: cilPrint,
-            color: 'secondary',
-            title: 'Imprimir comprobante',
-            onClick: (data) => {
-              clearAlert()
-              setRemesaAImprimirId(data.id_remesa)
-              setModalImprimirVisible(true)
-            },
-          },
-          {
-            id: 'voucher',
-            icono: cilCloudUpload,
-            color: 'success',
-            title: 'Cargar voucher',
-            onClick: (data) => {
-              clearAlert()
-              setRemesaAVoucher(data)
-              setModalUploadVisible(true)
-            },
-          },
-        ]
-        return <GrupoBotonesAccion acciones={accionesFila} rowData={row} maxColumnas={2} />
-      },
-      width: '100px',
-      center: true,
-    },
   ]
 
   return (
@@ -462,48 +405,22 @@ const TablaRemesasDia = ({ refreshKey, fechaFiltro }) => {
           {alertConfig.message}
         </AutoDismissAlert>
       )}
-      <div className="mb-3">
-        <CFormInput
-          type="text"
-          placeholder="Buscar por remitente, beneficiario, estado o monto..."
-          value={busqueda}
-          onChange={(e) => {
-            clearAlert()
-            setBusqueda(e.target.value)
-          }}
-        />
-      </div>
-      <div className="border rounded">
-        <DataTable
-          columns={columns}
-          data={remesasFiltradas}
-          pagination
-          striped
-          highlightOnHover
-          paginationPerPage={15}
-          paginationRowsPerPageOptions={[10, 15, 30, 50, 100]}
-          paginationComponentOptions={{
-            rowsPerPageText: 'Filas por página:',
-            rangeSeparatorText: 'de',
-            selectAllRowsItem: true,
-            selectAllRowsItemText: 'Todos',
-          }}
-          customStyles={customStyles}
-          highlightOnHover
-          pointerOnHover
-          expandableRows
-          expandableRowsComponent={ExpandedComponent}
-          conditionalRowStyles={conditionalRowStyles}
-          noDataComponent={
-            <div className="p-4 text-center text-muted">
-              {busqueda
-                ? 'No se encontraron remesas con ese término.'
-                : 'No hay remesas registradas hoy para esta sucursal.'}
-            </div>
-          }
-          responsive
-        />
-      </div>
+      <DataTableGenerico
+        columns={columns}
+        data={remesas}
+        cargando={cargando}
+        buscador={true}
+        exportar={true}
+        nombreExportacion="reporte_remesas_dia"
+        mostrarNumeracion={true}
+        accionesFila={misAcciones}
+        maxColumnasAcciones={2}
+        paginationPerPage={15}
+        expandableRows
+        expandableRowsComponent={ExpandedComponent}
+        conditionalRowStyles={conditionalRowStyles}
+        noDataText="No hay remesas registradas hoy para esta sucursal."
+      />
 
       <CModal
         visible={modalVoucherVisible}

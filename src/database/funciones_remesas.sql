@@ -2075,3 +2075,156 @@ BEGIN
 END;
 $function$ LANGUAGE plpgsql SECURITY DEFINER;
 
+-- ============================================================================
+-- MÓDULO: Cuentas Empresa
+-- ============================================================================
+
+-- 1. Listar Cuentas Empresa
+CREATE OR REPLACE FUNCTION fn_listar_cuentas_empresa(
+    p_token UUID,
+    p_id_empresa BIGINT
+)
+RETURNS TABLE (
+    id_cuenta_empresa BIGINT,
+    id_banco BIGINT,
+    banco_nombre VARCHAR,
+    banco_abreviatura VARCHAR,
+    numero_cuenta VARCHAR,
+    moneda VARCHAR,
+    tipo_cuenta VARCHAR,
+    cci VARCHAR,
+    alias_cuenta VARCHAR,
+    saldo_actual NUMERIC(12,2),
+    estado VARCHAR,
+    activo BOOLEAN,
+    empleado_asignado_id BIGINT,
+    empleado_asignado_nombre TEXT
+) AS $$
+DECLARE
+    v_empleado BIGINT;
+    v_sucursal BIGINT;
+BEGIN
+    -- Validar token
+    SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal FROM fn_validar_token(p_token) f;
+
+    RETURN QUERY
+    SELECT 
+        ce.id_cuenta_empresa,
+        ce.id_banco,
+        b.nombre AS banco_nombre,
+        b.abreviatura AS banco_abreviatura,
+        ce.numero_cuenta,
+        ce.moneda::VARCHAR,
+        ce.tipo_cuenta::VARCHAR,
+        ce.cci,
+        ce.alias_cuenta,
+        ce.saldo_actual,
+        ce.estado::VARCHAR,
+        ce.activo,
+        ace.id_empleado AS empleado_asignado_id,
+        (emp.nombres || ' ' || emp.apellidos)::TEXT AS empleado_asignado_nombre
+    FROM cuentas_empresa ce
+    JOIN bancos b ON ce.id_banco = b.id_banco
+    LEFT JOIN asignacion_cuenta_empleado ace ON ce.id_cuenta_empresa = ace.id_cuenta_empresa AND ace.estado = 'ACTIVO'
+    LEFT JOIN empleados emp ON ace.id_empleado = emp.id_empleado
+    WHERE (p_id_empresa IS NULL OR ce.id_empresa = p_id_empresa)
+    ORDER BY ce.id_cuenta_empresa DESC;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- 2. Crear Cuenta Empresa
+CREATE OR REPLACE FUNCTION fn_crear_cuenta_empresa(
+    p_token UUID,
+    p_id_empresa BIGINT,
+    p_id_banco BIGINT,
+    p_numero_cuenta VARCHAR,
+    p_moneda VARCHAR,
+    p_tipo_cuenta VARCHAR,
+    p_cci VARCHAR,
+    p_alias_cuenta VARCHAR,
+    p_saldo_inicial NUMERIC(12,2)
+) RETURNS BIGINT AS $$
+DECLARE
+    v_empleado BIGINT;
+    v_sucursal BIGINT;
+    v_id_cuenta BIGINT;
+BEGIN
+    -- Validar token y obtener empleado
+    SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal FROM fn_validar_token(p_token) f;
+
+    INSERT INTO cuentas_empresa (
+        id_empresa, id_banco, numero_cuenta, moneda, tipo_cuenta, cci, alias_cuenta, saldo_actual, estado, created_by
+    ) VALUES (
+        p_id_empresa, p_id_banco, p_numero_cuenta, p_moneda::tipo_moneda, p_tipo_cuenta::tipo_cuenta_bancaria, p_cci, p_alias_cuenta, COALESCE(p_saldo_inicial, 0), 'ACTIVO', v_empleado
+    ) RETURNING cuentas_empresa.id_cuenta_empresa INTO v_id_cuenta;
+    
+    RETURN v_id_cuenta;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- 3. Actualizar Cuenta Empresa
+CREATE OR REPLACE FUNCTION fn_actualizar_cuenta_empresa(
+    p_token UUID,
+    p_id_cuenta_empresa BIGINT,
+    p_id_banco BIGINT,
+    p_numero_cuenta VARCHAR,
+    p_moneda VARCHAR,
+    p_tipo_cuenta VARCHAR,
+    p_cci VARCHAR,
+    p_alias_cuenta VARCHAR,
+    p_activo BOOLEAN
+) RETURNS VOID AS $$
+DECLARE
+    v_empleado BIGINT;
+    v_sucursal BIGINT;
+BEGIN
+    -- Validar token
+    SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal FROM fn_validar_token(p_token) f;
+
+    UPDATE cuentas_empresa
+    SET 
+        id_banco = p_id_banco,
+        numero_cuenta = p_numero_cuenta,
+        moneda = p_moneda::tipo_moneda,
+        tipo_cuenta = p_tipo_cuenta::tipo_cuenta_bancaria,
+        cci = p_cci,
+        alias_cuenta = p_alias_cuenta,
+        activo = p_activo,
+        updated_by = v_empleado,
+        updated_at = NOW()
+    WHERE id_cuenta_empresa = p_id_cuenta_empresa;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- 4. Asignar Cuenta Empresa a Empleado
+CREATE OR REPLACE FUNCTION fn_asignar_cuenta_empleado(
+    p_token UUID,
+    p_id_cuenta_empresa BIGINT,
+    p_id_empleado BIGINT
+) RETURNS VOID AS $$
+DECLARE
+    v_empleado_auth BIGINT;
+    v_sucursal BIGINT;
+BEGIN
+    -- Validar token
+    SELECT f.id_empleado, f.id_sucursal INTO v_empleado_auth, v_sucursal FROM fn_validar_token(p_token) f;
+
+    -- Desactivar asignación anterior si existe
+    UPDATE asignacion_cuenta_empleado
+    SET estado = 'INACTIVO', updated_by = v_empleado_auth, updated_at = NOW()
+    WHERE id_cuenta_empresa = p_id_cuenta_empresa AND estado = 'ACTIVO';
+    
+    IF p_id_empleado IS NOT NULL THEN
+        -- Crear nueva asignación
+        INSERT INTO asignacion_cuenta_empleado (id_cuenta_empresa, id_empleado, estado, created_by)
+        VALUES (p_id_cuenta_empresa, p_id_empleado, 'ACTIVO', v_empleado_auth);
+        
+        -- Cambiar estado de cuenta a ENUSO
+        UPDATE cuentas_empresa SET estado = 'ENUSO' WHERE id_cuenta_empresa = p_id_cuenta_empresa;
+    ELSE
+        -- Si se envía NULL, significa desasignar
+        UPDATE cuentas_empresa SET estado = 'ACTIVO' WHERE id_cuenta_empresa = p_id_cuenta_empresa;
+    END IF;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+

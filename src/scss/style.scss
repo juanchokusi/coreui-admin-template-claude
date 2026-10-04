@@ -111,3 +111,19 @@ body {
   scrollbar-width: thin;
   scrollbar-color: rgba(0, 0, 0, 0.2) rgba(0, 0, 0, 0.03);
 }
+
+// Override for react-data-table-component hover (Solid colors to avoid transparency bugs)
+.rdt_TableRow:hover {
+  background-color: #f1f5f9 !important; /* Light mode solid hover */
+  color: inherit !important;
+}
+
+[data-coreui-theme='dark'] .rdt_TableRow:hover,
+[data-theme='slate'] .rdt_TableRow:hover,
+[data-theme='darkly'] .rdt_TableRow:hover,
+[data-theme='cyborg'] .rdt_TableRow:hover,
+[data-theme='superhero'] .rdt_TableRow:hover,
+[data-theme='vapor'] .rdt_TableRow:hover {
+  background-color: #323a49 !important; /* Dark mode solid hover */
+}
+

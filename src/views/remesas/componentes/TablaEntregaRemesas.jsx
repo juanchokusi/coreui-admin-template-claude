@@ -1,15 +1,14 @@
 import React, { useState, useEffect } from 'react'
 import { 
   CBadge, CSpinner, CFormInput, CRow, CCol, CModal, CModalHeader, 
-  CModalTitle, CModalBody, CModalFooter, CButton, CFormSelect 
+  CModalTitle, CModalBody, CModalFooter, CButton, CFormSelect, CImage 
 } from '@coreui/react'
-import DataTable from 'react-data-table-component'
+import DataTableGenerico, { RenderCeldaMedia } from '../../../components/common/DataTableGenerico'
 import { useSelector } from 'react-redux'
 import { remesasService } from '../../../services/remesasService'
 import { useSession } from '../../../hooks/useSession'
-import { cilMoney, cilPrint, cilCloudUpload, cilCheckCircle } from '@coreui/icons'
+import { cilMoney, cilPrint, cilCloudUpload, cilCheckCircle, cilFile, cilImage } from '@coreui/icons'
 import CIcon from '@coreui/icons-react'
-import GrupoBotonesAccion from '../../../components/common/GrupoBotonesAccion'
 import AutoDismissAlert from '../../../components/common/AutoDismissAlert'
 import ModalImprimirTicket from '../../../components/common/ModalImprimirTicket'
 import VoucherUpload from '../../../components/VoucherUpload'
@@ -17,7 +16,6 @@ import VoucherUpload from '../../../components/VoucherUpload'
 const TablaEntregaRemesas = ({ refreshKey, idSucursalFiltro }) => {
   const [remesas, setRemesas] = useState([])
   const [cargando, setCargando] = useState(false)
-  const [busqueda, setBusqueda] = useState('')
   const [alertConfig, setAlertConfig] = useState({ visible: false, color: 'primary', message: '' })
   
   // Modales
@@ -29,6 +27,11 @@ const TablaEntregaRemesas = ({ refreshKey, idSucursalFiltro }) => {
   const [modalImprimirVisible, setModalImprimirVisible] = useState(false)
   const [remesaAImprimirId, setRemesaAImprimirId] = useState(null)
   const [fraccionAImprimirId, setFraccionAImprimirId] = useState(null)
+
+  const [modalVoucherVisible, setModalVoucherVisible] = useState(false)
+  const [voucherSeleccionado, setVoucherSeleccionado] = useState(null)
+  const [modalUploadVisible, setModalUploadVisible] = useState(false)
+  const [remesaAVoucher, setRemesaAVoucher] = useState(null)
 
   const { token, id_sucursal, id_empresa } = useSession()
   const { currentShift: cajaActiva } = useSelector((state) => state)
@@ -106,22 +109,84 @@ const TablaEntregaRemesas = ({ refreshKey, idSucursalFiltro }) => {
     )
   }
 
-  const remesasFiltradas = remesas.filter((remesa) => {
-    const termino = busqueda.toLowerCase()
-    return (
-      (remesa.codigo_remesa || '').toLowerCase().includes(termino) ||
-      (remesa.beneficiario_nombre || '').toLowerCase().includes(termino) ||
-      (remesa.beneficiario_dni || '').toLowerCase().includes(termino)
-    )
-  })
+  const misAcciones = [
+    {
+      id: 'pagar',
+      icono: cilMoney,
+      color: 'success',
+      title: 'Entregar / Pagar',
+      onClick: (data) => {
+        clearAlert()
+        setRemesaAPagar(data)
+        const pendiente = data.fracciones?.find(f => f.estado === 'PENDIENTE')
+        if (pendiente) setFraccionSeleccionada(pendiente.id_fraccion)
+        setModalPagarVisible(true)
+      },
+    },
+    {
+      id: 'imprimir',
+      icono: cilPrint,
+      color: 'secondary',
+      title: 'Imprimir Ticket de Entrega',
+      onClick: (data) => {
+        clearAlert()
+        setRemesaAImprimirId(data.id_remesa)
+        setFraccionAImprimirId(null)
+        setModalImprimirVisible(true)
+      },
+    },
+    {
+      id: 'voucher',
+      icono: cilCloudUpload,
+      color: 'info',
+      title: 'Cargar voucher',
+      onClick: (data) => {
+        clearAlert()
+        setRemesaAVoucher(data)
+        setModalUploadVisible(true)
+      },
+    }
+  ]
 
   const columns = [
+    {
+      name: 'F. Registro',
+      selector: (row) => row.fecha_creacion,
+      sortable: true,
+      width: '100px',
+      cell: (row) => (
+        <div className="small">
+          {row.fecha_creacion ? new Date(row.fecha_creacion).toLocaleString() : '-'}
+        </div>
+      ),
+    },
+    {
+      name: 'Voucher',
+      cell: (row) => (
+        <RenderCeldaMedia 
+          url={row.voucher_url} 
+          onClick={() => {
+            setVoucherSeleccionado(row.voucher_url)
+            setModalVoucherVisible(true)
+          }} 
+        />
+      ),
+      width: '90px',
+      center: true,
+    },
     {
       name: 'Código',
       selector: (row) => row.codigo_remesa,
       sortable: true,
-      width: '120px',
-      cell: (row) => <strong>{row.codigo_remesa || '-'}</strong>,
+      width: '140px',
+      cell: (row) => (
+        <div className="d-flex flex-column">
+          <strong>{row.codigo_remesa || '-'}</strong>
+          {row.fracciones && row.fracciones.length > 0 && (
+            <CBadge color="info" className="mt-1" style={{ width: 'fit-content' }}>Fraccionada</CBadge>
+          )}
+        </div>
+      ),
     },
     {
       name: 'Beneficiario',
@@ -143,7 +208,7 @@ const TablaEntregaRemesas = ({ refreshKey, idSucursalFiltro }) => {
       wrap: true,
     },
     {
-      name: 'Monto Total',
+      name: 'Importe',
       selector: (row) => row.monto,
       sortable: true,
       right: true,
@@ -151,65 +216,38 @@ const TablaEntregaRemesas = ({ refreshKey, idSucursalFiltro }) => {
         const symbol = row.moneda === 'USD' ? '$' : 'S/'
         return (
           <div className="text-end">
-            <span className="fw-bold">{symbol} {row.monto}</span>
+            <span className="fw-bold">{symbol} {row.monto ? Number(row.monto).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00'}</span>
           </div>
         )
       },
     },
     {
+      name: 'Usuario',
+      selector: (row) => row.usuario_creacion,
+      sortable: true,
+      cell: (row) => <span className="small">{row.usuario_creacion || '-'}</span>,
+    },
+    {
+      name: 'Fecha Entrega',
+      selector: (row) => row.fecha_entrega,
+      sortable: true,
+      cell: (row) => <span className="small">{row.fecha_entrega ? new Date(row.fecha_entrega).toLocaleString() : 'Pendiente'}</span>,
+    },
+    {
+      name: 'Observaciones',
+      selector: (row) => row.observacion,
+      cell: (row) => <span className="small text-muted">{row.observacion || '-'}</span>,
+      wrap: true,
+    },
+    {
       name: 'Estado',
       selector: (row) => row.estado,
       sortable: true,
-      width: '150px',
+      width: '130px',
       center: true,
       cell: (row) => <CBadge color={getBadgeColor(row.estado)}>{row.estado}</CBadge>,
     },
-    {
-      name: 'Acciones',
-      cell: (row) => {
-        const accionesFila = [
-          {
-            id: 'pagar',
-            icono: cilMoney, // Usamos cilMoney como equivalente a cobrar/pagar
-            color: 'success',
-            title: 'Entregar / Pagar',
-            onClick: (data) => {
-              clearAlert()
-              setRemesaAPagar(data)
-              // Seleccionamos la primera fracción pendiente por defecto
-              const pendiente = data.fracciones?.find(f => f.estado === 'PENDIENTE')
-              if (pendiente) setFraccionSeleccionada(pendiente.id_fraccion)
-              setModalPagarVisible(true)
-            },
-          },
-          {
-            id: 'imprimir',
-            icono: cilPrint,
-            color: 'secondary',
-            title: 'Imprimir Ticket de Entrega',
-            onClick: (data) => {
-              clearAlert()
-              setRemesaAImprimirId(data.id_remesa)
-              setFraccionAImprimirId(null)
-              setModalImprimirVisible(true)
-            },
-          }
-        ]
-        return <GrupoBotonesAccion acciones={accionesFila} rowData={row} maxColumnas={2} />
-      },
-      width: '120px',
-      center: true,
-    },
   ]
-
-  const customStyles = {
-    headRow: {
-      style: { backgroundColor: '#f8f9fa', color: '#768192', fontWeight: '600' },
-    },
-    cells: {
-      style: { paddingTop: '8px', paddingBottom: '8px' },
-    },
-  }
 
   // Expanded component para ver las fracciones
   const ExpandedComponent = ({ data }) => {
@@ -255,38 +293,20 @@ const TablaEntregaRemesas = ({ refreshKey, idSucursalFiltro }) => {
         </AutoDismissAlert>
       )}
 
-      <div className="mb-3">
-        <CFormInput
-          type="text"
-          placeholder="Buscar remesa por código o beneficiario..."
-          value={busqueda}
-          onChange={(e) => {
-            clearAlert()
-            setBusqueda(e.target.value)
-          }}
-        />
-      </div>
-
-      <div className="border rounded bg-white">
-        <DataTable
-          columns={columns}
-          data={remesasFiltradas}
-          pagination
-          paginationPerPage={10}
-          customStyles={customStyles}
-          striped
-          highlightOnHover
-          pointerOnHover
-          expandableRows
-          expandableRowsComponent={ExpandedComponent}
-          noDataComponent={
-            <div className="p-4 text-center text-muted">
-              No hay remesas pendientes de entrega.
-            </div>
-          }
-          responsive
-        />
-      </div>
+      <DataTableGenerico
+        columns={columns}
+        data={remesas}
+        cargando={cargando}
+        buscador={true}
+        exportar={false}
+        mostrarNumeracion={true}
+        accionesFila={misAcciones}
+        maxColumnasAcciones={3}
+        paginationPerPage={10}
+        expandableRows
+        expandableRowsComponent={ExpandedComponent}
+        noDataText="No hay remesas pendientes de entrega."
+      />
 
       {/* Modal Pagar Fracción */}
       <CModal
@@ -348,6 +368,71 @@ const TablaEntregaRemesas = ({ refreshKey, idSucursalFiltro }) => {
           onClose={() => setModalImprimirVisible(false)}
         />
       )}
+
+      {/* Modal Visor de Voucher */}
+      <CModal
+        visible={modalVoucherVisible}
+        onClose={() => {
+          setModalVoucherVisible(false)
+          setVoucherSeleccionado(null)
+        }}
+        size="lg"
+      >
+        <CModalHeader>
+          <CModalTitle>Voucher de la Remesa</CModalTitle>
+        </CModalHeader>
+        <CModalBody className="text-center p-0">
+          {voucherSeleccionado && voucherSeleccionado.toLowerCase().endsWith('.pdf') ? (
+            <iframe 
+              src={voucherSeleccionado} 
+              width="100%" 
+              style={{ height: '80vh', border: 'none' }} 
+              title="Voucher PDF"
+            />
+          ) : (
+            voucherSeleccionado && (
+              <div className="p-3">
+                <CImage
+                  src={voucherSeleccionado}
+                  alt="Voucher"
+                  className="img-fluid border rounded"
+                  style={{ maxHeight: '75vh', objectFit: 'contain' }}
+                />
+              </div>
+            )
+          )}
+        </CModalBody>
+      </CModal>
+
+      {/* Modal Cargar Voucher */}
+      <CModal
+        visible={modalUploadVisible}
+        onClose={() => {
+          setModalUploadVisible(false)
+          setRemesaAVoucher(null)
+        }}
+        backdrop="static"
+      >
+        <CModalHeader>
+          <CModalTitle>Cargar Voucher - {remesaAVoucher?.codigo_remesa}</CModalTitle>
+        </CModalHeader>
+        <CModalBody>
+          <p>Sube el comprobante de la remesa seleccionada. Se reemplazará el anterior si ya existe uno.</p>
+          <VoucherUpload 
+            onUploadSuccess={async (url) => {
+              try {
+                await remesasService.registrarVoucherRemesa(token, remesaAVoucher.id_remesa, url)
+                setModalUploadVisible(false)
+                setRemesaAVoucher(null)
+                setAlertConfig({ visible: true, color: 'success', message: 'Voucher guardado con éxito.' })
+                cargarRemesasPendientes()
+              } catch (err) {
+                setAlertConfig({ visible: true, color: 'danger', message: err.message || 'Error al guardar el voucher en BD' })
+              }
+            }} 
+          />
+        </CModalBody>
+      </CModal>
     </>
   )
 }

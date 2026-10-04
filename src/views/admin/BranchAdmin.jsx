@@ -27,6 +27,7 @@ import {
   } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
 import { cilPlus, cilPencil, cilBan, cilPaint } from '@coreui/icons'
+import DataTableGenerico from '../../components/common/DataTableGenerico'
 import { useSession } from '../../hooks/useSession'
 import { branchService } from '../../services/branchService'
 import { themeService } from '../../services/themeService'
@@ -98,15 +99,7 @@ const BranchAdmin = () => {
     }
   }, [cargarSucursales])
 
-  // 3. Filtrar sucursales por búsqueda
-  const sucursalesFiltradas = sucursales.filter((sucursal) => {
-    const termino = busqueda.toLowerCase()
-    return (
-      (sucursal.nombre || '').toLowerCase().includes(termino) ||
-      (sucursal.codigo || '').toLowerCase().includes(termino) ||
-      (sucursal.direccion || '').toLowerCase().includes(termino)
-    )
-  })
+
 
   // 4. Preparar formulario para Nueva Sucursal
   const handleNueva = () => {
@@ -265,108 +258,102 @@ const BranchAdmin = () => {
               </AutoDismissAlert>
             )}
 
-            {/* Buscador */}
-            <div className="mb-3 col-md-4">
-              <CFormInput
-                type="text"
-                placeholder="Buscar por código, nombre o dirección..."
-                value={busqueda}
-                onChange={(e) => setBusqueda(e.target.value)}
-              />
-            </div>
-
             {loading ? (
               <div className="text-center py-5">Cargando sucursales...</div>
             ) : (
-              <CTable align="middle" className="mb-0 border" hover responsive>
-                <CTableHead className="text-nowrap tile-header">
-                  <CTableRow>
-                    <CTableHeaderCell>Código</CTableHeaderCell>
-                    <CTableHeaderCell>Nombre</CTableHeaderCell>
-                    <CTableHeaderCell>Dirección</CTableHeaderCell>
-                    <CTableHeaderCell>Teléfono</CTableHeaderCell>
-                    <CTableHeaderCell className="text-center">Tema</CTableHeaderCell>
-                    <CTableHeaderCell className="text-center">Estado</CTableHeaderCell>
-                    <CTableHeaderCell className="text-center">Auditoría</CTableHeaderCell>
-                    <CTableHeaderCell className="text-center">Acciones</CTableHeaderCell>
-                  </CTableRow>
-                </CTableHead>
-                <CTableBody>
-                  {sucursalesFiltradas.map((sucursal) => (
-                    <CTableRow key={sucursal.id_sucursal}>
-                      <CTableDataCell>{sucursal.codigo}</CTableDataCell>
-                      <CTableDataCell>
-                        <strong>{sucursal.nombre}</strong>
-                      </CTableDataCell>
-                      <CTableDataCell>{sucursal.direccion || '-'}</CTableDataCell>
-                      <CTableDataCell>{sucursal.telefono || '-'}</CTableDataCell>
-                      <CTableDataCell className="text-center">
-                        <CBadge color={sucursal.theme_slug ? 'info' : 'secondary'}>
-                          {sucursal.theme_slug ? sucursal.theme_slug.toUpperCase() : 'DEFAULT'}
-                        </CBadge>
-                      </CTableDataCell>
-                      <CTableDataCell className="text-center">
-                        <CBadge color={sucursal.activo ? 'success' : 'danger'}>
-                          {sucursal.activo ? 'Activo' : 'Inactivo'}
-                        </CBadge>
-                      </CTableDataCell>
-                      <CTableDataCell className="text-center">
-                        <div
-                          className="small text-muted text-nowrap"
-                          style={{ fontSize: '0.75rem' }}
-                        >
-                          <div>
-                            <strong>C:</strong> {sucursal.creado_por || 'Sistema'}
-                          </div>
-                          <div>
-                            <strong>M:</strong> {sucursal.actualizado_por || '-'}
-                          </div>
-                        </div>
-                      </CTableDataCell>
-                      <CTableDataCell className="text-center">
-                        <CButton
-                          color="info"
-                          size="sm"
-                          variant="outline"
-                          className="me-2"
-                          onClick={() => handleEditar(sucursal)}
-                        >
-                          <CIcon icon={cilPencil} />
-                        </CButton>
-                        {(rol === 'ADMIN' || rol === 'SUPERVISOR') && (
-                          <CButton
-                            color="dark"
-                            size="sm"
-                            variant="outline"
-                            className="me-2"
-                            title="Asignar Tema"
-                            onClick={() => handleOpenThemeModal(sucursal)}
-                          >
-                            <CIcon icon={cilPaint} />
-                          </CButton>
-                        )}
-                        {sucursal.activo && (
-                          <CButton
-                            color="danger"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleDesactivarClick(sucursal)}
-                          >
-                            <CIcon icon={cilBan} />
-                          </CButton>
-                        )}
-                      </CTableDataCell>
-                    </CTableRow>
-                  ))}
-                  {sucursalesFiltradas.length === 0 && (
-                    <CTableRow>
-                      <CTableDataCell colSpan="8" className="text-center py-4 text-muted">
-                        No se encontraron sucursales.
-                      </CTableDataCell>
-                    </CTableRow>
-                  )}
-                </CTableBody>
-              </CTable>
+              <DataTableGenerico
+                columns={[
+                  {
+                    name: 'Código',
+                    selector: row => row.codigo,
+                    sortable: true,
+                  },
+                  {
+                    name: 'Nombre',
+                    selector: row => row.nombre,
+                    sortable: true,
+                    cell: row => <strong>{row.nombre}</strong>
+                  },
+                  {
+                    name: 'Dirección',
+                    selector: row => row.direccion,
+                    sortable: true,
+                    cell: row => row.direccion || '-'
+                  },
+                  {
+                    name: 'Teléfono',
+                    selector: row => row.telefono,
+                    sortable: true,
+                    cell: row => row.telefono || '-'
+                  },
+                  {
+                    name: 'Tema',
+                    selector: row => row.theme_slug,
+                    sortable: true,
+                    center: true,
+                    cell: row => (
+                      <CBadge color={row.theme_slug ? 'info' : 'secondary'}>
+                        {row.theme_slug ? row.theme_slug.toUpperCase() : 'DEFAULT'}
+                      </CBadge>
+                    )
+                  },
+                  {
+                    name: 'Estado',
+                    selector: row => row.activo,
+                    sortable: true,
+                    center: true,
+                    cell: row => (
+                      <CBadge color={row.activo ? 'success' : 'danger'}>
+                        {row.activo ? 'Activo' : 'Inactivo'}
+                      </CBadge>
+                    )
+                  },
+                  {
+                    name: 'Auditoría',
+                    center: true,
+                    cell: row => (
+                      <div className="small text-muted text-nowrap" style={{ fontSize: '0.75rem' }}>
+                        <div><strong>C:</strong> {row.creado_por || 'Sistema'}</div>
+                        <div><strong>M:</strong> {row.actualizado_por || '-'}</div>
+                      </div>
+                    )
+                  }
+                ]}
+                data={sucursales}
+                cargando={loading}
+                buscador={true}
+                exportar={true}
+                nombreExportacion="sucursales_reporte"
+                mostrarNumeracion={true}
+                accionesFila={[
+                  {
+                    id: 'editar',
+                    icono: cilPencil,
+                    color: 'info',
+                    title: 'Editar',
+                    onClick: (data) => handleEditar(data)
+                  },
+                  {
+                    id: 'tema',
+                    icono: cilPaint,
+                    color: 'dark',
+                    title: 'Asignar Tema',
+                    show: () => (rol === 'ADMIN' || rol === 'SUPERVISOR'),
+                    onClick: (data) => handleOpenThemeModal(data)
+                  },
+                  {
+                    id: 'desactivar',
+                    icono: cilBan,
+                    color: 'danger',
+                    title: 'Desactivar',
+                    show: (data) => data.activo,
+                    onClick: (data) => handleDesactivarClick(data)
+                  }
+                ]}
+                maxColumnasAcciones={3}
+                paginationPerPage={15}
+                noDataText="No se encontraron sucursales."
+              />
             )}
           </CCardBody>
         </CCard>

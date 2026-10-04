@@ -31,7 +31,7 @@ import {
 
 import CIcon from '@coreui/icons-react'
 import { cilPlus, cilPencil, cilBan, cilWallet, cilBank, cilUser } from '@coreui/icons'
-import DataTable from 'react-data-table-component'
+import DataTableGenerico from '../../components/common/DataTableGenerico'
 
 // Importamos nuestro servicio
 import { listarClientes } from '../../services/clientesService'
@@ -105,21 +105,40 @@ const GestionClientes = () => {
     cargarClientes()
   }, [])
 
-  const customStyles = {
-    headRow: {
-      style: {
-        backgroundColor: '#f8f9fa',
-        color: '#768192',
-        fontWeight: '600',
-      },
+  const misAcciones = [
+    {
+      id: 'editar',
+      icono: cilPencil,
+      color: 'info',
+      title: 'Editar/Asignar',
+      onClick: (row) => {
+        let bills = row.billeteras || []
+        if (typeof bills === 'string') {
+          try { bills = JSON.parse(bills) } catch (e) { bills = [] }
+        }
+        let cuent = row.cuentas || []
+        if (typeof cuent === 'string') {
+          try { cuent = JSON.parse(cuent) } catch (e) { cuent = [] }
+        }
+        
+        setFormData({
+          ...row,
+          billeteras: bills,
+          cuentas: cuent,
+        })
+        setSidebarVisible(true)
+      }
     },
-    cells: {
-      style: {
-        paddingTop: '8px',
-        paddingBottom: '8px',
-      },
-    },
-  }
+    {
+      id: 'ban',
+      icono: cilBan,
+      color: 'danger',
+      title: 'Bloquear/Desbloquear',
+      onClick: (row) => {
+        // TODO: Implementar lógica de bloqueo
+      }
+    }
+  ]
 
   const ExpandedComponent = ({ data }) => (
     <div className="p-3 bg-light border-bottom">
@@ -233,43 +252,6 @@ const GestionClientes = () => {
         )
       },
     },
-    {
-      name: 'Acciones',
-      center: true,
-      cell: (row) => (
-        <div className="text-center text-nowrap">
-          <CButton
-            color="info"
-            variant="ghost"
-            size="sm"
-            className="me-2"
-            onClick={() => {
-              let bills = row.billeteras || []
-              if (typeof bills === 'string') {
-                try { bills = JSON.parse(bills) } catch (e) { bills = [] }
-              }
-              let cuent = row.cuentas || []
-              if (typeof cuent === 'string') {
-                try { cuent = JSON.parse(cuent) } catch (e) { cuent = [] }
-              }
-              
-              setFormData({
-                ...row,
-                billeteras: bills,
-                cuentas: cuent,
-              })
-              setSidebarVisible(true)
-            }}
-            title="Editar/Asignar"
-          >
-            <CIcon icon={cilPencil} />
-          </CButton>
-          <CButton color="danger" variant="ghost" size="sm">
-            <CIcon icon={cilBan} />
-          </CButton>
-        </div>
-      ),
-    },
   ]
 
   return (
@@ -324,26 +306,19 @@ const GestionClientes = () => {
             ) : (
               <div className="d-flex flex-column gap-3">
                 <div className="flex-grow-1 overflow-auto">
-                  <DataTable
+                  <DataTableGenerico
                     columns={columns}
                     data={clientes}
-                    pagination
+                    cargando={false}
+                    buscador={false}
+                    exportar={true}
+                    nombreExportacion="clientes_reporte"
+                    mostrarNumeracion={true}
+                    accionesFila={misAcciones}
                     paginationPerPage={15}
-                    paginationRowsPerPageOptions={[10, 15, 30, 50, 100]}
-                    paginationComponentOptions={{
-                      rowsPerPageText: 'Filas por página:',
-                      rangeSeparatorText: 'de',
-                      selectAllRowsItem: true,
-                      selectAllRowsItemText: 'Todos',
-                    }}
-                    customStyles={customStyles}
-                    striped
-                    highlightOnHover
-                    pointerOnHover
                     expandableRows
                     expandableRowsComponent={ExpandedComponent}
-                    noDataComponent="No se encontraron clientes"
-                    responsive
+                    noDataText="No se encontraron clientes."
                   />
                 </div>
               </div>

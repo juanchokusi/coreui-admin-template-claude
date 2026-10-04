@@ -23,6 +23,7 @@ import {
   } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
 import { cilPencil } from '@coreui/icons'
+import DataTableGenerico from '../../components/common/DataTableGenerico'
 import { useSession } from '../../hooks/useSession'
 import { billeteraService } from '../../services/billeteraServices'
 import { isPartialNameOrLastName, toUpperCaseText } from '../../utils/validaciones'
@@ -75,9 +76,7 @@ const BilleterasAdmin = () => {
     cargarBilleteras()
   }, [token])
 
-  const billeterasFiltradas = billeteras.filter((billetera) =>
-    billetera.nombre.toLowerCase().includes(searchTerm.toLowerCase())
-  )
+
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target
@@ -162,57 +161,45 @@ const BilleterasAdmin = () => {
           </CButton>
         </CCardHeader>
         <CCardBody>
-          <div className="mb-3" style={{ maxWidth: '300px' }}>
-            <CFormInput
-              type="text"
-              placeholder="Buscar por nombre..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-          </div>
           {loading ? (
             <p>Cargando billeteras...</p>
           ) : (
-            <CTable hover responsive>
-              <CTableHead>
-                <CTableRow>
-                  <CTableHeaderCell>Nombre</CTableHeaderCell>
-                  <CTableHeaderCell>Estado</CTableHeaderCell>
-                  <CTableHeaderCell>Acciones</CTableHeaderCell>
-                </CTableRow>
-              </CTableHead>
-              <CTableBody>
-                {billeterasFiltradas.length > 0 ? (
-                  billeterasFiltradas.map((billetera) => (
-                    <CTableRow key={billetera.id_billetera}>
-                      <CTableDataCell>{billetera.nombre}</CTableDataCell>
-                      <CTableDataCell>
-                        <CBadge color={billetera.activo ? 'success' : 'danger'}>
-                          {billetera.activo ? 'Activo' : 'Inactivo'}
-                        </CBadge>
-                      </CTableDataCell>
-                      <CTableDataCell>
-                        <CButton
-                          color="info"
-                          size="sm"
-                          variant="outline"
-                          className="me-2"
-                          onClick={() => handleEditar(billetera)}
-                        >
-                          <CIcon icon={cilPencil} />
-                        </CButton>
-                      </CTableDataCell>
-                    </CTableRow>
-                  ))
-                ) : (
-                  <CTableRow>
-                    <CTableDataCell colSpan="3" className="text-center">
-                      No se encontraron resultados.
-                    </CTableDataCell>
-                  </CTableRow>
-                )}
-              </CTableBody>
-            </CTable>
+            <DataTableGenerico
+              columns={[
+                {
+                  name: 'Nombre',
+                  selector: row => row.nombre,
+                  sortable: true,
+                },
+                {
+                  name: 'Estado',
+                  selector: row => row.activo,
+                  sortable: true,
+                  cell: row => (
+                    <CBadge color={row.activo ? 'success' : 'danger'}>
+                      {row.activo ? 'Activo' : 'Inactivo'}
+                    </CBadge>
+                  )
+                }
+              ]}
+              data={billeteras}
+              cargando={loading}
+              buscador={true}
+              exportar={true}
+              nombreExportacion="billeteras_reporte"
+              mostrarNumeracion={true}
+              accionesFila={[
+                {
+                  id: 'editar',
+                  icono: cilPencil,
+                  color: 'info',
+                  title: 'Editar',
+                  onClick: (data) => handleEditar(data)
+                }
+              ]}
+              paginationPerPage={15}
+              noDataText="No se encontraron resultados."
+            />
           )}
         </CCardBody>
       </CCard>

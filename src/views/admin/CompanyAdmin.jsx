@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import AutoDismissAlert from '../../components/common/AutoDismissAlert'
+import CIcon from '@coreui/icons-react'
+import { cilPlus, cilPencil, cilBan } from '@coreui/icons'
 import {
   CCard,
   CCardBody,
@@ -24,8 +26,7 @@ import {
   CFormLabel,
   CFormSwitch,
 } from '@coreui/react'
-import CIcon from '@coreui/icons-react'
-import { cilPlus, cilPencil, cilBan } from '@coreui/icons'
+import DataTableGenerico from '../../components/common/DataTableGenerico'
 import { useSession } from '../../hooks/useSession'
 import { companyService } from '../../services/companyService'
 import {
@@ -94,15 +95,7 @@ const CompanyAdmin = () => {
     }
   }, [cargarEmpresas])
 
-  // 3. Filtrar empresas por el cuadro de búsqueda
-  const empresasFiltradas = empresas.filter((empresa) => {
-    const termino = busqueda.toLowerCase()
-    return (
-      (empresa.razon_social || '').toLowerCase().includes(termino) ||
-      (empresa.ruc || '').toLowerCase().includes(termino) ||
-      (empresa.direccion || '').toLowerCase().includes(termino)
-    )
-  })
+
 
   // 4. Preparar formulario para Nueva Empresa
   const handleNueva = () => {
@@ -234,78 +227,78 @@ const CompanyAdmin = () => {
               </AutoDismissAlert>
             )}
 
-            {/* Buscador */}
-            <div className="mb-3 col-md-4">
-              <CFormInput
-                type="text"
-                placeholder="Buscar por RUC, razón social o dirección..."
-                value={busqueda}
-                onChange={(e) => setBusqueda(e.target.value)}
-              />
-            </div>
-
             {loading ? (
               <div className="text-center py-5">Cargando empresas...</div>
             ) : (
-              <CTable align="middle" className="mb-0 border" hover responsive>
-                <CTableHead className="text-nowrap tile-header">
-                  <CTableRow>
-                    <CTableHeaderCell>RUC</CTableHeaderCell>
-                    <CTableHeaderCell>Razón Social</CTableHeaderCell>
-                    <CTableHeaderCell>Dirección</CTableHeaderCell>
-                    <CTableHeaderCell>Teléfono</CTableHeaderCell>
-                    <CTableHeaderCell>Email</CTableHeaderCell>
-                    <CTableHeaderCell className="text-center">Estado</CTableHeaderCell>
-                    <CTableHeaderCell className="text-center">Acciones</CTableHeaderCell>
-                  </CTableRow>
-                </CTableHead>
-                <CTableBody>
-                  {empresasFiltradas.map((empresa) => (
-                    <CTableRow key={empresa.id_empresa}>
-                      <CTableDataCell>{empresa.ruc}</CTableDataCell>
-                      <CTableDataCell>
-                        <strong>{empresa.razon_social}</strong>
-                      </CTableDataCell>
-                      <CTableDataCell>{empresa.direccion || '-'}</CTableDataCell>
-                      <CTableDataCell>{empresa.telefono || '-'}</CTableDataCell>
-                      <CTableDataCell>{empresa.email || '-'}</CTableDataCell>
-                      <CTableDataCell className="text-center">
-                        <CBadge color={empresa.activo ? 'success' : 'danger'}>
-                          {empresa.activo ? 'Activo' : 'Inactivo'}
-                        </CBadge>
-                      </CTableDataCell>
-                      <CTableDataCell className="text-center">
-                        <CButton
-                          color="info"
-                          size="sm"
-                          variant="outline"
-                          className="me-2"
-                          onClick={() => handleEditar(empresa)}
-                        >
-                          <CIcon icon={cilPencil} />
-                        </CButton>
-                        {empresa.activo && (
-                          <CButton
-                            color="danger"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleDesactivarClick(empresa)}
-                          >
-                            <CIcon icon={cilBan} />
-                          </CButton>
-                        )}
-                      </CTableDataCell>
-                    </CTableRow>
-                  ))}
-                  {empresasFiltradas.length === 0 && (
-                    <CTableRow>
-                      <CTableDataCell colSpan="7" className="text-center py-4 text-muted">
-                        No se encontraron empresas.
-                      </CTableDataCell>
-                    </CTableRow>
-                  )}
-                </CTableBody>
-              </CTable>
+              <DataTableGenerico
+                columns={[
+                  {
+                    name: 'RUC',
+                    selector: row => row.ruc,
+                    sortable: true,
+                  },
+                  {
+                    name: 'Razón Social',
+                    selector: row => row.razon_social,
+                    sortable: true,
+                    cell: row => <strong>{row.razon_social}</strong>
+                  },
+                  {
+                    name: 'Dirección',
+                    selector: row => row.direccion,
+                    sortable: true,
+                    cell: row => row.direccion || '-'
+                  },
+                  {
+                    name: 'Teléfono',
+                    selector: row => row.telefono,
+                    sortable: true,
+                    cell: row => row.telefono || '-'
+                  },
+                  {
+                    name: 'Email',
+                    selector: row => row.email,
+                    sortable: true,
+                    cell: row => row.email || '-'
+                  },
+                  {
+                    name: 'Estado',
+                    selector: row => row.activo,
+                    sortable: true,
+                    center: true,
+                    cell: row => (
+                      <CBadge color={row.activo ? 'success' : 'danger'}>
+                        {row.activo ? 'Activo' : 'Inactivo'}
+                      </CBadge>
+                    )
+                  }
+                ]}
+                data={empresas}
+                cargando={loading}
+                buscador={true}
+                exportar={true}
+                nombreExportacion="empresas_reporte"
+                mostrarNumeracion={true}
+                accionesFila={[
+                  {
+                    id: 'editar',
+                    icono: cilPencil,
+                    color: 'info',
+                    title: 'Editar',
+                    onClick: (data) => handleEditar(data)
+                  },
+                  {
+                    id: 'desactivar',
+                    icono: cilBan,
+                    color: 'danger',
+                    title: 'Desactivar',
+                    show: (data) => data.activo,
+                    onClick: (data) => handleDesactivarClick(data)
+                  }
+                ]}
+                paginationPerPage={15}
+                noDataText="No se encontraron empresas."
+              />
             )}
           </CCardBody>
         </CCard>

@@ -30,6 +30,18 @@
   --cui-sidebar-bg: #{$dark} !important;
   --cui-sidebar-brand-bg: rgba(0, 0, 0, 0.2) !important;
   --cui-sidebar-nav-link-active-bg: rgba(255, 255, 255, 0.05) !important;
+  
+  --cui-link-color: #{$primary} !important;
+  --cui-link-hover-color: color-mix(in srgb, #{$primary} 80%, black) !important;
+
+  // Variables Estructurales solo si NO estamos en modo oscuro
+  &:not([data-coreui-theme="dark"]) {
+    --cui-body-bg: #{$light} !important;
+    --cui-body-color: #{$dark} !important;
+    --cui-tertiary-bg: #fff !important;
+    --cui-secondary-bg: #f8f9fa !important;
+    --cui-border-color: rgba(0,0,0, 0.125) !important;
+  }
 }
 
 // Cosmo

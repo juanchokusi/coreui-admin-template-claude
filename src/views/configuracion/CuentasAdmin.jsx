@@ -200,10 +200,36 @@ const CuentasAdmin = () => {
   // Configuración de la tabla
   const columnas = [
     { name: 'Alias', selector: row => row.alias_cuenta, sortable: true },
-    { name: 'Nro. Cuenta', selector: row => row.numero_cuenta, sortable: true },
+    { 
+      name: 'Nro. Cuenta', 
+      selector: row => row.numero_cuenta, 
+      sortable: true,
+      minWidth: '180px',
+      cell: row => <strong>{row.numero_cuenta || '-'}</strong>
+    },
+    { 
+      name: 'CCI', 
+      selector: row => row.cci, 
+      sortable: true,
+      cell: row => <span className="text-muted small">{row.cci || '-'}</span>
+    },
     { name: 'Banco', selector: row => row.banco_abreviatura, sortable: true },
     { name: 'Tipo', selector: row => row.tipo_cuenta, sortable: true },
     { name: 'Moneda', selector: row => row.moneda, sortable: true },
+    { 
+      name: 'Saldo Actual', 
+      selector: row => row.saldo_actual, 
+      sortable: true,
+      right: true,
+      cell: row => {
+        const symbol = row.moneda === 'USD' ? '$' : 'S/'
+        return (
+          <div className="text-end text-nowrap">
+            <span className="fw-bold text-success">{symbol} {Number(row.saldo_actual || 0).toFixed(2)}</span>
+          </div>
+        )
+      }
+    },
     { 
       name: 'Asignado a', 
       selector: row => row.empleado_asignado_nombre, 

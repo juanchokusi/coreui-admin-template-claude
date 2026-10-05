@@ -187,7 +187,7 @@ export const remesasService = {
     return data
   },
 
-  pagarFraccionRemesa: async (token, idRemesa, idFraccion, idCaja, idSucursal) => {
+  pagarFraccionRemesa: async (token, idRemesa, idFraccion, idCaja, idSucursal, formaPago, idCuentaEmpresa) => {
     if (!token) throw new Error('No hay token de sesión para pagar la fracción.')
 
     const { data, error } = await supabase.rpc('sp_pagar_fraccion_remesa', {
@@ -196,7 +196,8 @@ export const remesasService = {
       p_id_fraccion: idFraccion,
       p_id_caja: idCaja,
       p_id_sucursal: idSucursal,
-      // p_id_empleado es extraído del token en el SP
+      p_forma_pago: formaPago || null,
+      p_id_cuenta_empresa: idCuentaEmpresa || null
     })
 
     if (error) {

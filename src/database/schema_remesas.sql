@@ -222,25 +222,20 @@ create table cuentas_empresa (
 );
 comment on table cuentas_empresa is 'Cuentas bancarias corporativas de la empresa.';
 
-create table turnos_cuenta_empresa (
-    id_turno_cuenta bigint generated always as identity primary key,
+create table saldos_cuenta_empresa (
+    id_saldo_cuenta bigint generated always as identity primary key,
     id_cuenta_empresa bigint not null references cuentas_empresa(id_cuenta_empresa),
-    id_empleado_asociado bigint not null references empleados(id_empleado),
-    fecha_apertura  timestamp not null default now(),
-    fecha_cierre    timestamp,
+    fecha_saldo     timestamp,
     saldo_inicial   numeric(12,2) not null default 0,
     saldo_final     numeric(12,2),
-    estado          estado_caja not null default 'ABIERTA',
-    created_by bigint references empleados(id_empleado),
-    updated_by bigint references empleados(id_empleado),
     created_at      timestamp not null default now(),
     updated_at      timestamp not null default now()
 );
-comment on table turnos_cuenta_empresa is 'Historial de turnos de asignación para administrar los saldos iniciales y finales de una cuenta empresa por día/operador.';
+comment on table saldos_cuenta_empresa is 'Historial de saldos iniciales y finales de una cuenta empresa por día.';
 -- 5.1) MÓDULO DE CUENTAS EMPRESA (ASOCIADOS)
 create table transacciones_cuenta_empresa (
     id_transaccion_cuenta bigint generated always as identity primary key,
-    id_turno_cuenta bigint not null references turnos_cuenta_empresa(id_turno_cuenta),
+    id_saldo_cuenta bigint not null references saldos_cuenta_empresa(id_saldo_cuenta),
     id_tipo_transaccion bigint not null references tipos_transaccion(id_tipo_transaccion),
     id_remesa       bigint references remesas(id_remesa),
     fecha_tran      timestamp not null default now(),
@@ -308,7 +303,7 @@ comment on table turnos_agente is 'Historial de aperturas y cierres de saldo de 
 
 create table transacciones_agente (
     id_transaccion_agente bigint generated always as identity primary key,
-    id_turno_agente bigint not null references turnos_cuenta_empresa(id_turno_cuenta),
+    id_turno_agente bigint not null references turnos_agente(id_turno_agente),
     id_tipo_transaccion bigint not null references tipos_transaccion(id_tipo_transaccion),
     id_remesa       bigint references remesas(id_remesa),
     fecha_tran      timestamp not null default now(),
@@ -520,8 +515,8 @@ create trigger trg_updated_at_detalle_arqueo
 create trigger trg_updated_at_cuentas_empresa
     before update on cuentas_empresa for each row execute function fn_set_updated_at();
 
-create trigger trg_updated_at_turnos_cuenta_empresa
-    before update on turnos_cuenta_empresa for each row execute function fn_set_updated_at();
+create trigger trg_updated_at_saldos_cuenta_empresa
+    before update on saldos_cuenta_empresa for each row execute function fn_set_updated_at();
 
 create trigger trg_updated_at_agentes_bancarios
     before update on agentes_bancarios for each row execute function fn_set_updated_at();
@@ -579,10 +574,9 @@ create index idx_movimientos_caja_caja on movimientos_caja(id_caja);
 
 create index idx_cuentas_empresa_empresa on cuentas_empresa(id_empresa);
 
-create index idx_turnos_cuenta_empresa_cuenta on turnos_cuenta_empresa(id_cuenta_empresa);
-create index idx_turnos_cuenta_empresa_empleado on turnos_cuenta_empresa(id_empleado_asociado, estado);
+create index idx_saldos_cuenta_empresa_cuenta on saldos_cuenta_empresa(id_cuenta_empresa);
 
-create index idx_movimientos_cuenta_empresa_turno on movimientos_cuenta_empresa(id_turno_cuenta);
+create index idx_movimientos_cuenta_empresa_saldo on transacciones_cuenta_empresa(id_saldo_cuenta);
 
 create index idx_asignacion_cuenta_empleado on asignacion_cuenta_empleado(id_cuenta_empresa, id_empleado);
 

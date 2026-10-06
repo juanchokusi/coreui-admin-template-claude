@@ -159,6 +159,7 @@ create table movimientos_caja (
     id_movimiento_caja  bigint generated always as identity primary key,
     id_caja             bigint not null references cajas(id_caja),
     id_tipo_transaccion bigint references tipos_transaccion(id_tipo_transaccion),
+    id_remesa           bigint references remesas(id_remesa),
     naturaleza          naturaleza_movimiento not null,
     medio               medio_movimiento_caja not null,
     monto               numeric(12,2) not null check (monto > 0),
@@ -224,8 +225,8 @@ comment on table cuentas_empresa is 'Cuentas bancarias corporativas de la empres
 
 create table saldos_cuenta_empresa (
     id_saldo_cuenta bigint generated always as identity primary key,
-    id_cuenta_empresa bigint not null references cuentas_empresa(id_cuenta_empresa),
-    fecha_saldo     timestamp,
+    id_cuenta_empresa bigint not null references cuentas_empresa(id_cuenta_empresa) on delete cascade,
+    fecha_saldo     timestamp not null default now(),
     saldo_inicial   numeric(12,2) not null default 0,
     saldo_final     numeric(12,2),
     created_at      timestamp not null default now(),
@@ -235,7 +236,7 @@ comment on table saldos_cuenta_empresa is 'Historial de saldos iniciales y final
 -- 5.1) MÓDULO DE CUENTAS EMPRESA (ASOCIADOS)
 create table transacciones_cuenta_empresa (
     id_transaccion_cuenta bigint generated always as identity primary key,
-    id_saldo_cuenta bigint not null references saldos_cuenta_empresa(id_saldo_cuenta),
+    id_cuenta_empresa bigint not null references cuentas_empresa(id_cuenta_empresa), /* Reemplazó a id_saldo_cuenta para permitir operaciones continuas sin depender del cierre diario */
     id_tipo_transaccion bigint not null references tipos_transaccion(id_tipo_transaccion),
     id_remesa       bigint references remesas(id_remesa),
     fecha_tran      timestamp not null default now(),
@@ -249,12 +250,12 @@ create table transacciones_cuenta_empresa (
     observacion     varchar(100),
     created_by      bigint references empleados(id_empleado),
     created_at      timestamp not null default now(),
-    modificado_by  bigint references empleados(id_empleado),
-    modificado_en   timestamp not null default now(),
+    updated_by      bigint references empleados(id_empleado),
+    updated_at      timestamp not null default now(),
     id_empresa      bigint not null references empresas(id_empresa),
     estado          estado_transaccion not null default 'ACTIVO'
 );
-comment on table transacciones_cuenta_empresa is 'Transacciones detalladas de la cuenta de la empresa (transferencias, depósitos) durante un turno.';
+comment on table transacciones_cuenta_empresa is 'Transacciones detalladas enlazadas directamente a la cuenta corporativa de la empresa.';
 
 /* tabla para registrar la asignacion de cuentas_empresa empleados */
 create table asignacion_cuenta_empleado(
@@ -317,8 +318,8 @@ create table transacciones_agente (
     observacion     varchar(100),
     created_by      bigint references empleados(id_empleado),
     created_at      timestamp not null default now(),
-    modificado_by  bigint references empleados(id_empleado),
-    modificado_en   timestamp not null default now(),
+    updated_by      bigint references empleados(id_empleado),
+    updated_at      timestamp not null default now(),
     id_empresa      bigint not null references empresas(id_empresa),
     estado          estado_transaccion not null default 'ACTIVO'
 );
@@ -350,12 +351,16 @@ create table remesas (
     id_sucursal_destino bigint not null references sucursales(id_sucursal),
     monto               numeric(12,2) not null check (monto > 0),
     comision            numeric(12,2) not null default 0 check (comision >= 0),
+    otros_gastos        numeric(12,2) not null default 0 check (otros_gastos >= 0), /* Aisla cobros de terceros (comisiones de banco/Yape) */
     moneda              varchar(3) not null default 'PEN',
+    moneda_pago         varchar(3), /* Divisa final en la que se entregó el dinero */
+    tipo_cambio         numeric(10,4), /* Tasa de conversión si moneda origen y pago difieren */
     estado              estado_remesa not null default 'REGISTRADA',
     modo_entrega        modo_entrega_remesa not null,
+    origen_pago         origen_pago_remesa, /* Rastrea si el pago salió de Caja, Agente o Cuenta Empresa */
     id_cuenta_cliente   bigint references cuentas_cliente(id_cuenta_cliente),
     id_billetera_digital bigint references billeteras_digitales(id_billetera_digital),
-    observacion         varchar(200),
+    observacion         text, /* TEXT para permitir historiales de auditoría largos (ej. reversos) */
     id_sucursal_entrega bigint references sucursales(id_sucursal),
     creado_por          bigint references empleados(id_empleado),
     entregado_por       bigint references empleados(id_empleado),
@@ -377,6 +382,8 @@ create table remesas_fracciones (
     monto           numeric(12,2) not null check (monto > 0 and monto <= 2000.00),
     estado          estado_fraccion not null default 'PENDIENTE',
     id_movimiento_caja_pago bigint references movimientos_caja(id_movimiento_caja),
+    id_transaccion_cuenta bigint references transacciones_cuenta_empresa(id_transaccion_cuenta), /* Pagar fracción usando cuenta corporativa */
+    id_transaccion_agente bigint references transacciones_agente(id_transaccion_agente), /* Pagar fracción usando Agente o Yape Corporativo */
     fecha_pago      timestamp,
     created_at      timestamp not null default now(),
     updated_at      timestamp not null default now()
@@ -576,7 +583,7 @@ create index idx_cuentas_empresa_empresa on cuentas_empresa(id_empresa);
 
 create index idx_saldos_cuenta_empresa_cuenta on saldos_cuenta_empresa(id_cuenta_empresa);
 
-create index idx_movimientos_cuenta_empresa_saldo on transacciones_cuenta_empresa(id_saldo_cuenta);
+create index idx_transacciones_cuenta_empresa_cuenta on transacciones_cuenta_empresa(id_cuenta_empresa);
 
 create index idx_asignacion_cuenta_empleado on asignacion_cuenta_empleado(id_cuenta_empresa, id_empleado);
 
@@ -611,3 +618,9 @@ ALTER TABLE billeteras_digitales
 ADD CONSTRAINT billeteras_digitales_numero_telefono_key UNIQUE (numero_telefono);
 ALTER TABLE cuentas_empresa 
 ADD CONSTRAINT cuentas_empresa_numero_cuenta_key UNIQUE (numero_cuenta);
+
+-- ==============================================================================
+-- 2. AJUSTES DE RELACIONES POST-CREACIÓN (Para evitar dependencias circulares)
+-- ==============================================================================
+ALTER TABLE movimientos_caja 
+ADD COLUMN id_remesa bigint references remesas(id_remesa); /* Enlaza directo el movimiento de efectivo con la remesa pagada para trazabilidad */

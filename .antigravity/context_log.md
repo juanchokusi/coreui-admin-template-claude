@@ -1,5 +1,31 @@
 # Registro de Contexto Diario
 
+## [2026-10-05] (Sesión Actual)
+### Resumen Arquitectónico (Guía para SPs y Frontend)
+
+**1. Desacoplamiento de Cuentas Empresa (`transacciones_cuenta_empresa`)**
+- *Cambio:* Se reemplazó la FK `id_saldo_cuenta` por `id_cuenta_empresa`. Se renombraron las columnas de auditoría a `updated_by` y `updated_at`.
+- *Motivo:* Las transacciones corporativas fluyen 24/7. Ligarlas a un "saldo diario" bloqueaba la operativa si no se había hecho la apertura/cierre nocturno de la cuenta.
+- *Impacto en SP/Frontend:* Los SPs de registro (egresos/ingresos) ahora apuntan directo al `id_cuenta_empresa`.
+
+**2. Trazabilidad de Pagos en Efectivo (`movimientos_caja`)**
+- *Cambio:* Se agregó la FK `id_remesa`.
+- *Motivo:* El pago total de una remesa en efectivo generaba un registro en caja, pero no tenía una relación formal para saber a qué remesa exacta pertenecía el billete entregado.
+- *Impacto en SP/Frontend:* Al registrar un pago total en efectivo, el SP debe poblar la columna `id_remesa` dentro del `INSERT` a `movimientos_caja`.
+
+**3. Soporte Multicanal para Pagos Fraccionados (`remesas_fracciones`)**
+- *Cambio:* Se agregaron las FKs `id_transaccion_cuenta` e `id_transaccion_agente`.
+- *Motivo:* Antes, el modelo forzaba a que todo pago fraccionado (en partes) fuera exclusivamente en efectivo.
+- *Impacto en SP/Frontend:* El Frontend ahora puede ofrecer "Transferencia" o "Agente/Yape" al cobrar una fracción. El SP correspondiente registrará el egreso y guardará el ID de la transacción en la fracción.
+
+**4. Cabecera Enriquecida para Reversos y Multi-divisa (`remesas`)**
+- *Cambio:* Se añadieron `origen_pago` (ENUM), `otros_gastos` (NUMERIC), `moneda_pago` (VARCHAR), `tipo_cambio` (NUMERIC). `observacion` pasó a ser `TEXT`.
+- *Motivo:*
+  - *Origen:* Para saber de un vistazo si la plata salió de la caja física, la corporativa o el agente.
+  - *Divisas y Gastos:* Permite cobrar tarifas extras de bancos/plazas y liquidar remesas en una moneda diferente registrando la tasa pactada exactita.
+  - *Reversos (Bounces):* Al rebotar una transferencia, no hacemos `DELETE`. El SP deberá insertar un contra-asiento de `INGRESO`, regresar el estado a `REGISTRADA` y concatenar todo el log del error en `observacion` (de ahí que sea `TEXT`).
+- *Impacto en SP/Frontend:* Los formularios de envío/pago deben incluir (opcionalmente) inputs para tipo de cambio y otros gastos. Los SPs de reversos deben programar la lógica del contra-asiento y la auditoría.
+
 ## [2026-08-30] (Sesión Actual)
 - **Cambios implementados**:
   - Se reconstruyó `ModalCreacionRapidaClientes.jsx` transformándolo de un formulario básico a uno completo que soporta distintos tipos de documento.

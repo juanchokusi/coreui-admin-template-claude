@@ -25,6 +25,9 @@ export const remesasService = {
         p_id_billetera_digital: datosRemesa.id_billetera_digital || null,
         p_observacion: datosRemesa.observacion || null,
         p_moneda: datosRemesa.moneda || 'PEN',
+        p_otros_gastos: datosRemesa.otros_gastos || 0,
+        p_moneda_pago: datosRemesa.moneda_pago || 'PEN',
+        p_tipo_cambio: datosRemesa.tipo_cambio || 0.00,
         p_fracciones: fracciones
       })
 
@@ -47,6 +50,9 @@ export const remesasService = {
         p_id_billetera_digital: datosRemesa.id_billetera_digital || null,
         p_observacion: datosRemesa.observacion || null,
         p_moneda: datosRemesa.moneda || 'PEN',
+        p_otros_gastos: datosRemesa.otros_gastos || 0,
+        p_moneda_pago: datosRemesa.moneda_pago || 'PEN',
+        p_tipo_cambio: datosRemesa.tipo_cambio || 0.00,
       })
 
       if (error) {
@@ -156,10 +162,13 @@ export const remesasService = {
       p_id_sucursal_destino: datosEdicion.id_sucursal_destino,
       p_monto: datosEdicion.monto,
       p_comision: datosEdicion.comision,
+      p_otros_gastos: datosEdicion.otros_gastos || 0,
       p_modo_entrega: datosEdicion.modo_entrega,
       p_id_cuenta_cliente: datosEdicion.id_cuenta_cliente || null,
       p_id_billetera_digital: datosEdicion.id_billetera_digital || null,
       p_observacion: datosEdicion.observacion || null,
+      p_moneda_pago: datosEdicion.moneda_pago || 'PEN',
+      p_tipo_cambio: datosEdicion.tipo_cambio || 0.00,
       p_datos_pago_edicion: JSONAuditoria,
     })
 
@@ -206,4 +215,45 @@ export const remesasService = {
 
     return data
   },
+
+  pagarRemesaEfectivo: async (token, idRemesa, idCaja) => {
+    if (!token) throw new Error('No hay token de sesión para pagar la remesa en efectivo.')
+
+    const { data, error } = await supabase.rpc('sp_pagar_remesa_efectivo', {
+      p_token: token,
+      p_id_remesa: idRemesa,
+      p_id_caja: idCaja
+    })
+
+    if (error) {
+      throw new Error(error.message || 'Error al pagar la remesa en efectivo.')
+    }
+
+    if (data && data.exito === false) {
+      throw new Error(data.mensaje || 'No se pudo registrar el pago en efectivo.')
+    }
+
+    return data
+  },
+
+  pagarRemesaAsociado: async (token, idRemesa, idCuentaEmpresa, nroOperacion) => {
+    if (!token) throw new Error('No hay token de sesión para pagar la remesa vía asociado.')
+
+    const { data, error } = await supabase.rpc('sp_pagar_remesa_asociado', {
+      p_token: token,
+      p_id_remesa: idRemesa,
+      p_id_cuenta_empresa: idCuentaEmpresa,
+      p_nro_operacion: nroOperacion || null
+    })
+
+    if (error) {
+      throw new Error(error.message || 'Error al pagar la remesa vía asociado.')
+    }
+
+    if (data && data.exito === false) {
+      throw new Error(data.mensaje || 'No se pudo registrar el pago asociado.')
+    }
+
+    return data
+  }
 }

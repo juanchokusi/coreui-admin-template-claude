@@ -1,22 +1,16 @@
 import React, { useState, useEffect } from 'react'
 import { 
-  CBadge, CSpinner, CFormInput, CRow, CCol, CModal, CModalHeader, 
-  CModalTitle, CModalBody, CModalFooter, CButton, CFormSelect, CImage 
+  CBadge, CSpinner, CRow, CCol, CModal, CModalHeader, 
+  CModalTitle, CModalBody, CImage 
 } from '@coreui/react'
 import DataTableGenerico, { RenderCeldaMedia } from '../../../components/common/DataTableGenerico'
-import { useSelector } from 'react-redux'
 import { remesasService } from '../../../services/remesasService'
 import { useSession } from '../../../hooks/useSession'
-import { cilMoney, cilPrint, cilCloudUpload, cilCheckCircle, cilFile, cilImage } from '@coreui/icons'
-import CIcon from '@coreui/icons-react'
+import { cilMoney, cilPrint, cilCloudUpload } from '@coreui/icons'
 import AutoDismissAlert from '../../../components/common/AutoDismissAlert'
 import ModalImprimirTicket from '../../../components/common/ModalImprimirTicket'
 import VoucherUpload from '../../../components/VoucherUpload'
-import SelectGenerico from '../../../components/common/SelectGenerico'
-import CardGenerico from '../../../components/common/CardGenerico'
-import { bancoService } from '../../../services/bancoServices'
-import { cuentasEmpresaService } from '../../../services/cuentasEmpresaService'
-import { CCard, CCardBody, CCardHeader, CCardText } from '@coreui/react'
+import ModalPagarRemesa from './ModalPagarRemesa'
 
 const TablaEntregaRemesas = ({ refreshKey, idSucursalFiltro }) => {
   const [remesas, setRemesas] = useState([])
@@ -25,16 +19,7 @@ const TablaEntregaRemesas = ({ refreshKey, idSucursalFiltro }) => {
   
   // Modales
   const [modalPagarVisible, setModalPagarVisible] = useState(false)
-  const [modalConfirmacionVisible, setModalConfirmacionVisible] = useState(false)
   const [remesaAPagar, setRemesaAPagar] = useState(null)
-  const [fraccionSeleccionada, setFraccionSeleccionada] = useState('')
-  const [formaPago, setFormaPago] = useState('')
-  const [bancos, setBancos] = useState([])
-  const [bancoSeleccionado, setBancoSeleccionado] = useState('')
-  const [cuentasEmpresa, setCuentasEmpresa] = useState([])
-  const [cuentaSeleccionada, setCuentaSeleccionada] = useState('')
-  const [nroOperacion, setNroOperacion] = useState('')
-  const [procesandoPago, setProcesandoPago] = useState(false)
 
   const [modalImprimirVisible, setModalImprimirVisible] = useState(false)
   const [remesaAImprimirId, setRemesaAImprimirId] = useState(null)
@@ -46,7 +31,6 @@ const TablaEntregaRemesas = ({ refreshKey, idSucursalFiltro }) => {
   const [remesaAVoucher, setRemesaAVoucher] = useState(null)
 
   const { token, id_sucursal, id_empresa } = useSession()
-  const { currentShift: cajaActiva } = useSelector((state) => state)
 
   const clearAlert = () => {
     if (alertConfig.visible) {
@@ -76,85 +60,13 @@ const TablaEntregaRemesas = ({ refreshKey, idSucursalFiltro }) => {
     }
   }, [token, refreshKey, idSucursalFiltro])
 
-  useEffect(() => {
-    if (formaPago === 'Desde Asociado') {
-      const fetchData = async () => {
-        try {
-          const resBancos = await bancoService.listarBancosActivos(token)
-          setBancos(resBancos)
-        } catch (error) {
-          console.error('Error cargando bancos', error)
-        }
-      }
-      fetchData()
-    }
-  }, [formaPago, token, id_empresa])
-
-  useEffect(() => {
-    if (formaPago === 'Desde Asociado' && bancoSeleccionado) {
-      const fetchCuentas = async () => {
-        try {
-          const resCuentas = await cuentasEmpresaService.listarCuentasPorBanco(token, id_empresa, bancoSeleccionado)
-          setCuentasEmpresa(resCuentas)
-        } catch (error) {
-          console.error('Error cargando cuentas por banco', error)
-        }
-      }
-      fetchCuentas()
-    } else {
-      setCuentasEmpresa([])
-    }
-  }, [formaPago, bancoSeleccionado, token, id_empresa])
-
-  const confirmarPago = () => {
-    if (!fraccionSeleccionada && remesaAPagar?.fracciones?.length > 1) {
-      setAlertConfig({ visible: true, color: 'warning', message: 'Debe seleccionar una fracción para pagar.' })
-      return
-    }
-    if (!formaPago) {
-      setAlertConfig({ visible: true, color: 'warning', message: 'Debe seleccionar una forma de pago.' })
-      return
-    }
-    if (formaPago === 'Desde Asociado' && !cuentaSeleccionada) {
-      setAlertConfig({ visible: true, color: 'warning', message: 'Debe seleccionar una cuenta de empresa.' })
-      return
-    }
-    if (formaPago === 'Desde Asociado' && !nroOperacion.trim()) {
-      setAlertConfig({ visible: true, color: 'warning', message: 'El Nro de Operación es obligatorio.' })
-      return
-    }
-
-    setModalConfirmacionVisible(true)
-  }
-
-  const ejecutarPago = async () => {
-    try {
-      setProcesandoPago(true)
-      // Si no hay fraccionSeleccionada (caso de remesas antiguas sin fraccionar), pasamos null o 0 si la BD lo permite.
-      // Pero asumiendo que la BD lo requiere, la BD debería tener al menos la fracción 1.
-      await remesasService.pagarFraccionRemesa(token, remesaAPagar.id_remesa, fraccionSeleccionada || remesaAPagar?.fracciones?.[0]?.id_fraccion, cajaActiva?.id_caja_apertura, id_sucursal, formaPago, cuentaSeleccionada)
-      
-      setAlertConfig({ visible: true, color: 'success', message: 'Pago registrado exitosamente.' })
-      setRemesaAImprimirId(remesaAPagar.id_remesa)
-      setFraccionAImprimirId(fraccionSeleccionada)
-      
-      setModalConfirmacionVisible(false)
-      setModalPagarVisible(false)
-      setRemesaAPagar(null)
-      setFraccionSeleccionada('')
-      setFormaPago('')
-      setBancoSeleccionado('')
-      setCuentaSeleccionada('')
-      setNroOperacion('')
-      setModalImprimirVisible(true)
-      
-      cargarRemesasPendientes()
-    } catch (error) {
-      setAlertConfig({ visible: true, color: 'danger', message: error.message || 'Error al procesar el pago.' })
-      setModalConfirmacionVisible(false)
-    } finally {
-      setProcesandoPago(false)
-    }
+  const handlePaymentSuccess = (idRemesa, idFraccion) => {
+    setModalPagarVisible(false)
+    setRemesaAPagar(null)
+    setRemesaAImprimirId(idRemesa)
+    setFraccionAImprimirId(idFraccion)
+    setModalImprimirVisible(true)
+    cargarRemesasPendientes()
   }
 
   const getBadgeColor = (estado) => {
@@ -184,12 +96,6 @@ const TablaEntregaRemesas = ({ refreshKey, idSucursalFiltro }) => {
       onClick: (data) => {
         clearAlert()
         setRemesaAPagar(data)
-        const pendiente = data.fracciones?.find(f => f.estado === 'PENDIENTE')
-        if (pendiente) setFraccionSeleccionada(pendiente.id_fraccion)
-        setFormaPago('')
-        setBancoSeleccionado('')
-        setCuentaSeleccionada('')
-        setNroOperacion('')
         setModalPagarVisible(true)
       },
     },
@@ -355,11 +261,10 @@ const TablaEntregaRemesas = ({ refreshKey, idSucursalFiltro }) => {
     )
   }
 
-  const bancosOptions = bancos.map(b => ({ value: b.id_banco, label: b.nombre }))
 
   return (
     <>
-      {alertConfig.visible && !modalPagarVisible && !modalConfirmacionVisible && (
+      {alertConfig.visible && !modalPagarVisible && (
         <AutoDismissAlert color={alertConfig.color} dismissible onClose={() => setAlertConfig({ ...alertConfig, visible: false })}>
           {alertConfig.message}
         </AutoDismissAlert>
@@ -380,201 +285,14 @@ const TablaEntregaRemesas = ({ refreshKey, idSucursalFiltro }) => {
         noDataText="No hay remesas pendientes de entrega."
       />
 
-      {/* Modal Pagar Fracción */}
-      <CModal
-        visible={modalPagarVisible}
-        onClose={() => !procesandoPago && setModalPagarVisible(false)}
-        backdrop="static"
-        size="lg"
-      >
-        <CModalHeader>
-          <CModalTitle>Entregar Remesa - {remesaAPagar?.codigo_remesa}</CModalTitle>
-        </CModalHeader>
-        <CModalBody>
-          {alertConfig.visible && !modalConfirmacionVisible && (
-            <AutoDismissAlert color={alertConfig.color} dismissible onClose={() => setAlertConfig({ ...alertConfig, visible: false })}>
-              {alertConfig.message}
-            </AutoDismissAlert>
-          )}
-
-          <CardGenerico className="mb-4 bg-light">
-            <CCardBody>
-              <h6 className="mb-3">Resumen de la Operación</h6>
-              <CRow>
-                <CCol md={6}>
-                  <p className="mb-1"><strong>Beneficiario:</strong> {remesaAPagar?.beneficiario_nombre}</p>
-                  <p className="mb-1"><strong>Código Remesa:</strong> {remesaAPagar?.codigo_remesa}</p>
-                  <p className="mb-1"><strong>Monto a Pagar:</strong> S/ {
-                    remesaAPagar?.fracciones?.length > 1
-                      ? (fraccionSeleccionada ? Number(remesaAPagar?.fracciones?.find(f => f.id_fraccion == fraccionSeleccionada)?.monto || 0).toFixed(2) : '0.00')
-                      : Number(remesaAPagar?.monto || 0).toFixed(2)
-                  }</p>
-                  <p className="mb-1"><strong>Forma de Pago:</strong> {formaPago || '-'}</p>
-                </CCol>
-                <CCol md={6}>
-                  {formaPago === 'Desde Asociado' && cuentaSeleccionada && (
-                    <>
-                      <p className="mb-1"><strong>Banco:</strong> {cuentasEmpresa.find(c => c.id_cuenta_empresa === cuentaSeleccionada)?.banco_abreviatura || cuentasEmpresa.find(c => c.id_cuenta_empresa === cuentaSeleccionada)?.banco_nombre || '-'}</p>
-                      <p className="mb-1"><strong>Nro Cuenta:</strong> {cuentasEmpresa.find(c => c.id_cuenta_empresa === cuentaSeleccionada)?.numero_cuenta || '-'}</p>
-                      <p className="mb-1"><strong>Empleado:</strong> {cuentasEmpresa.find(c => c.id_cuenta_empresa === cuentaSeleccionada)?.empleado_asignado_nombre || cuentasEmpresa.find(c => c.id_cuenta_empresa === cuentaSeleccionada)?.nombres_empleado || 'Sin asignar'}</p>
-                    </>
-                  )}
-                </CCol>
-              </CRow>
-            </CCardBody>
-          </CardGenerico>
-
-          {remesaAPagar?.fracciones?.length > 1 ? (
-            <>
-              <p className="mb-3">Seleccione la fracción que desea entregar al beneficiario <strong>{remesaAPagar?.beneficiario_nombre}</strong>:</p>
-              
-              <CFormSelect 
-                value={fraccionSeleccionada}
-                onChange={(e) => setFraccionSeleccionada(e.target.value)}
-                disabled={procesandoPago}
-                className="mb-3"
-              >
-                <option value="">-- Seleccione una fracción --</option>
-                {remesaAPagar?.fracciones
-                  ?.filter(f => f.estado === 'PENDIENTE')
-                  .map(f => (
-                    <option key={f.id_fraccion} value={f.id_fraccion}>
-                      Parte {f.numero_parte} - {remesaAPagar.moneda === 'USD' ? '$' : 'S/'} {Number(f.monto).toFixed(2)}
-                    </option>
-                ))}
-              </CFormSelect>
-            </>
-          ) : (
-            <p className="mb-3">Se procesará la entrega por el monto total de <strong>S/ {remesaAPagar?.monto ? Number(remesaAPagar.monto).toFixed(2) : '0.00'}</strong> a favor de <strong>{remesaAPagar?.beneficiario_nombre}</strong>.</p>
-          )}
-
-          <p className="mb-2">Seleccione la Forma de Pago:</p>
-          <CFormSelect 
-            value={formaPago}
-            onChange={(e) => {
-              setFormaPago(e.target.value)
-              setBancoSeleccionado('')
-              setCuentaSeleccionada('')
-            }}
-            disabled={procesandoPago}
-            className="mb-3"
-          >
-            <option value="">-- Seleccione forma de pago --</option>
-            <option value="Desde Asociado">Desde Asociado</option>
-            <option value="Desde Agente">Desde Agente</option>
-            <option value="Efectivo-Sucursal">Efectivo-Sucursal</option>
-            <option value="Efectivo">Efectivo</option>
-          </CFormSelect>
-
-          {formaPago === 'Desde Asociado' && (
-            <CardGenerico className="mb-3">
-              <CCardBody>
-                <p className="mb-2">Seleccione el Banco:</p>
-                <div className="mb-3">
-                  <SelectGenerico
-                    value={bancosOptions.find(opt => opt.value === bancoSeleccionado) || null}
-                    onChange={(selected) => {
-                      setBancoSeleccionado(selected ? selected.value : '')
-                      setCuentaSeleccionada('')
-                    }}
-                    options={bancosOptions}
-                    placeholder="-- Seleccione un banco --"
-                    isDisabled={procesandoPago}
-                    isClearable
-                  />
-                </div>
-
-                {bancoSeleccionado && (
-                  <>
-                    <p className="mb-2">Nro de Operación:</p>
-                    <CFormInput 
-                      value={nroOperacion}
-                      onChange={(e) => {
-                        const val = e.target.value
-                        if (/^\d*$/.test(val)) {
-                          setNroOperacion(val)
-                        }
-                      }}
-                      disabled={procesandoPago}
-                      className="mb-4"
-                      placeholder="Ingrese el número de operación"
-                    />
-
-                    <p className="mb-2">Seleccione la Cuenta Empresa (Doble clic para seleccionar):</p>
-                    <DataTableGenerico
-                      columns={[
-                        { name: 'Nro Cuenta', selector: row => row.numero_cuenta, sortable: true },
-                        { name: 'Banco', selector: row => row.banco_abreviatura, sortable: true },
-                        { name: 'Nombres de Empleado', selector: row => row.empleado_asignado_nombre || row.nombres_empleado || 'Sin asignar', sortable: true }
-                      ]}
-                      data={cuentasEmpresa}
-                      onRowDoubleClicked={(row) => {
-                        if (!procesandoPago) setCuentaSeleccionada(row.id_cuenta_empresa)
-                      }}
-                      conditionalRowStyles={[
-                        {
-                          when: row => row.id_cuenta_empresa === cuentaSeleccionada,
-                          style: {
-                            backgroundColor: 'rgba(50, 31, 219, 0.15)',
-                            fontWeight: 'bold',
-                          },
-                        },
-                      ]}
-                      paginationPerPage={5}
-                      paginationRowsPerPageOptions={[5, 10, 20]}
-                      noDataText="No hay cuentas de empresa asociadas a este banco."
-                    />
-                  </>
-                )}
-              </CCardBody>
-            </CardGenerico>
-          )}
-
-        </CModalBody>
-        <CModalFooter>
-          <CButton color="secondary" onClick={() => setModalPagarVisible(false)} disabled={procesandoPago}>
-            Cancelar
-          </CButton>
-          <CButton color="success" onClick={confirmarPago} disabled={procesandoPago || !fraccionSeleccionada}>
-            {procesandoPago ? <CSpinner size="sm" /> : <><CIcon icon={cilCheckCircle} className="me-2" />Confirmar Pago</>}
-          </CButton>
-        </CModalFooter>
-      </CModal>
-
-      {/* Modal de Confirmación Definitiva */}
-      <CModal
-        visible={modalConfirmacionVisible}
-        onClose={() => !procesandoPago && setModalConfirmacionVisible(false)}
-        backdrop="static"
-        alignment="center"
-      >
-        <CModalHeader>
-          <CModalTitle>Confirmar Pago</CModalTitle>
-        </CModalHeader>
-        <CModalBody>
-          {alertConfig.visible && (
-            <AutoDismissAlert color={alertConfig.color} dismissible onClose={() => setAlertConfig({ ...alertConfig, visible: false })}>
-              {alertConfig.message}
-            </AutoDismissAlert>
-          )}
-          <p className="mb-0">
-            ¿Está seguro de procesar el pago de <strong>S/ {
-              remesaAPagar?.fracciones?.length > 1
-                ? (fraccionSeleccionada ? Number(remesaAPagar?.fracciones?.find(f => f.id_fraccion == fraccionSeleccionada)?.monto || 0).toFixed(2) : '0.00')
-                : Number(remesaAPagar?.monto || 0).toFixed(2)
-            }</strong> a favor de <strong>{remesaAPagar?.beneficiario_nombre}</strong> mediante <strong>{formaPago}</strong>?
-          </p>
-        </CModalBody>
-        <CModalFooter>
-          <CButton color="secondary" onClick={() => setModalConfirmacionVisible(false)} disabled={procesandoPago}>
-            Cancelar
-          </CButton>
-          <CButton color="success" onClick={ejecutarPago} disabled={procesandoPago}>
-            {procesandoPago ? <><CSpinner size="sm" className="me-2"/>Ejecutando...</> : 'Sí, Ejecutar Pago'}
-          </CButton>
-        </CModalFooter>
-      </CModal>
-
+      {modalPagarVisible && (
+        <ModalPagarRemesa
+          visible={modalPagarVisible}
+          onClose={() => setModalPagarVisible(false)}
+          onSuccess={handlePaymentSuccess}
+          remesaAPagar={remesaAPagar}
+        />
+      )}
       {modalImprimirVisible && (
         <ModalImprimirTicket
           visible={modalImprimirVisible}

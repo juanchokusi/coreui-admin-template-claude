@@ -7,13 +7,16 @@ CREATE OR REPLACE FUNCTION sp_guardar_remesa(
     p_id_beneficiario bigint,
     p_id_sucursal_origen bigint,
     p_id_sucursal_destino bigint,
-    p_monto NUMERIC,
-    p_comision NUMERIC,
+    p_monto NUMERIC(12,2),
+    p_comision NUMERIC(12,2),
     p_modo_entrega VARCHAR,
+    p_otros_gastos NUMERIC(12,2) DEFAULT 0,
     p_id_cuenta_cliente bigint DEFAULT NULL,
     p_id_billetera_digital bigint DEFAULT NULL,
-    p_observacion VARCHAR DEFAULT NULL,
-    p_moneda VARCHAR DEFAULT 'PEN'
+    p_observacion TEXT DEFAULT NULL,
+    p_moneda VARCHAR DEFAULT 'PEN',
+    p_moneda_pago VARCHAR DEFAULT 'PEN',
+    p_tipo_cambio NUMERIC(10,4) DEFAULT 0.00
 ) RETURNS JSON AS $function$
 DECLARE
     v_empleado bigint;
@@ -29,15 +32,15 @@ BEGIN
     INSERT INTO remesas (
         id_empresa, id_remitente, id_beneficiario, 
         id_sucursal_origen, id_sucursal_destino, 
-        monto, comision, moneda, modo_entrega, 
+        monto, comision, otros_gastos, moneda, moneda_pago, tipo_cambio, modo_entrega, 
         id_cuenta_cliente, id_billetera_digital, 
-        observacion, creado_por
+        observacion, creado_por, fecha_entrega
     ) VALUES (
         v_empresa, p_id_remitente, p_id_beneficiario, 
         p_id_sucursal_origen, p_id_sucursal_destino, 
-        p_monto, p_comision, p_moneda, p_modo_entrega::modo_entrega_remesa, 
+        p_monto, p_comision, p_otros_gastos, p_moneda, p_moneda_pago, p_tipo_cambio, p_modo_entrega::modo_entrega_remesa, 
         p_id_cuenta_cliente, p_id_billetera_digital, 
-        p_observacion, v_empleado
+        p_observacion, v_empleado, NULL
     )
     RETURNING id_remesa, codigo_remesa INTO v_id_remesa, v_codigo_remesa;
 
@@ -108,9 +111,11 @@ CREATE OR REPLACE FUNCTION sp_listar_remesas_dia(
     destino VARCHAR,
     monto NUMERIC(12,2),
     comision NUMERIC(12,2),
+    otros_gastos NUMERIC(12,2),
     registrado_por VARCHAR,
     estado VARCHAR,
     modo_entrega VARCHAR,
+    origen_pago VARCHAR,
     numero_cuenta VARCHAR,
     abreviatura_banco VARCHAR,
     numero_billetera VARCHAR,
@@ -155,9 +160,11 @@ BEGIN
         s_des.nombre::VARCHAR AS destino,
         r.monto,
         r.comision,
+        r.otros_gastos,
         (emp_reg.nombres || ' ' || emp_reg.apellidos)::VARCHAR AS registrado_por,
         r.estado::VARCHAR AS estado,
         r.modo_entrega::VARCHAR AS modo_entrega,
+        r.origen_pago::VARCHAR AS origen_pago,
         COALESCE(cc.numero_cuenta, '-')::VARCHAR AS numero_cuenta,
         COALESCE(b.abreviatura, '-')::VARCHAR AS abreviatura_banco,
         COALESCE(bd.numero_telefono, '-')::VARCHAR AS numero_billetera,
@@ -187,7 +194,11 @@ BEGIN
     LEFT JOIN billeteras_digitales bd ON r.id_billetera_digital = bd.id_billetera_digital
     LEFT JOIN billeteras bi ON bd.id_billetera = bi.id_billetera
     WHERE DATE(r.fecha_creacion) = CURRENT_DATE
-      AND (r.id_sucursal_origen = v_sucursal OR r.id_sucursal_destino = v_sucursal)
+      AND (
+          (v_sucursal != 0 AND r.id_sucursal_origen = v_sucursal)
+          OR 
+          (v_sucursal = 0)
+      )
     ORDER BY r.fecha_creacion DESC;
 END;
 $function$ LANGUAGE plpgsql SECURITY DEFINER;
@@ -308,10 +319,13 @@ CREATE OR REPLACE FUNCTION sp_actualizar_remesa(
     v_sucursal_destino bigint,
     p_monto numeric(12,2),
     p_comision numeric(12,2),
+    p_otros_gastos numeric(12,2),
     p_modo_entrega modo_entrega_remesa,
     p_id_cuenta_cliente bigint,
     p_id_billetera_digital bigint,
-    p_observacion varchar,
+    p_observacion text,
+    p_moneda_pago varchar,
+    p_tipo_cambio numeric(10,4),
     p_datos_pago_edicion text
 ) RETURNS json AS $$
 DECLARE
@@ -343,10 +357,13 @@ BEGIN
         id_sucursal_destino = v_sucursal_destino,
         monto = p_monto,
         comision = p_comision,
+        otros_gastos = p_otros_gastos,
         modo_entrega = p_modo_entrega,
         id_cuenta_cliente = p_id_cuenta_cliente,
         id_billetera_digital = p_id_billetera_digital,
         observacion = p_observacion,
+        moneda_pago = p_moneda_pago,
+        tipo_cambio = p_tipo_cambio,
         datos_pago_edicion = p_datos_pago_edicion,
         updated_at = NOW()
     WHERE id_remesa = p_id_remesa;
@@ -421,7 +438,7 @@ BEGIN
     END IF;
 
     RETURN v_result;
-END;
+-- END;
 $function$ LANGUAGE plpgsql SECURITY DEFINER;
 
 -- ============================================================================
@@ -432,7 +449,7 @@ $function$ LANGUAGE plpgsql SECURITY DEFINER;
 CREATE OR REPLACE FUNCTION sp_registrar_remesa_fraccionada(
     p_token UUID,
     p_id_remitente BIGINT,
-    p_id_beneficiario BIGINT,
+    -- p_id_beneficiario BIGINT,
     p_id_sucursal_origen BIGINT,
     p_id_sucursal_destino BIGINT,
     p_monto NUMERIC,
@@ -588,6 +605,10 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 
 -- ============================================================================
 -- Función para listar remesas por filtros (fechas, sucursal, empresa)
+-- Para Operadores Comunes (v_sucursal != 0): El sistema ignorará cualquier filtro e impondrá a nivel de base de datos que solo se listen las remesas donde el id_sucursal_origen sea idéntico al de su sesión. Es imposible que vean giros de otras sucursales.
+-- Para Administradores (v_sucursal = 0):
+-- Si envía una sucursal específica (p_id_sucursal = 5), solo verá las remesas que se emitieron en esa sucursal.
+-- Si no envía nada, o envía 0 (selecciona "Todas"), podrá ver las remesas emitidas desde todas las sucursales.
 -- ============================================================================
 CREATE OR REPLACE FUNCTION sp_listar_remesas_filtros(
     p_token UUID,
@@ -613,9 +634,11 @@ CREATE OR REPLACE FUNCTION sp_listar_remesas_filtros(
     destino VARCHAR,
     monto NUMERIC(12,2),
     comision NUMERIC(12,2),
+    otros_gastos NUMERIC(12,2),
     registrado_por VARCHAR,
     estado VARCHAR,
     modo_entrega VARCHAR,
+    origen_pago VARCHAR,
     numero_cuenta VARCHAR,
     abreviatura_banco VARCHAR,
     numero_billetera VARCHAR,
@@ -636,10 +659,14 @@ CREATE OR REPLACE FUNCTION sp_listar_remesas_filtros(
 DECLARE
     v_empleado bigint;
     v_sucursal bigint;
+    v_empresa bigint;
 BEGIN
     -- Validar sesión y obtener empleado y sucursal
     SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal 
     FROM fn_validar_token(p_token) f;
+    
+    -- Obtener la empresa del empleado
+    SELECT e.id_empresa INTO v_empresa FROM empleados e WHERE e.id_empleado = v_empleado;
     
     RETURN QUERY
     SELECT 
@@ -660,9 +687,11 @@ BEGIN
         s_des.nombre::VARCHAR AS destino,
         r.monto,
         r.comision,
+        r.otros_gastos,
         (emp_reg.nombres || ' ' || emp_reg.apellidos)::VARCHAR AS registrado_por,
         r.estado::VARCHAR AS estado,
         r.modo_entrega::VARCHAR AS modo_entrega,
+        r.origen_pago::VARCHAR AS origen_pago,
         COALESCE(cc.numero_cuenta, '-')::VARCHAR AS numero_cuenta,
         COALESCE(b.abreviatura, '-')::VARCHAR AS abreviatura_banco,
         COALESCE(bd.numero_telefono, '-')::VARCHAR AS numero_billetera,
@@ -693,15 +722,18 @@ BEGIN
     LEFT JOIN billeteras bi ON bd.id_billetera = bi.id_billetera
     WHERE (p_fecha_inicio IS NULL OR DATE(r.fecha_creacion) >= p_fecha_inicio)
       AND (p_fecha_fin IS NULL OR DATE(r.fecha_creacion) <= p_fecha_fin)
-      AND (p_id_sucursal IS NULL OR r.id_sucursal_origen = p_id_sucursal OR r.id_sucursal_destino = p_id_sucursal)
-      AND (p_id_empresa IS NULL OR r.id_empresa = p_id_empresa)
-      AND (p_id_sucursal IS NOT NULL OR (r.id_sucursal_origen = v_sucursal OR r.id_sucursal_destino = v_sucursal))
+      AND (r.id_empresa = COALESCE(p_id_empresa, v_empresa))
+      AND (
+          (v_sucursal != 0 AND r.id_sucursal_origen = v_sucursal)
+          OR 
+          (v_sucursal = 0 AND (p_id_sucursal IS NULL OR p_id_sucursal = 0 OR r.id_sucursal_origen = p_id_sucursal))
+      )
     ORDER BY r.fecha_creacion DESC;
 END;
 $function$ LANGUAGE plpgsql SECURITY DEFINER;
 
 -- ============================================================================
--- Función para listar remesas pendientes por sucursal de origen o destino
+-- Función para listar remesas pendientes por sucursal destino
 -- ============================================================================
 CREATE OR REPLACE FUNCTION sp_listar_remesas_pendientes(
     p_token UUID,
@@ -725,9 +757,11 @@ CREATE OR REPLACE FUNCTION sp_listar_remesas_pendientes(
     destino VARCHAR,
     monto NUMERIC(12,2),
     comision NUMERIC(12,2),
+    otros_gastos NUMERIC(12,2),
     registrado_por VARCHAR,
     estado VARCHAR,
     modo_entrega VARCHAR,
+    origen_pago VARCHAR,
     numero_cuenta VARCHAR,
     abreviatura_banco VARCHAR,
     numero_billetera VARCHAR,
@@ -748,10 +782,14 @@ CREATE OR REPLACE FUNCTION sp_listar_remesas_pendientes(
 DECLARE
     v_empleado bigint;
     v_sucursal bigint;
+    v_empresa bigint;
 BEGIN
     -- Validar sesión y obtener empleado y sucursal
-    SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal 
+    SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal
     FROM fn_validar_token(p_token) f;
+
+    -- Obtener la empresa del empleado
+    SELECT e.id_empresa INTO v_empresa FROM empleados e WHERE e.id_empleado = v_empleado;
     
     RETURN QUERY
     SELECT 
@@ -772,9 +810,11 @@ BEGIN
         s_des.nombre::VARCHAR AS destino,
         r.monto,
         r.comision,
+        r.otros_gastos,
         (emp_reg.nombres || ' ' || emp_reg.apellidos)::VARCHAR AS registrado_por,
         r.estado::VARCHAR AS estado,
         r.modo_entrega::VARCHAR AS modo_entrega,
+        r.origen_pago::VARCHAR AS origen_pago,
         COALESCE(cc.numero_cuenta, '-')::VARCHAR AS numero_cuenta,
         COALESCE(b.abreviatura, '-')::VARCHAR AS abreviatura_banco,
         COALESCE(bd.numero_telefono, '-')::VARCHAR AS numero_billetera,
@@ -804,8 +844,179 @@ BEGIN
     LEFT JOIN billeteras_digitales bd ON r.id_billetera_digital = bd.id_billetera_digital
     LEFT JOIN billeteras bi ON bd.id_billetera = bi.id_billetera
     WHERE (r.estado = 'REGISTRADA' OR r.estado = 'COBRADA_PARCIALMENTE')
-      AND (p_id_sucursal IS NULL OR r.id_sucursal_destino = p_id_sucursal OR r.id_sucursal_destino = 0)
-      AND (p_id_empresa IS NULL OR r.id_empresa = p_id_empresa)
+      AND (r.id_empresa = COALESCE(p_id_empresa, v_empresa))
+      AND (
+          (v_sucursal != 0 AND (r.id_sucursal_destino = v_sucursal OR r.id_sucursal_destino = 0))
+          OR 
+          (v_sucursal = 0 AND (p_id_sucursal IS NULL OR p_id_sucursal = 0 OR r.id_sucursal_destino = p_id_sucursal OR r.id_sucursal_destino = 0))
+      )
     ORDER BY r.fecha_creacion DESC;
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- Función para liquidar/pagar una remesa en EFECTIVO (Caja)
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_pagar_remesa_efectivo(
+    p_token UUID,
+    p_id_remesa BIGINT,
+    p_id_caja BIGINT
+) RETURNS JSON AS $function$
+DECLARE
+    v_empleado BIGINT;
+    v_sucursal BIGINT;
+    v_remesa RECORD;
+    v_tipo_transaccion BIGINT;
+    v_monto_salida NUMERIC(12,2);
+BEGIN
+    -- 1. Validar sesión
+    SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal 
+    FROM fn_validar_token(p_token) f;
+
+    -- 2. Validar remesa
+    SELECT * INTO v_remesa FROM remesas WHERE id_remesa = p_id_remesa;
+    IF NOT FOUND THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Remesa no encontrada.');
+    END IF;
+    IF v_remesa.estado = 'COBRADA' THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'La remesa ya se encuentra cobrada.');
+    END IF;
+    IF v_remesa.estado = 'ANULADA' THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'La remesa está anulada.');
+    END IF;
+
+    -- 3. Calcular monto final a pagar
+    IF v_remesa.moneda = v_remesa.moneda_pago THEN
+        v_monto_salida := v_remesa.monto;
+    ELSE
+        v_monto_salida := v_remesa.monto * v_remesa.tipo_cambio;
+    END IF;
+
+    -- 4. Registrar en caja
+    IF p_id_caja IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Debe especificar una caja para el pago en efectivo.');
+    END IF;
+
+    SELECT id_tipo_transaccion INTO v_tipo_transaccion FROM tipos_transaccion WHERE nombre ILIKE '%PAGO REMESA%' LIMIT 1;
+    IF v_tipo_transaccion IS NULL THEN
+        INSERT INTO tipos_transaccion (nombre, modulo_aplica, naturaleza, impacto_saldo, activo, created_by)
+        VALUES ('PAGO REMESA', 'CAJA', 'EGRESO', 'RESTA', true, v_empleado)
+        RETURNING id_tipo_transaccion INTO v_tipo_transaccion;
+    END IF;
+
+    INSERT INTO movimientos_caja (
+        id_caja, id_tipo_transaccion, naturaleza, medio, monto, categoria, descripcion, responsable, created_by
+    ) VALUES (
+        p_id_caja, v_tipo_transaccion, 'EGRESO', 'EFECTIVO', v_monto_salida, 
+        'PAGO_REMESA', 
+        'Pago de remesa ' || v_remesa.codigo_remesa,
+        (SELECT CONCAT(nombres, ' ', apellidos) FROM empleados WHERE id_empleado = v_empleado),
+        v_empleado
+    );
+
+    -- 5. Actualizar la remesa a COBRADA
+    UPDATE remesas 
+    SET estado = 'COBRADA', 
+        id_sucursal_entrega = v_sucursal, 
+        entregado_por = v_empleado, 
+        fecha_entrega = NOW(), 
+        updated_at = NOW(),
+        origen_pago = 'EFECTIVO'
+    WHERE id_remesa = p_id_remesa;
+
+    RETURN json_build_object('exito', true, 'mensaje', 'Giro pagado en efectivo correctamente.', 'monto_pagado', v_monto_salida);
+EXCEPTION WHEN OTHERS THEN
+    RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- Función para liquidar/pagar una remesa vía ASOCIADO (Cuenta Empresa)
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_pagar_remesa_asociado(
+    p_token UUID,
+    p_id_remesa BIGINT,
+    p_id_cuenta_empresa BIGINT,
+    p_nro_operacion VARCHAR
+) RETURNS JSON AS $function$
+DECLARE
+    v_empleado BIGINT;
+    v_sucursal BIGINT;
+    v_empresa BIGINT;
+    v_remesa RECORD;
+    v_tipo_transaccion BIGINT;
+    v_monto_salida NUMERIC(12,2);
+    v_cuenta_empresa RECORD;
+BEGIN
+    -- 1. Validar sesión
+    SELECT f.id_empleado, f.id_sucursal, f.id_empresa INTO v_empleado, v_sucursal, v_empresa 
+    FROM fn_validar_token(p_token) f;
+
+    -- 2. Validar remesa
+    SELECT * INTO v_remesa FROM remesas WHERE id_remesa = p_id_remesa;
+    IF NOT FOUND THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Remesa no encontrada.');
+    END IF;
+    IF v_remesa.estado = 'COBRADA' THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'La remesa ya se encuentra cobrada.');
+    END IF;
+    IF v_remesa.estado = 'ANULADA' THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'La remesa está anulada.');
+    END IF;
+
+    -- 3. Calcular monto final a pagar
+    IF v_remesa.moneda = v_remesa.moneda_pago THEN
+        v_monto_salida := v_remesa.monto;
+    ELSE
+        v_monto_salida := v_remesa.monto * v_remesa.tipo_cambio;
+    END IF;
+
+    -- 4. Procesar pago cuenta empresa
+    IF p_id_cuenta_empresa IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Debe especificar una cuenta de empresa.');
+    END IF;
+
+    SELECT * INTO v_cuenta_empresa FROM cuentas_empresa WHERE id_cuenta_empresa = p_id_cuenta_empresa;
+    IF NOT FOUND THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Cuenta de empresa no encontrada.');
+    END IF;
+
+    SELECT id_tipo_transaccion INTO v_tipo_transaccion FROM tipos_transaccion WHERE nombre = 'PAGO_GIRO_ASOCIADO' LIMIT 1;
+    IF v_tipo_transaccion IS NULL THEN
+        INSERT INTO tipos_transaccion (nombre, modulo_aplica, naturaleza, impacto_saldo, activo, created_by)
+        VALUES ('PAGO_GIRO_ASOCIADO', 'CUENTAS_EMPRESA', 'EGRESO', 'RESTA', true, v_empleado)
+        RETURNING id_tipo_transaccion INTO v_tipo_transaccion;
+    END IF;
+
+    INSERT INTO transacciones_cuenta_empresa (
+        id_cuenta_empresa, id_tipo_transaccion, id_remesa,
+        fecha_tran, nro_operacion, naturaleza, monto_sal,
+        observacion, created_by, id_empresa
+    ) VALUES (
+        p_id_cuenta_empresa, v_tipo_transaccion, p_id_remesa,
+        NOW(), p_nro_operacion, 'EGRESO', v_monto_salida,
+        'Pago de remesa ' || v_remesa.codigo_remesa, v_empleado, v_empresa
+    );
+
+    UPDATE cuentas_empresa
+    SET saldo_actual = saldo_actual - v_monto_salida,
+        updated_at = NOW(),
+        updated_by = v_empleado
+    WHERE id_cuenta_empresa = p_id_cuenta_empresa;
+
+    -- 5. Actualizar la remesa a COBRADA
+    UPDATE remesas 
+    SET estado = 'COBRADA', 
+        id_sucursal_entrega = v_sucursal, 
+        entregado_por = v_empleado, 
+        fecha_entrega = NOW(), 
+        updated_at = NOW(),
+        origen_pago = 'ASOCIADO',
+        nro_operacion = p_nro_operacion
+    WHERE id_remesa = p_id_remesa;
+
+    RETURN json_build_object('exito', true, 'mensaje', 'Giro pagado desde asociado correctamente.', 'monto_pagado', v_monto_salida);
+EXCEPTION WHEN OTHERS THEN
+    RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
 END;
 $function$ LANGUAGE plpgsql SECURITY DEFINER;

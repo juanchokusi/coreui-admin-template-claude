@@ -26,7 +26,7 @@ const TablaRemesasDia = ({ refreshKey, fechaFiltro }) => {
   const [remesaAEditar, setRemesaAEditar] = useState(null)
   const [modalImprimirVisible, setModalImprimirVisible] = useState(false)
   const [remesaAImprimirId, setRemesaAImprimirId] = useState(null)
-  const { token } = useSession()
+  const { token, id_sucursal: sessionBranchId, id_empresa: sessionCompanyId } = useSession()
 
   const clearAlert = () => {
     if (alertConfig.visible) {
@@ -39,7 +39,12 @@ const TablaRemesasDia = ({ refreshKey, fechaFiltro }) => {
       setCargando(true)
       let data = []
       if (fechaFiltro) {
-        data = await remesasService.listarRemesasFiltros(token, { fechaInicio: fechaFiltro, fechaFin: fechaFiltro })
+        data = await remesasService.listarRemesasFiltros(token, { 
+          fechaInicio: fechaFiltro, 
+          fechaFin: fechaFiltro,
+          idSucursal: sessionBranchId,
+          idEmpresa: sessionCompanyId
+        })
       } else {
         data = await remesasService.listarRemesasDelDia(token)
       }
@@ -385,15 +390,23 @@ const TablaRemesasDia = ({ refreshKey, fechaFiltro }) => {
     {
       name: 'Canal Cobro',
       cell: (row) => {
+        let text = 'Efectivo';
         if (row.numero_billetera && row.numero_billetera !== '-') {
           const nombre = row.nombre_billetera !== '-' ? row.nombre_billetera : 'Bill'
-          return <span className="small">{`${nombre}-${row.numero_billetera}`}</span>
-        }
-        if (row.numero_cuenta && row.numero_cuenta !== '-') {
+          text = `${nombre}-${row.numero_billetera}`;
+        } else if (row.numero_cuenta && row.numero_cuenta !== '-') {
           const banco = row.abreviatura_banco !== '-' ? row.abreviatura_banco : 'Cta'
-          return <span className="small">{`${banco}-${row.numero_cuenta}`}</span>
+          text = `${banco}-${row.numero_cuenta}`;
         }
-        return <span className="small">Efectivo</span>
+        
+        return (
+          <div className="d-flex flex-column align-items-start gap-1 my-1">
+            <span className="small">{text}</span>
+            {row.origen_pago && row.origen_pago !== '-' && (
+              <CBadge color="info" shape="rounded-pill">{row.origen_pago}</CBadge>
+            )}
+          </div>
+        )
       },
     },
   ]

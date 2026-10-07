@@ -44,6 +44,9 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
   const [monto, setMonto] = useState('')
   const [comision, setComision] = useState('')
   const [porcentajeComision, setPorcentajeComision] = useState('CUSTOM')
+  const [otrosGastos, setOtrosGastos] = useState('')
+  const [monedaPago, setMonedaPago] = useState('PEN')
+  const [tipoCambio, setTipoCambio] = useState('')
   const [observaciones, setObservaciones] = useState('')
   const [canalCobro, setCanalCobro] = useState('EFECTIVO')
   const [sucursalDestino, setSucursalDestino] = useState('')
@@ -127,6 +130,27 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
     setPorcentajeComision('CUSTOM')
   }
 
+  const handleOtrosGastosChange = (e) => {
+    const rawVal = e.target.value.replace(/\D/g, '')
+    if (rawVal === '') {
+      setOtrosGastos('')
+      return
+    }
+    const numericValue = (parseInt(rawVal, 10) / 100).toFixed(2)
+    setOtrosGastos(numericValue)
+  }
+
+  const handleTipoCambioChange = (e) => {
+    // Allows only digits
+    const rawVal = e.target.value.replace(/\D/g, '')
+    if (rawVal === '') {
+      setTipoCambio('')
+      return
+    }
+    const numericValue = (parseInt(rawVal, 10) / 10000).toFixed(4)
+    setTipoCambio(numericValue)
+  }
+
   const handleSetRemitente = (cliente) => {
     if (beneficiario && cliente && beneficiario.id_cliente === cliente.id_cliente) {
       setMensajeAlerta({ tipo: 'danger', texto: 'El Remitente y el Beneficiario no pueden ser la misma persona.' })
@@ -171,8 +195,20 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
       setMensajeAlerta({ tipo: 'danger', texto: 'La comisión ingresada no es válida. Debe ser un número mayor o igual a 0.' })
       return
     }
+    if (otrosGastos !== '' && (isNaN(Number(otrosGastos)) || Number(otrosGastos) < 0)) {
+      setMensajeAlerta({ tipo: 'danger', texto: 'Los otros gastos deben ser un número válido mayor o igual a 0.' })
+      return
+    }
+    if (tipoCambio !== '' && (isNaN(Number(tipoCambio)) || Number(tipoCambio) < 0)) {
+      setMensajeAlerta({ tipo: 'danger', texto: 'El tipo de cambio debe ser un número válido mayor o igual a 0.' })
+      return
+    }
     if (!sucursalDestino) {
       setMensajeAlerta({ tipo: 'danger', texto: 'Debes seleccionar una sucursal de destino.' })
+      return
+    }
+    if (String(sucursalDestino) === String(SUCURSAL_ORIGEN_ID)) {
+      setMensajeAlerta({ tipo: 'danger', texto: 'La sucursal de destino no puede ser igual a la sucursal de origen.' })
       return
     }
     if (canalCobro === 'CUENTA_BANCARIA' && !idCuentaCliente) {
@@ -257,8 +293,11 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
       id_sucursal_destino: sucursalDestino,
       monto: Number(monto),
       comision: Number(comision),
+      otros_gastos: Number(otrosGastos) || 0,
       modo_entrega: canalCobro,
       observacion: observaciones,
+      moneda_pago: monedaPago,
+      tipo_cambio: Number(tipoCambio) || 0.00,
       id_cuenta_cliente: canalCobro === 'CUENTA_BANCARIA' ? idCuentaCliente : null,
       id_billetera_digital: canalCobro === 'BILLETERA_DIGITAL' ? idBilleteraDigital : null,
     }
@@ -286,6 +325,9 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
       setMonto('')
       setComision('')
       setPorcentajeComision('CUSTOM')
+      setOtrosGastos('')
+      setMonedaPago('PEN')
+      setTipoCambio('')
       setObservaciones('')
 
       if (onGuardadoExitoso) {
@@ -601,6 +643,41 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
         </CCol>
       </CRow>
 
+      <CRow className="mb-2 align-items-end">
+        <CCol xs={4}>
+          <CFormInput
+            type="text"
+            className="fs-5 fw-bold text-danger"
+            label={<span className="small fw-bold">Otros Gastos</span>}
+            placeholder="S/. 0.00"
+            value={formatATM(otrosGastos)}
+            onChange={handleOtrosGastosChange}
+          />
+        </CCol>
+        <CCol xs={4}>
+          <span className="small fw-bold d-block mb-1">Moneda Pago</span>
+          <SelectGenerico
+            value={{ value: monedaPago, label: monedaPago }}
+            onChange={(option) => setMonedaPago(option ? option.value : 'PEN')}
+            options={[
+              { value: 'PEN', label: 'PEN' },
+              { value: 'USD', label: 'USD' }
+            ]}
+          />
+        </CCol>
+        <CCol xs={4}>
+          <CFormInput
+            type="text"
+            className="fs-5 fw-bold text-info"
+            label={<span className="small fw-bold">Tipo Cambio</span>}
+            placeholder="0.0000"
+            value={tipoCambio}
+            onChange={handleTipoCambioChange}
+            disabled={monedaPago === 'PEN'}
+          />
+        </CCol>
+      </CRow>
+
       <CRow className="mb-3">
         <CCol xs={12}>
           <CFormTextarea
@@ -651,11 +728,16 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
           <div className="alert alert-info py-2 mb-0">
             <h6 className="alert-heading text-center mb-0">
               <strong>Total a Cobrar: </strong>
-              <span className="fs-5">S/ {(Number(monto) + Number(comision)).toFixed(2)}</span>
+              <span className="fs-5">S/ {(Number(monto) + Number(comision) + (Number(otrosGastos) || 0)).toFixed(2)}</span>
             </h6>
             <div className="text-center mt-1" style={{ fontSize: '0.75rem' }}>
-              (Monto: S/ {Number(monto).toFixed(2)} + Com.: S/ {Number(comision).toFixed(2)})
+              (Monto: S/ {Number(monto).toFixed(2)} + Com.: S/ {Number(comision).toFixed(2)} + Otros: S/ {(Number(otrosGastos) || 0).toFixed(2)})
             </div>
+            {monedaPago === 'USD' && (
+              <div className="text-center fw-bold mt-1" style={{ fontSize: '0.80rem' }}>
+                Se entregará en USD (T.C.: {Number(tipoCambio || 0).toFixed(4)})
+              </div>
+            )}
           </div>
         </CModalBody>
         <CModalFooter className="py-1">

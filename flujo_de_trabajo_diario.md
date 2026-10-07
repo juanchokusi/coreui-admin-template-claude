@@ -24,3 +24,6 @@ Revisa `.antigravity/execution_plan.md` y la última entrada de `.antigravity/co
 2.2. La tarea prioritaria con la que debemos arrancar hoy.
 
 Quedo a la espera de tu confirmación para proceder con el primer paso.
+
+<!-- ---------------------------------------------------------/ -->
+<!-- Prompt de inicio de sesión (Día siguiente) -->

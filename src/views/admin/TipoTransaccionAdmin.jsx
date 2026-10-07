@@ -26,6 +26,7 @@ import {
   CFormSwitch
 } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
+import { cilPlus, cilSettings, cilPencil } from '@coreui/icons'
 import DataTableGenerico from '../../components/common/DataTableGenerico'
 import { listarTiposTransaccion, guardarTipoTransaccion } from '../../services/tiposTransaccionService'
 import { useSession } from '../../hooks/useSession'

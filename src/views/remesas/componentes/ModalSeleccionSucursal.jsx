@@ -24,12 +24,6 @@ const ModalSeleccionSucursal = ({ visible, setVisible, onSelect }) => {
   const [busqueda, setBusqueda] = useState('')
   const { token } = useSession()
 
-  useEffect(() => {
-    if (visible && token) {
-      cargarSucursales()
-    }
-  }, [visible, token])
-
   const cargarSucursales = async () => {
     setLoading(true)
     setError('')
@@ -42,6 +36,12 @@ const ModalSeleccionSucursal = ({ visible, setVisible, onSelect }) => {
       setLoading(false)
     }
   }
+
+  useEffect(() => {
+    if (visible && token) {
+      cargarSucursales()
+    }
+  }, [visible, token])
 
   const sucursalesFiltradas = sucursales.filter(suc => 
     (suc.nombre && suc.nombre.toLowerCase().includes(busqueda.toLowerCase())) ||

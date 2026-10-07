@@ -37,6 +37,9 @@ const ModalEditarRemesa = ({ visible, onClose, remesa, onUpdateSuccess }) => {
     id_sucursal_destino: '',
     monto: '',
     comision: '',
+    otros_gastos: '',
+    moneda_pago: 'PEN',
+    tipo_cambio: '',
     modo_entrega: '',
     id_cuenta_cliente: '',
     id_billetera_digital: '',
@@ -88,6 +91,9 @@ const ModalEditarRemesa = ({ visible, onClose, remesa, onUpdateSuccess }) => {
           id_sucursal_destino: remesa.id_sucursal_destino || '',
           monto: remesa.monto ? parseFloat(remesa.monto).toFixed(2) : '',
           comision: remesa.comision ? parseFloat(remesa.comision).toFixed(2) : '0.00',
+          otros_gastos: remesa.otros_gastos ? parseFloat(remesa.otros_gastos).toFixed(2) : '0.00',
+          moneda_pago: remesa.moneda_pago || 'PEN',
+          tipo_cambio: remesa.tipo_cambio ? parseFloat(remesa.tipo_cambio).toFixed(4) : '',
           modo_entrega: remesa.modo_entrega || 'EFECTIVO',
           id_cuenta_cliente: remesa.id_cuenta_cliente || '',
           id_billetera_digital: remesa.id_billetera_digital || '',
@@ -179,6 +185,9 @@ const ModalEditarRemesa = ({ visible, onClose, remesa, onUpdateSuccess }) => {
     comparar('id_sucursal_destino', 'Sucursal Destino', remesa.id_sucursal_destino, sucursalFinal)
     comparar('monto', 'Monto', remesa.monto, formData.monto)
     comparar('comision', 'Comisión', remesa.comision, formData.comision)
+    comparar('otros_gastos', 'Otros Gastos', remesa.otros_gastos, formData.otros_gastos)
+    comparar('moneda_pago', 'Moneda Pago', remesa.moneda_pago, formData.moneda_pago)
+    comparar('tipo_cambio', 'Tipo Cambio', remesa.tipo_cambio, formData.tipo_cambio)
     comparar('modo_entrega', 'Modo Entrega', remesa.modo_entrega, modoEntregaFinal)
     comparar('id_cuenta_cliente', 'Cuenta Bancaria ID', remesa.id_cuenta_cliente, cuentaFinal)
     comparar('id_billetera_digital', 'Billetera Digital ID', remesa.id_billetera_digital, billeteraFinal)
@@ -193,6 +202,12 @@ const ModalEditarRemesa = ({ visible, onClose, remesa, onUpdateSuccess }) => {
     // a petición del usuario. Si no hay cuenta ni original, se pasará nulo.    
     if (!sucursalFinal) {
       setAlerta({ visible: true, color: 'warning', mensaje: 'Debe seleccionar una sucursal destino.' })
+      return
+    }
+
+    const sucursalOrigen = remesa.id_sucursal_origen || sessionBranchId;
+    if (String(sucursalFinal) === String(sucursalOrigen)) {
+      setAlerta({ visible: true, color: 'warning', mensaje: 'La sucursal de destino no puede ser igual a la sucursal de origen.' })
       return
     }
 
@@ -217,6 +232,9 @@ const ModalEditarRemesa = ({ visible, onClose, remesa, onUpdateSuccess }) => {
         id_sucursal_destino: parseInt(formData.id_sucursal_destino || remesa.id_sucursal_destino, 10),
         monto: parseFloat(formData.monto),
         comision: parseFloat(formData.comision),
+        otros_gastos: parseFloat(formData.otros_gastos || 0),
+        moneda_pago: formData.moneda_pago || 'PEN',
+        tipo_cambio: formData.tipo_cambio ? parseFloat(formData.tipo_cambio) : null,
         modo_entrega: formData.modo_entrega || remesa.modo_entrega,
         id_cuenta_cliente: ((formData.modo_entrega || remesa.modo_entrega) === 'CUENTA_BANCARIA' && (formData.id_cuenta_cliente || remesa.id_cuenta_cliente)) ? parseInt((formData.id_cuenta_cliente || remesa.id_cuenta_cliente), 10) : null,
         id_billetera_digital: ((formData.modo_entrega || remesa.modo_entrega) === 'BILLETERA_DIGITAL' && (formData.id_billetera_digital || remesa.id_billetera_digital)) ? parseInt((formData.id_billetera_digital || remesa.id_billetera_digital), 10) : null,
@@ -293,7 +311,7 @@ const ModalEditarRemesa = ({ visible, onClose, remesa, onUpdateSuccess }) => {
               </CRow>
 
               <CRow className="mb-3">
-                <CCol md={6}>
+                <CCol md={4}>
                   <CFormInput
                     label="Monto"
                     type="number"
@@ -301,11 +319,11 @@ const ModalEditarRemesa = ({ visible, onClose, remesa, onUpdateSuccess }) => {
                     value={formData.monto}
                     onChange={handleChange}
                     onBlur={handleBlur}
-                    className="text-end"
+                    className="text-end fw-bold"
                     disabled={remesa?.estado !== 'REGISTRADA'}
                   />
                 </CCol>
-                <CCol md={6}>
+                <CCol md={4}>
                   <CFormInput
                     label="Comisión"
                     type="number"
@@ -315,6 +333,48 @@ const ModalEditarRemesa = ({ visible, onClose, remesa, onUpdateSuccess }) => {
                     onBlur={handleBlur}
                     className="text-end"
                     disabled={remesa?.estado !== 'REGISTRADA'}
+                  />
+                </CCol>
+                <CCol md={4}>
+                  <CFormInput
+                    label="Otros Gastos"
+                    type="number"
+                    name="otros_gastos"
+                    value={formData.otros_gastos}
+                    onChange={handleChange}
+                    onBlur={handleBlur}
+                    className="text-end text-danger"
+                    disabled={remesa?.estado !== 'REGISTRADA'}
+                  />
+                </CCol>
+              </CRow>
+              
+              <CRow className="mb-3">
+                <CCol md={6}>
+                  <CFormSelect
+                    label="Moneda Pago"
+                    name="moneda_pago"
+                    value={formData.moneda_pago}
+                    onChange={handleChange}
+                    disabled={remesa?.estado !== 'REGISTRADA'}
+                  >
+                    <option value="PEN">PEN</option>
+                    <option value="USD">USD</option>
+                  </CFormSelect>
+                </CCol>
+                <CCol md={6}>
+                  <CFormInput
+                    label="Tipo Cambio"
+                    type="number"
+                    name="tipo_cambio"
+                    value={formData.tipo_cambio}
+                    onChange={handleChange}
+                    onBlur={(e) => {
+                       const v = e.target.value;
+                       if(v && !isNaN(v)) setFormData(p => ({...p, tipo_cambio: parseFloat(v).toFixed(4)}))
+                    }}
+                    className="text-end"
+                    disabled={remesa?.estado !== 'REGISTRADA' || formData.moneda_pago === 'PEN'}
                   />
                 </CCol>
               </CRow>

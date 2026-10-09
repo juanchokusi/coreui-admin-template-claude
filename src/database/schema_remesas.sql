@@ -30,7 +30,7 @@ create type estado_asignacion as enum ('ACTIVO','INACTIVO');
 create type estado_remesa as enum ('REGISTRADA','COBRADA_PARCIALMENTE','COBRADA','ANULADA');
 create type estado_transaccion as enum ('ACTIVO','ANULADO');
 create type estado_general as enum ('ACTIVO','ANULADO');
-create type tipo_arqueo as enum ('CUADRE_CIEGO', 'CIERRE_TURNO');
+create type tipo_arqueo as enum ('CUADRE_CIEGO', 'CIERRE_TURNO', 'APERTURA_TURNO');
 create type estado_fraccion as enum ('PENDIENTE', 'PAGADA');
 
 -- ----------------------------------------------------------------------------
@@ -158,16 +158,27 @@ comment on table cajas is 'Registro de apertura y cierre de caja diario operado 
 create table movimientos_caja (
     id_movimiento_caja  bigint generated always as identity primary key,
     id_caja             bigint not null references cajas(id_caja),
+    id_concepto         bigint, -- FK agregado al final del script
     id_tipo_transaccion bigint references tipos_transaccion(id_tipo_transaccion),
-    id_remesa           bigint references remesas(id_remesa),
-    naturaleza          naturaleza_movimiento not null,
+    id_remesa           bigint, -- FK agregado al final del script
+    id_transaccion_cuenta bigint, -- FK agregado al final del script
+    id_transaccion_agente bigint, -- FK agregado al final del script
     medio               medio_movimiento_caja not null,
-    monto               numeric(12,2) not null check (monto > 0),
-    categoria           varchar(100), /*explicacion  */
+    monto_ingreso       numeric(12,2),
+    monto_salida        numeric(12,2),
     descripcion         text, /*explicacion*/
     responsable         varchar(50) not null, /*nombre del responsable*/
+    estado              estado_transaccion not null default 'ACTIVO',
     created_by          bigint references empleados(id_empleado),
-    created_at          timestamp not null default now()
+    created_at          timestamp not null default now(),
+
+    constraint chk_origen_exclusivo check (
+        num_nonnulls(id_transaccion_cuenta, id_transaccion_agente) <= 1
+    ),
+    constraint chk_montos_excluyentes check (
+        num_nonnulls(monto_ingreso, monto_salida) = 1 AND 
+        (monto_ingreso > 0 OR monto_salida > 0)
+    )
 );
 comment on table movimientos_caja is 'Detalle de cada ingreso o egreso de dinero (en efectivo o cuenta) asociado a una caja diaria.';
 
@@ -199,6 +210,20 @@ create table detalle_arqueo (
     updated_at              timestamp not null default now()
 );
 comment on table detalle_arqueo is 'Desglose del arqueo: cuántos billetes/monedas de cada denominación se contaron.';
+
+-- ----------------------------------------------------------------------------
+-- 4.2) Catálogo de Conceptos de Caja
+-- ----------------------------------------------------------------------------
+create table conceptos (
+    id_concepto bigint generated always as identity primary key,
+    nombre      varchar(100) not null unique,
+    naturaleza  naturaleza_movimiento not null,
+    activo      boolean not null default true,
+    created_at  timestamp not null default now(),
+    updated_at  timestamp not null default now()
+);
+
+comment on table conceptos is 'Catálogo de conceptos para clasificar los movimientos de ingresos y egresos de la caja.';
 
 -- ----------------------------------------------------------------------------
 -- 5) MÓDULO DE CUENTAS EMPRESA (ASOCIADOS)
@@ -623,4 +648,7 @@ ADD CONSTRAINT cuentas_empresa_numero_cuenta_key UNIQUE (numero_cuenta);
 -- 2. AJUSTES DE RELACIONES POST-CREACIÓN (Para evitar dependencias circulares)
 -- ==============================================================================
 ALTER TABLE movimientos_caja 
-ADD COLUMN id_remesa bigint references remesas(id_remesa); /* Enlaza directo el movimiento de efectivo con la remesa pagada para trazabilidad */
+    ADD CONSTRAINT fk_mov_caja_concepto FOREIGN KEY (id_concepto) REFERENCES conceptos(id_concepto),
+    ADD CONSTRAINT fk_mov_caja_remesa FOREIGN KEY (id_remesa) REFERENCES remesas(id_remesa),
+    ADD CONSTRAINT fk_mov_caja_trans_cuenta FOREIGN KEY (id_transaccion_cuenta) REFERENCES transacciones_cuenta_empresa(id_transaccion_cuenta),
+    ADD CONSTRAINT fk_mov_caja_trans_agente FOREIGN KEY (id_transaccion_agente) REFERENCES transacciones_agente(id_transaccion_agente);

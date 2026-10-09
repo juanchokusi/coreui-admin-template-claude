@@ -1,6 +1,19 @@
 # Registro de Contexto Diario
 
-## [2026-10-05] (Sesión Actual)
+## [2026-10-08] (Sesión Actual)
+- **Cambios implementados**:
+  - Se modificó `schema_remesas.sql` agregando `APERTURA_TURNO` al enum `tipo_arqueo`.
+  - Se crearon funciones `fn_obtener_ultimo_saldo_agente` y `fn_obtener_ultimo_saldo_cuenta` en SQL para el arrastre de saldos.
+  - Se creó y completó el layout de `AperturaCaja.jsx` con el estado `denominaciones` y el cálculo automático de `totalArqueo`.
+- **Decisiones técnicas/arquitectónicas**:
+  - Se utilizó un único estado `denominaciones` (objeto) para manejar múltiples inputs de forma dinámica usando `[name]: value`, reduciendo redundancia.
+  - El cálculo del total se hace de forma "derivada" en cada render, sin requerir un estado separado para el total, evitando desfases.
+- **Bloqueos/Advertencias**:
+  - Ninguno. La interfaz ya muestra el totalizador sumando billetes y monedas.
+- **Punto de partida exacto para mañana**:
+  - Iniciar la **Fase 4**: Conectar el formulario de Apertura de Caja con Supabase para registrar el arqueo en BD, validando discrepancias con el cierre del día anterior.
+
+## [2026-10-05] (Sesión Anterior)
 ### Resumen Arquitectónico (Guía para SPs y Frontend)
 
 **1. Desacoplamiento de Cuentas Empresa (`transacciones_cuenta_empresa`)**

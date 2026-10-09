@@ -517,92 +517,6 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
-
--- Pagar una fracción específica
-CREATE OR REPLACE FUNCTION sp_pagar_fraccion_remesa(
-    p_id_remesa BIGINT,
-    p_id_fraccion BIGINT,
-    p_token UUID,
-    p_id_caja BIGINT
-
-
-) RETURNS VOID AS $$
-DECLARE
-    v_monto_fraccion NUMERIC;
-    v_estado_fraccion VARCHAR;
-    v_pendientes INTEGER;
-    v_id_movimiento_caja BIGINT;
-    v_tipo_transaccion BIGINT;
-    v_remesa RECORD;
-    v_empleado BIGINT;
-    v_sucursal BIGINT;
-BEGIN
-    -- Validar sesión
-    IF p_token IS NOT NULL THEN
-        SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal 
-        FROM fn_validar_token(p_token) f;
-    END IF;
-
-    -- 1. Validar fracción
-    SELECT monto, estado::VARCHAR INTO v_monto_fraccion, v_estado_fraccion
-    FROM remesas_fracciones 
-    WHERE id_fraccion = p_id_fraccion AND id_remesa = p_id_remesa;
-
-    IF NOT FOUND THEN
-        RAISE EXCEPTION 'Fracción no encontrada.';
-    END IF;
-
-    IF v_estado_fraccion = 'PAGADA' THEN
-        RAISE EXCEPTION 'Esta fracción ya ha sido pagada.';
-    END IF;
-
-    -- Datos de la remesa principal
-    SELECT * INTO v_remesa FROM remesas WHERE id_remesa = p_id_remesa;
-    
-    IF v_remesa.estado = 'ANULADA' THEN
-        RAISE EXCEPTION 'La remesa ha sido anulada, no se puede cobrar.';
-    END IF;
-
-    -- 2. Registrar el movimiento de caja (Salida)
-    -- Asumiendo que el ID del tipo_transaccion para PAGO_REMESA existe. 
-    SELECT id_tipo_transaccion INTO v_tipo_transaccion FROM tipos_transaccion WHERE nombre ILIKE '%PAGO REMESA%' LIMIT 1;
-    
-    IF v_tipo_transaccion IS NULL THEN
-        RAISE EXCEPTION 'No se encontró el tipo de transacción para PAGO REMESA.';
-    END IF;
-
-    INSERT INTO movimientos_caja (
-        id_caja, id_tipo_transaccion, naturaleza, medio, monto, categoria, descripcion, responsable, created_by
-    ) VALUES (
-        p_id_caja, v_tipo_transaccion, 'EGRESO', 'EFECTIVO', v_monto_fraccion, 
-        'PAGO_FRACCION_REMESA', 
-        'Pago de fracción ' || p_id_fraccion || ' de la remesa ' || v_remesa.codigo_remesa,
-        (SELECT CONCAT(nombres, ' ', apellidos) FROM empleados WHERE id_empleado = v_empleado),
-        v_empleado
-    ) RETURNING id_movimiento_caja INTO v_id_movimiento_caja;
-
-    -- 3. Actualizar la fracción
-    UPDATE remesas_fracciones
-    SET estado = 'PAGADA', id_movimiento_caja_pago = v_id_movimiento_caja, fecha_pago = NOW(), updated_at = NOW()
-    WHERE id_fraccion = p_id_fraccion;
-
-    -- 4. Evaluar estado de la remesa madre
-    SELECT COUNT(*) INTO v_pendientes 
-    FROM remesas_fracciones 
-    WHERE id_remesa = p_id_remesa AND estado = 'PENDIENTE';
-
-    IF v_pendientes > 0 THEN
-        UPDATE remesas 
-        SET estado = 'COBRADA_PARCIALMENTE', id_sucursal_entrega = v_sucursal, entregado_por = v_empleado, updated_at = NOW()
-        WHERE id_remesa = p_id_remesa;
-    ELSE
-        UPDATE remesas 
-        SET estado = 'COBRADA', id_sucursal_entrega = v_sucursal, entregado_por = v_empleado, fecha_entrega = NOW(), updated_at = NOW()
-        WHERE id_remesa = p_id_remesa;
-    END IF;
-END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
-
 -- ============================================================================
 -- Función para listar remesas por filtros (fechas, sucursal, empresa)
 -- Para Operadores Comunes (v_sucursal != 0): El sistema ignorará cualquier filtro e impondrá a nivel de base de datos que solo se listen las remesas donde el id_sucursal_origen sea idéntico al de su sesión. Es imposible que vean giros de otras sucursales.
@@ -843,7 +757,7 @@ BEGIN
     LEFT JOIN bancos b ON cc.id_banco = b.id_banco
     LEFT JOIN billeteras_digitales bd ON r.id_billetera_digital = bd.id_billetera_digital
     LEFT JOIN billeteras bi ON bd.id_billetera = bi.id_billetera
-    WHERE (r.estado = 'REGISTRADA' OR r.estado = 'COBRADA_PARCIALMENTE')
+    WHERE (r.estado = 'REGISTRADA' OR r.estado = 'COBRADA_PARCIALMENTE' OR (r.estado = 'COBRADA' AND DATE(r.fecha_entrega) = CURRENT_DATE))
       AND (r.id_empresa = COALESCE(p_id_empresa, v_empresa))
       AND (
           (v_sucursal != 0 AND (r.id_sucursal_destino = v_sucursal OR r.id_sucursal_destino = 0))
@@ -855,19 +769,113 @@ END;
 $function$ LANGUAGE plpgsql SECURITY DEFINER;
 
 -- ============================================================================
+-- -- Pagar una fracción específica
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_pagar_fraccion_remesa_efectivo(
+    p_id_remesa BIGINT,
+    p_id_fraccion BIGINT,
+    p_token UUID,
+    p_id_sucursal BIGINT DEFAULT NULL,
+    p_forma_pago VARCHAR DEFAULT NULL,
+    p_id_cuenta_empresa BIGINT DEFAULT NULL
+) RETURNS JSON AS $$
+DECLARE
+    v_monto_fraccion NUMERIC(12,2);
+    v_estado_fraccion VARCHAR;
+    v_pendientes INTEGER;
+    v_id_movimiento_caja BIGINT;
+    v_remesa RECORD;
+    v_empleado BIGINT;
+    v_sucursal BIGINT;
+    v_id_caja_activa BIGINT;
+BEGIN
+    -- Validar sesión
+    IF p_token IS NOT NULL THEN
+        SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal 
+        FROM fn_validar_token(p_token) f;
+    END IF;
+
+    -- 1. Validar fracción
+    SELECT monto, estado::VARCHAR INTO v_monto_fraccion, v_estado_fraccion
+    FROM remesas_fracciones 
+    WHERE id_fraccion = p_id_fraccion AND id_remesa = p_id_remesa;
+
+    IF NOT FOUND THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Fracción no encontrada.');
+    END IF;
+
+    IF v_estado_fraccion = 'PAGADA' THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Esta fracción ya ha sido pagada.');
+    END IF;
+
+    -- Datos de la remesa principal
+    SELECT * INTO v_remesa FROM remesas WHERE id_remesa = p_id_remesa;
+    
+    IF v_remesa.estado = 'ANULADA' THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'La remesa ha sido anulada, no se puede cobrar.');
+    END IF;
+
+    -- 2. Registrar el movimiento de caja (Salida) solo si es en Efectivo
+    IF p_forma_pago = 'Efectivo' OR p_forma_pago = 'Efectivo-Sucursal' OR p_forma_pago = 'Desde Agente' THEN
+        -- Buscar caja abierta
+        SELECT id_caja INTO v_id_caja_activa
+        FROM cajas
+        WHERE id_empleado = v_empleado AND id_sucursal = v_sucursal AND estado = 'ABIERTA'
+        LIMIT 1;
+
+        IF v_id_caja_activa IS NULL THEN
+            RETURN json_build_object('exito', false, 'mensaje', 'Debe tener una caja abierta para realizar el pago en efectivo.');
+        END IF;
+
+        INSERT INTO movimientos_caja (
+            id_caja, id_concepto, medio, monto_ingreso, monto_salida, 
+            descripcion, responsable, created_by, id_remesa
+        ) VALUES (
+            v_id_caja_activa, 17, 'EFECTIVO', NULL, v_monto_fraccion, 
+            'Pago de fracción ' || p_id_fraccion || ' de la remesa ' || v_remesa.codigo_remesa,
+            'SISTEMA',
+            v_empleado, p_id_remesa
+        ) RETURNING id_movimiento_caja INTO v_id_movimiento_caja;
+    END IF;
+
+    -- 3. Actualizar la fracción
+    UPDATE remesas_fracciones
+    SET estado = 'PAGADA', id_movimiento_caja_pago = v_id_movimiento_caja, fecha_pago = NOW(), updated_at = NOW()
+    WHERE id_fraccion = p_id_fraccion;
+
+    -- 4. Evaluar estado de la remesa madre
+    SELECT COUNT(*) INTO v_pendientes 
+    FROM remesas_fracciones 
+    WHERE id_remesa = p_id_remesa AND estado = 'PENDIENTE';
+
+    IF v_pendientes > 0 THEN
+        UPDATE remesas 
+        SET estado = 'COBRADA_PARCIALMENTE', id_sucursal_entrega = v_sucursal, entregado_por = v_empleado, updated_at = NOW()
+        WHERE id_remesa = p_id_remesa;
+    ELSE
+        UPDATE remesas 
+        SET estado = 'COBRADA', id_sucursal_entrega = v_sucursal, entregado_por = v_empleado, fecha_entrega = NOW(), updated_at = NOW()
+        WHERE id_remesa = p_id_remesa;
+    END IF;
+    
+    RETURN json_build_object('exito', true, 'mensaje', 'Fracción pagada correctamente.');
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
 -- Función para liquidar/pagar una remesa en EFECTIVO (Caja)
 -- ============================================================================
 CREATE OR REPLACE FUNCTION sp_pagar_remesa_efectivo(
     p_token UUID,
     p_id_remesa BIGINT,
-    p_id_caja BIGINT
+    p_id_caja BIGINT DEFAULT NULL
 ) RETURNS JSON AS $function$
 DECLARE
     v_empleado BIGINT;
     v_sucursal BIGINT;
     v_remesa RECORD;
-    v_tipo_transaccion BIGINT;
     v_monto_salida NUMERIC(12,2);
+    v_id_caja_activa BIGINT;
 BEGIN
     -- 1. Validar sesión
     SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal 
@@ -893,25 +901,22 @@ BEGIN
     END IF;
 
     -- 4. Registrar en caja
-    IF p_id_caja IS NULL THEN
-        RETURN json_build_object('exito', false, 'mensaje', 'Debe especificar una caja para el pago en efectivo.');
-    END IF;
+    SELECT id_caja INTO v_id_caja_activa
+    FROM cajas
+    WHERE id_empleado = v_empleado AND id_sucursal = v_sucursal AND estado = 'ABIERTA'
+    LIMIT 1;
 
-    SELECT id_tipo_transaccion INTO v_tipo_transaccion FROM tipos_transaccion WHERE nombre ILIKE '%PAGO REMESA%' LIMIT 1;
-    IF v_tipo_transaccion IS NULL THEN
-        INSERT INTO tipos_transaccion (nombre, modulo_aplica, naturaleza, impacto_saldo, activo, created_by)
-        VALUES ('PAGO REMESA', 'CAJA', 'EGRESO', 'RESTA', true, v_empleado)
-        RETURNING id_tipo_transaccion INTO v_tipo_transaccion;
+    IF v_id_caja_activa IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Debe tener una caja abierta para realizar el pago en efectivo.');
     END IF;
 
     INSERT INTO movimientos_caja (
-        id_caja, id_tipo_transaccion, naturaleza, medio, monto, categoria, descripcion, responsable, created_by
+        id_caja, id_concepto, medio, monto_ingreso, monto_salida, descripcion, responsable, created_by, id_remesa
     ) VALUES (
-        p_id_caja, v_tipo_transaccion, 'EGRESO', 'EFECTIVO', v_monto_salida, 
-        'PAGO_REMESA', 
+        v_id_caja_activa, 17, 'EFECTIVO', NULL, v_monto_salida, 
         'Pago de remesa ' || v_remesa.codigo_remesa,
-        (SELECT CONCAT(nombres, ' ', apellidos) FROM empleados WHERE id_empleado = v_empleado),
-        v_empleado
+        'SISTEMA',
+        v_empleado, p_id_remesa
     );
 
     -- 5. Actualizar la remesa a COBRADA

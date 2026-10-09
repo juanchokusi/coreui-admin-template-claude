@@ -35,9 +35,10 @@ export const isPartialSearchName = (val) => {
   return regex.test(val)
 }
 
-// Valida que el código del empleado contenga solo letras y números (sin espacios ni caracteres especiales)
+// Valida que el código del empleado contenga solo letras, números, guiones y guiones bajos.
+// No permite espacios al inicio o final, ni permite guiones al inicio/final. (Longitud máxima 20)
 export const isValidEmployeeCode = (code) => {
-  const codeRegex = /^[a-zA-Z0-9]+$/
+  const codeRegex = /^[a-zA-Z0-9](?:[a-zA-Z0-9\-_]{0,18}[a-zA-Z0-9])?$/
   return codeRegex.test(code)
 }
 
@@ -83,9 +84,9 @@ export const isPartialSalario = (val) => {
   return regex.test(val)
 }
 
-// Permite evaluar en tiempo real la construcción del código alfanumérico
+// Permite evaluar en tiempo real la construcción del código alfanumérico (máximo 20 caracteres)
 export const isPartialEmployeeCode = (val) => {
-  const regex = /^[a-zA-Z0-9]*$/
+  const regex = /^(?:[a-zA-Z0-9][a-zA-Z0-9\-_]{0,19})?$/
   return regex.test(val)
 }
 
@@ -171,6 +172,19 @@ export const isValidAgentName = (val) => {
   const regex = /^[a-zA-Z0-9áéíóúÁÉÍÓÚñÑ]+([ \-][a-zA-Z0-9áéíóúÁÉÍÓÚñÑ]+)*$/
   return regex.test(val)
 }
+
+// Permite evaluar en tiempo real nombres de transacciones (letras, números, espacios, guiones, <, >, paréntesis)
+export const isPartialTransactionName = (val) => {
+  const regex = /^[A-Z0-9áéíóúÁÉÍÓÚñÑ \-\<\>\(\)]*$/
+  return regex.test(val)
+}
+
+// Valida que nombres de transacciones no tengan espacios al inicio o final
+export const isValidTransactionName = (val) => {
+  const regex = /^[A-Z0-9áéíóúÁÉÍÓÚñÑ\-\<\>\(\)]+([ ][A-Z0-9áéíóúÁÉÍÓÚñÑ\-\<\>\(\)]+)*$/
+  return regex.test(val)
+}
+
 // Convierte el texto a mayúsculas
 export const toUpperCaseText = (val) => {
   if (typeof val !== 'string') return val

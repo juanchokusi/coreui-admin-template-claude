@@ -32,6 +32,7 @@ import {
 import CIcon from '@coreui/icons-react'
 import { cilPlus, cilPencil, cilBan, cilWallet, cilBank, cilUser } from '@coreui/icons'
 import DataTableGenerico from '../../components/common/DataTableGenerico'
+import FilaExpandibleGenerica from '../../components/common/FilaExpandibleGenerica'
 
 // Importamos nuestro servicio
 import { listarClientes } from '../../services/clientesService'
@@ -141,7 +142,7 @@ const GestionClientes = () => {
   ]
 
   const ExpandedComponent = ({ data }) => (
-    <div className="p-3 bg-light border-bottom">
+    <FilaExpandibleGenerica>
       <CRow>
         <CCol md={6}>
           <p className="mb-1">
@@ -167,7 +168,7 @@ const GestionClientes = () => {
           </p>
         </CCol>
       </CRow>
-    </div>
+    </FilaExpandibleGenerica>
   )
 
   const columns = [

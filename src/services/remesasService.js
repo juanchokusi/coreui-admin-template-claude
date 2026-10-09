@@ -196,15 +196,14 @@ export const remesasService = {
     return data
   },
 
-  pagarFraccionRemesa: async (token, idRemesa, idFraccion, idCaja, idSucursal, formaPago, idCuentaEmpresa) => {
+  pagarFraccionRemesaEfectivo: async (token, idRemesa, idFraccion, idSucursal, formaPago, idCuentaEmpresa) => {
     if (!token) throw new Error('No hay token de sesión para pagar la fracción.')
 
-    const { data, error } = await supabase.rpc('sp_pagar_fraccion_remesa', {
+    const { data, error } = await supabase.rpc('sp_pagar_fraccion_remesa_efectivo', {
       p_token: token,
       p_id_remesa: idRemesa,
       p_id_fraccion: idFraccion,
-      p_id_caja: idCaja,
-      p_id_sucursal: idSucursal,
+      p_id_sucursal: idSucursal || null,
       p_forma_pago: formaPago || null,
       p_id_cuenta_empresa: idCuentaEmpresa || null
     })
@@ -222,7 +221,7 @@ export const remesasService = {
     const { data, error } = await supabase.rpc('sp_pagar_remesa_efectivo', {
       p_token: token,
       p_id_remesa: idRemesa,
-      p_id_caja: idCaja
+      p_id_caja: idCaja || null
     })
 
     if (error) {

@@ -174,10 +174,10 @@ const DataTableGenerico = ({
         borderTopColor: 'var(--cui-border-color)',
       },
       pageButtonsStyle: {
-        fill: 'var(--cui-body-color)',
+        fill: isDark ? '#ffffff' : 'var(--cui-body-color)',
         backgroundColor: 'transparent',
         '&:disabled': {
-          fill: 'var(--cui-disabled-color)',
+          fill: isDark ? 'rgba(255, 255, 255, 0.3)' : 'var(--cui-disabled-color)',
         },
         '&:hover:not(:disabled)': {
           backgroundColor: 'var(--cui-secondary-bg)',
@@ -202,7 +202,7 @@ const DataTableGenerico = ({
     },
     expanderButton: {
       style: {
-        fill: 'var(--cui-body-color)',
+        fill: isDark ? '#ffffff' : 'var(--cui-body-color)',
         '&:hover:not(:disabled)': {
           backgroundColor: 'var(--cui-secondary-bg)',
         },
@@ -295,6 +295,7 @@ const DataTableGenerico = ({
         // Cuando ya hay datos pero se está recargando en background
         progressPending={cargando && data.length > 0}
         progressComponent={<div className="my-3 text-muted"><CSpinner color="primary" size="sm" className="me-2"/> Actualizando datos...</div>}
+        theme={isDark ? 'dark' : 'default'}
         {...props}
       />
     </div>

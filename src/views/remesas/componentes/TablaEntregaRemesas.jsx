@@ -5,12 +5,13 @@ import {
 } from '@coreui/react'
 import DataTableGenerico, { RenderCeldaMedia } from '../../../components/common/DataTableGenerico'
 import { remesasService } from '../../../services/remesasService'
+import FilaExpandibleGenerica from '../../../components/common/FilaExpandibleGenerica'
 import { useSession } from '../../../hooks/useSession'
 import { cilMoney, cilPrint, cilCloudUpload } from '@coreui/icons'
 import AutoDismissAlert from '../../../components/common/AutoDismissAlert'
 import ModalImprimirTicket from '../../../components/common/ModalImprimirTicket'
 import VoucherUpload from '../../../components/VoucherUpload'
-import ModalPagarRemesa from './ModalPagarRemesa'
+import PanelPagarRemesa from './PanelPagarRemesa'
 
 const TablaEntregaRemesas = ({ refreshKey, idSucursalFiltro }) => {
   const [remesas, setRemesas] = useState([])
@@ -93,7 +94,9 @@ const TablaEntregaRemesas = ({ refreshKey, idSucursalFiltro }) => {
       icono: cilMoney,
       color: 'success',
       title: 'Entregar / Pagar',
+      disabled: (data) => data.estado === 'COBRADA',
       onClick: (data) => {
+        if (data.estado === 'COBRADA') return;
         clearAlert()
         setRemesaAPagar(data)
         setModalPagarVisible(true)
@@ -229,7 +232,7 @@ const TablaEntregaRemesas = ({ refreshKey, idSucursalFiltro }) => {
   const ExpandedComponent = ({ data }) => {
     const symbol = data.moneda === 'USD' ? '$' : 'S/'
     return (
-      <div className="p-3 bg-light border-bottom">
+      <FilaExpandibleGenerica>
         <h6 className="mb-2">Detalle de Fracciones</h6>
         {data.fracciones && data.fracciones.length > 0 ? (
           <table className="table table-sm table-bordered mb-0" style={{ maxWidth: '400px' }}>
@@ -257,7 +260,7 @@ const TablaEntregaRemesas = ({ refreshKey, idSucursalFiltro }) => {
         ) : (
           <span className="text-muted small">No hay fracciones registradas.</span>
         )}
-      </div>
+      </FilaExpandibleGenerica>
     )
   }
 
@@ -286,7 +289,7 @@ const TablaEntregaRemesas = ({ refreshKey, idSucursalFiltro }) => {
       />
 
       {modalPagarVisible && (
-        <ModalPagarRemesa
+        <PanelPagarRemesa
           visible={modalPagarVisible}
           onClose={() => setModalPagarVisible(false)}
           onSuccess={handlePaymentSuccess}

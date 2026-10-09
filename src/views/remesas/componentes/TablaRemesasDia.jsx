@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react'
 import { CBadge, CSpinner, CRow, CCol, CModal, CModalHeader, CModalTitle, CModalBody, CImage, CModalFooter, CButton, CFormTextarea } from '@coreui/react'
 import DataTableGenerico, { RenderCeldaMedia } from '../../../components/common/DataTableGenerico'
+import CardGenerico from '../../../components/common/CardGenerico'
+import FilaExpandibleGenerica from '../../../components/common/FilaExpandibleGenerica'
 import { remesasService } from '../../../services/remesasService'
 import { useSession } from '../../../hooks/useSession'
 import { cilPencil, cilBan, cilPrint, cilCloudUpload } from '@coreui/icons'
@@ -182,7 +184,7 @@ const TablaRemesasDia = ({ refreshKey, fechaFiltro }) => {
       const parsed = JSON.parse(jsonString)
       if (!parsed.cambios || parsed.cambios.length === 0) return '-'
       return (
-        <div className="mt-2 bg-white p-2 border rounded" style={{ maxWidth: '600px' }}>
+        <CardGenerico className="mt-2 p-2 border" style={{ maxWidth: '600px' }}>
           <div className="small text-muted mb-1">
             <CIcon icon={cilPencil} size="sm" className="me-1" />
             Editado el: {new Date(parsed.fecha_edicion).toLocaleString()}
@@ -205,7 +207,7 @@ const TablaRemesasDia = ({ refreshKey, fechaFiltro }) => {
               ))}
             </tbody>
           </table>
-        </div>
+        </CardGenerico>
       )
     } catch (error) {
       return <span className="text-muted d-block mt-1">{jsonString}</span>
@@ -216,7 +218,7 @@ const TablaRemesasDia = ({ refreshKey, fechaFiltro }) => {
     const [mostrarDetalles, setMostrarDetalles] = useState(false)
 
     return (
-      <div className="p-3 bg-light border-bottom">
+      <FilaExpandibleGenerica>
         <CRow className="mb-2">
           <CCol md={4}>
             <p className="mb-1">
@@ -282,7 +284,7 @@ const TablaRemesasDia = ({ refreshKey, fechaFiltro }) => {
             </CCol>
           </CRow>
         )}
-      </div>
+      </FilaExpandibleGenerica>
     )
   }
 

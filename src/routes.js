@@ -20,6 +20,9 @@ const TipoTransaccionAdmin = React.lazy(() => import('./views/admin/TipoTransacc
 const AsignacionesAdmin = React.lazy(() => import('./views/admin/AsignacionesAdmin'))
 const TicketConfig = React.lazy(() => import('./views/configuracion/TicketConfig'))
 const CuentasAdmin = React.lazy(() => import('./views/configuracion/CuentasAdmin'))
+const ConceptosAdmin = React.lazy(() => import('./views/admin/ConceptosAdmin'))
+const AperturaCaja = React.lazy(() => import('./views/caja/AperturaCaja'))
+const GestionCaja = React.lazy(() => import('./views/caja/GestionCaja'))
 
 // Componentes de Página Completa (Rutas Públicas)
 const Login = React.lazy(() => import('./views/pages/login/Login'))
@@ -41,7 +44,7 @@ export const protectedRoutes = [
   { path: '/bancos', name: 'Administración de Bancos', element: BancosAdmin },
   { path: '/cuentas', name: 'Cuentas Empresa', element: CuentasAdmin },
   { path: '/ticket', name: 'Plantilla de Ticket', element: TicketConfig },
-
+  { path: '/conceptos', name: 'Conceptos Caja', element: ConceptosAdmin },
   {
     path: '/agentes-bancarios',
     name: 'Administración de Agentes Bancarios',
@@ -61,8 +64,9 @@ export const protectedRoutes = [
   { path: '/remesas/cuentas-empresa', name: 'Cuentas Empresa', element: Blank },
 
   // Caja y Agencia
-  { path: '/caja/cajas', name: 'Gestión de Cajas', element: Blank },
+  { path: '/caja/cajas', name: 'Gestión de Cajas', element: GestionCaja },
   { path: '/caja/operaciones-agente', name: 'Operaciones Agente', element: Blank },
+  { path: '/caja/apertura', name: 'Apertura de Caja', element: AperturaCaja },
 
   // Clientes
   { path: '/clientes/gestion', name: 'Gestión de Clientes', element: AdminClientes },

@@ -22,6 +22,7 @@ import {
 import CIcon from '@coreui/icons-react'
 import { cilPlus, cilMinus, cilPencil, cilUser, cilHome, cilBan } from '@coreui/icons'
 import DataTableGenerico from '../../components/common/DataTableGenerico'
+import FilaExpandibleGenerica from '../../components/common/FilaExpandibleGenerica'
 import { useSession } from '../../hooks/useSession'
 import { employeeService } from '../../services/employeeService'
 import {
@@ -90,11 +91,11 @@ const EmployeeAdmin = () => {
 
   const [alertasTeclado, setAlertasTeclado] = useState({})
 
-  const handleValidacionEstricta = (e, field, validator) => {
-    const valUpper = toUpperCaseText(e.target.value)
+  const handleValidacionEstricta = (e, field, validator, forceUpper = true) => {
+    const valFinal = forceUpper ? toUpperCaseText(e.target.value) : e.target.value
 
-    if (valUpper === '' || validator(valUpper)) {
-      setFormData({ ...formData, [field]: valUpper })
+    if (valFinal === '' || validator(valFinal)) {
+      setFormData({ ...formData, [field]: valFinal })
       if (alertasTeclado[field]) {
         setAlertasTeclado((prev) => ({ ...prev, [field]: false }))
       }
@@ -112,14 +113,14 @@ const EmployeeAdmin = () => {
       icono: cilPencil,
       color: 'info',
       title: 'Editar datos',
-      onClick: (row) => handleEditar(row)
+      onClick: (row) => handleEditar(row),
     },
     {
       id: 'sucursales',
       icono: cilHome,
       color: 'success',
       title: 'Asignar sucursales',
-      onClick: (row) => handleAbrirSucursales(row)
+      onClick: (row) => handleAbrirSucursales(row),
     },
     {
       id: 'desactivar',
@@ -127,8 +128,8 @@ const EmployeeAdmin = () => {
       color: 'danger',
       title: 'Desactivar Empleado',
       show: (row) => row.activo,
-      onClick: (row) => handleDesactivarClick(row)
-    }
+      onClick: (row) => handleDesactivarClick(row),
+    },
   ]
 
   // 2. Cargar listado de empleados
@@ -352,10 +353,8 @@ const EmployeeAdmin = () => {
     }
   }
 
-
-
   const ExpandedComponent = ({ data }) => (
-    <div className="p-3 bg-light border-bottom">
+    <FilaExpandibleGenerica>
       <CRow>
         <CCol md={6}>
           <p className="mb-1">
@@ -387,7 +386,7 @@ const EmployeeAdmin = () => {
           </p>
         </CCol>
       </CRow>
-    </div>
+    </FilaExpandibleGenerica>
   )
 
   const columns = [
@@ -395,10 +394,11 @@ const EmployeeAdmin = () => {
       name: 'Código',
       selector: (row) => row.codigo_empleado,
       sortable: true,
+      minWidth: '140px',
       cell: (row) => (
-        <small className="text-monospace large bg-secondary text-white px-1 rounded">
+        <CBadge color="secondary" style={{ fontSize: '0.9rem', letterSpacing: '0.5px', padding: '0.4em 0.6em' }}>
           {row.codigo_empleado}
-        </small>
+        </CBadge>
       ),
     },
     {
@@ -512,21 +512,21 @@ const EmployeeAdmin = () => {
                 {success}
               </AutoDismissAlert>
             )}
-                <DataTableGenerico
-                  columns={columns}
-                  data={empleados}
-                  cargando={loading}
-                  buscador={true}
-                  exportar={true}
-                  nombreExportacion="empleados_reporte"
-                  mostrarNumeracion={true}
-                  accionesFila={misAcciones}
-                  maxColumnasAcciones={3}
-                  paginationPerPage={15}
-                  expandableRows
-                  expandableRowsComponent={ExpandedComponent}
-                  noDataText="No se encontraron empleados."
-                />
+            <DataTableGenerico
+              columns={columns}
+              data={empleados}
+              cargando={loading}
+              buscador={true}
+              exportar={true}
+              nombreExportacion="empleados_reporte"
+              mostrarNumeracion={true}
+              accionesFila={misAcciones}
+              maxColumnasAcciones={3}
+              paginationPerPage={15}
+              expandableRows
+              expandableRowsComponent={ExpandedComponent}
+              noDataText="No se encontraron empleados."
+            />
           </CCardBody>
         </CCard>
       </CCol>
@@ -727,15 +727,16 @@ const EmployeeAdmin = () => {
                     id="codigo_empleado"
                     value={formData.codigo_empleado}
                     onChange={(e) =>
-                      handleValidacionEstricta(e, 'codigo_empleado', isPartialEmployeeCode)
+                      handleValidacionEstricta(e, 'codigo_empleado', isPartialEmployeeCode, false)
                     }
                     invalid={
                       alertasTeclado.codigo_empleado ||
                       (formData.codigo_empleado !== '' &&
                         !isValidEmployeeCode(formData.codigo_empleado))
                     }
-                    feedbackInvalid="Código inválido: solo letras y números, sin espacios."
-                    placeholder="Ej. EMP123"
+                    feedbackInvalid="Código inválido: Usa letras, números, '-' o '_'. No inicies ni termines con caracteres especiales."
+                    placeholder="Ej. JQUISPE"
+                    maxLength={20}
                     required
                   />
                 </CCol>

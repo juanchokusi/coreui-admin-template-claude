@@ -15,6 +15,8 @@ import {
 } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
 import { cilPlus, cilPencil } from '@coreui/icons'
+import CardGenerico from '../../../components/common/CardGenerico'
+import SelectGenerico from '../../../components/common/SelectGenerico'
 import {
   guardarCliente,
   buscarCliente,
@@ -467,9 +469,9 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
               2. Billeteras Digitales
             </h6>
             {formData.billeteras?.map((b, index) => (
-              <div
+              <CardGenerico
                 key={index}
-                className="d-flex justify-content-between align-items-center mb-1 p-2 rounded bg-light border"
+                className="d-flex flex-row justify-content-between align-items-center mb-1 p-2 bg-light border-0"
               >
                 <span className="fw-semibold small">
                   {(b.nombre_billetera || b.billetera || 'BILLETERA').toUpperCase()}-{b.numero_telefono}
@@ -486,27 +488,30 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
                 >
                   Quitar
                 </CButton>
-              </div>
+              </CardGenerico>
             ))}
             {/* Formulario para agregar nueva billetera */}
-            <div className="p-2 rounded mb-3 border bg-white">
-              <span className="fw-bold d-block mb-2 text-dark small">Añadir nueva billetera</span>
+            <CardGenerico className="p-2 mb-3 border">
+              <span className="fw-bold d-block mb-2 small">Añadir nueva billetera</span>
               <CRow className="mb-2">
-                <CCol md={6}>
-                  <CFormSelect
-                    size="sm"
-                    value={tempBilletera.id_billetera}
-                    onChange={(e) =>
-                      setTempBilletera({ ...tempBilletera, id_billetera: e.target.value })
+                <CCol md={6} className="mb-2 mb-md-0">
+                  <SelectGenerico
+                    placeholder="Seleccione Billetera..."
+                    value={billeterasList
+                      .map(b => ({ value: String(b.id_billetera), label: b.nombre }))
+                      .find(opt => opt.value === String(tempBilletera.id_billetera)) || null}
+                    onChange={(selectedOption) =>
+                      setTempBilletera({
+                        ...tempBilletera,
+                        id_billetera: selectedOption ? selectedOption.value : ''
+                      })
                     }
-                  >
-                    <option value="">Seleccione Billetera...</option>
-                    {billeterasList.map((b) => (
-                      <option key={b.id_billetera} value={b.id_billetera}>
-                        {b.nombre}
-                      </option>
-                    ))}
-                  </CFormSelect>
+                    options={billeterasList.map((b) => ({
+                      value: String(b.id_billetera),
+                      label: b.nombre,
+                    }))}
+                    isClearable
+                  />
                 </CCol>
                 <CCol md={6}>
                   <CFormInput
@@ -587,7 +592,7 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
                   Añadir a la lista
                 </CButton>
               </div>
-            </div>
+            </CardGenerico>
             {/* --- 3. CUENTAS BANCARIAS --- */}
             <h6 className="fw-bold text-primary mt-3 mb-2 border-bottom pb-1">
               3. Cuentas Bancarias
@@ -595,9 +600,9 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
 
             {/* Lista de Cuentas Agregadas */}
             {formData.cuentas?.map((c, index) => (
-              <div
+              <CardGenerico
                 key={index}
-                className="d-flex justify-content-between align-items-center mb-1 p-2 rounded bg-light border"
+                className="d-flex flex-row justify-content-between align-items-center mb-1 p-2 bg-light border-0"
               >
                 <span className="fw-semibold small">
                   {(c.abreviatura_banco || c.banco || 'BANCO').toUpperCase()}-{c.numero_cuenta}
@@ -613,26 +618,31 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
                 >
                   Quitar
                 </CButton>
-              </div>
+              </CardGenerico>
             ))}
 
             {/* Formulario para agregar nueva cuenta */}
-            <div className="p-2 rounded mb-3 border bg-white">
-              <span className="fw-bold d-block mb-2 text-dark small">Añadir nueva cuenta</span>
+            <CardGenerico className="p-2 mb-3 border">
+              <span className="fw-bold d-block mb-2 small">Añadir nueva cuenta</span>
               <CRow className="mb-2">
-                <CCol md={6}>
-                  <CFormSelect
-                    size="sm"
-                    value={tempCuenta.id_banco}
-                    onChange={(e) => setTempCuenta({ ...tempCuenta, id_banco: e.target.value })}
-                  >
-                    <option value="">Seleccione Banco...</option>
-                    {bancosList.map((b) => (
-                      <option key={b.id_banco} value={b.id_banco}>
-                        {b.abreviatura}
-                      </option>
-                    ))}
-                  </CFormSelect>
+                <CCol md={6} className="mb-2 mb-md-0">
+                  <SelectGenerico
+                    placeholder="Seleccione Banco..."
+                    value={bancosList
+                      .map(b => ({ value: String(b.id_banco), label: b.abreviatura }))
+                      .find(opt => opt.value === String(tempCuenta.id_banco)) || null}
+                    onChange={(selectedOption) =>
+                      setTempCuenta({
+                        ...tempCuenta,
+                        id_banco: selectedOption ? selectedOption.value : ''
+                      })
+                    }
+                    options={bancosList.map((b) => ({
+                      value: String(b.id_banco),
+                      label: b.abreviatura,
+                    }))}
+                    isClearable
+                  />
                 </CCol>
                 <CCol md={6}>
                   <CFormInput
@@ -702,7 +712,7 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
                   Añadir Cuenta
                 </CButton>
               </div>
-            </div>
+            </CardGenerico>
 
             <CButton
               color="primary"

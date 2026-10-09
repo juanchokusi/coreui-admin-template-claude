@@ -55,6 +55,11 @@ const SelectGenerico = ({ ...props }) => {
       backgroundColor: isDark ? '#2a303d' : '#fff', // Ligeramente más claro que el control en dark mode
       border: isDark ? '1px solid #374253' : '1px solid rgba(0, 0, 0, 0.15)',
       boxShadow: '0 0.5rem 1rem rgba(0, 0, 0, 0.15)',
+      zIndex: 9999 // Asegurar que esté por encima de todo
+    }),
+    menuPortal: (base) => ({
+      ...base,
+      zIndex: 9999
     }),
     option: (base, state) => ({
       ...base,
@@ -117,7 +122,14 @@ const SelectGenerico = ({ ...props }) => {
     })
   }
 
-  return <Select {...props} styles={mergedStyles} />
+  return (
+    <Select 
+      {...props} 
+      styles={mergedStyles} 
+      menuPortalTarget={document.body}
+      menuPosition="fixed"
+    />
+  )
 }
 
 export default SelectGenerico

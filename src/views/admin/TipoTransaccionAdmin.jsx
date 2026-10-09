@@ -31,6 +31,8 @@ import DataTableGenerico from '../../components/common/DataTableGenerico'
 import { listarTiposTransaccion, guardarTipoTransaccion } from '../../services/tiposTransaccionService'
 import { useSession } from '../../hooks/useSession'
 import AutoDismissAlert from '../../components/common/AutoDismissAlert'
+import { isPartialTransactionName, isValidTransactionName, toUpperCaseText } from '../../utils/validaciones'
+
 
 const AdminTipoTransaccion = () => {
   // 1. Estados Reactivos
@@ -85,9 +87,19 @@ const AdminTipoTransaccion = () => {
   // Manejador del formulario
   const handleInputChange = (e) => {
     const { name, value, type, checked } = e.target
+
+    let finalValue = type === 'checkbox' ? checked : value
+
+    if (name === 'nombre') {
+      finalValue = toUpperCaseText(value)
+      if (!isPartialTransactionName(finalValue)) {
+        return // Detiene la actualización si tiene caracteres no permitidos
+      }
+    }
+
     setFormData({ 
       ...formData, 
-      [name]: type === 'checkbox' ? checked : value 
+      [name]: finalValue 
     })
   }
 
@@ -98,6 +110,11 @@ const AdminTipoTransaccion = () => {
     // Validaciones básicas
     if (!formData.nombre.trim()) {
       setLocalError('El nombre es obligatorio.')
+      return
+    }
+
+    if (!isValidTransactionName(formData.nombre)) {
+      setLocalError('El nombre contiene caracteres inválidos o espacios al inicio/final.')
       return
     }
 
@@ -148,6 +165,7 @@ const AdminTipoTransaccion = () => {
                     name: 'Nombre',
                     selector: row => row.nombre,
                     sortable: true,
+                    minWidth: '350px',
                     cell: row => (
                       <div className="fw-semibold">
                         <CIcon icon={cilSettings} className="me-2 text-primary" />

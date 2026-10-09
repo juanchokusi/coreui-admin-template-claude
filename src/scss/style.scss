@@ -127,3 +127,26 @@ body {
   background-color: #323a49 !important; /* Dark mode solid hover */
 }
 
+// Increase size of pagination icons globally (both light and dark modes)
+.rdt_Pagination button svg {
+  width: 24px !important;
+  height: 24px !important;
+}
+
+// Force react-data-table-component SVGs to be light in dark mode (pagination, expanders, sort icons)
+[data-coreui-theme='dark'],
+[data-theme='slate'],
+[data-theme='darkly'],
+[data-theme='cyborg'],
+[data-theme='superhero'],
+[data-theme='vapor'] {
+  .rdt_Pagination button svg,
+  button[aria-label="Expand Row"] svg,
+  button[aria-label="Collapse Row"] svg,
+  .rdt_TableCol svg {
+    fill: #ffffff !important;
+  }
+  .rdt_Pagination button:disabled svg {
+    fill: rgba(255, 255, 255, 0.3) !important;
+  }
+}

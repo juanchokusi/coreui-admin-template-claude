@@ -826,6 +826,80 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 
 
 -- ============================================================================
+-- sp_listar_conceptos
+-- Lista los conceptos de caja (activos e inactivos) saltando RLS
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_listar_conceptos(p_token UUID)
+RETURNS TABLE (
+    id_concepto bigint,
+    nombre VARCHAR,
+    naturaleza VARCHAR,
+    activo BOOLEAN
+) AS $$
+DECLARE
+    v_empleado bigint;
+BEGIN
+    -- Validar sesión
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    RETURN QUERY
+    SELECT 
+        c.id_concepto, 
+        c.nombre, 
+        c.naturaleza::VARCHAR, 
+        c.activo
+    FROM conceptos c
+    ORDER BY c.nombre ASC;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- sp_guardar_concepto
+-- Crea o actualiza un concepto de caja
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_guardar_concepto(
+    p_token UUID,
+    p_id_concepto bigint,
+    p_nombre VARCHAR,
+    p_naturaleza VARCHAR,
+    p_activo BOOLEAN
+)
+RETURNS JSON AS $$
+DECLARE
+    v_empleado bigint;
+    v_id_nuevo bigint;
+BEGIN
+    -- Validar sesión
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    IF p_id_concepto IS NULL THEN
+        -- Es un registro nuevo
+        INSERT INTO conceptos (
+            nombre, naturaleza, activo
+        ) VALUES (
+            p_nombre, 
+            p_naturaleza::naturaleza_movimiento, 
+            p_activo
+        )
+        RETURNING id_concepto INTO v_id_nuevo;
+        
+        RETURN json_build_object('exito', true, 'mensaje', 'Concepto creado correctamente', 'id_concepto', v_id_nuevo);
+    ELSE
+        -- Es una actualización
+        UPDATE conceptos
+        SET nombre = p_nombre,
+            naturaleza = p_naturaleza::naturaleza_movimiento,
+            activo = p_activo,
+            updated_at = now()
+        WHERE id_concepto = p_id_concepto;
+        
+        RETURN json_build_object('exito', true, 'mensaje', 'Concepto actualizado correctamente', 'id_concepto', p_id_concepto);
+    END IF;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+
+-- ============================================================================
 -- 5) MÓDULO DE ASIGNACIONES (Agentes y Cuentas)
 -- ============================================================================
 
@@ -1478,3 +1552,408 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
+-- Función para obtener el último saldo del Agente Bancario
+CREATE OR REPLACE FUNCTION fn_obtener_ultimo_saldo_agente(p_token UUID, p_id_agente BIGINT)
+RETURNS NUMERIC(12,2) AS $$
+DECLARE
+    v_empleado_auth BIGINT;
+    v_sucursal_auth BIGINT;
+    v_saldo NUMERIC(12,2);
+BEGIN
+    -- Validar token
+    SELECT f.id_empleado, f.id_sucursal INTO v_empleado_auth, v_sucursal_auth FROM fn_validar_token(p_token) f;
+
+    -- Buscamos el saldo final del turno más reciente de este agente
+    SELECT saldo_final INTO v_saldo
+    FROM turnos_agente
+    WHERE id_agente = p_id_agente
+    ORDER BY fecha_apertura DESC
+    LIMIT 1;
+
+    -- Si es la primera vez que se abre (no hay turno previo), COALESCE retorna 0.00
+    RETURN COALESCE(v_saldo, 0.00);
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+
+-- Función para obtener el último saldo de la Cuenta de Empresa
+CREATE OR REPLACE FUNCTION fn_obtener_ultimo_saldo_cuenta(p_token UUID, p_id_cuenta_empresa BIGINT)
+RETURNS NUMERIC(12,2) AS $$
+DECLARE
+    v_empleado_auth BIGINT;
+    v_sucursal_auth BIGINT;
+    v_saldo NUMERIC(12,2);
+BEGIN
+    -- Validar token
+    SELECT f.id_empleado, f.id_sucursal INTO v_empleado_auth, v_sucursal_auth FROM fn_validar_token(p_token) f;
+
+    -- Buscamos el saldo final del turno más reciente de esta cuenta
+    SELECT saldo_final INTO v_saldo
+    FROM saldos_cuenta_empresa
+    WHERE id_cuenta_empresa = p_id_cuenta_empresa
+    ORDER BY fecha_saldo DESC
+    LIMIT 1;
+
+    RETURN COALESCE(v_saldo, 0.00);
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- Función para obtener el saldo anterior de la Caja
+-- ============================================================================
+CREATE OR REPLACE FUNCTION fn_obtener_ultimo_saldo_caja(p_token UUID)
+RETURNS NUMERIC(12,2) AS $function$
+DECLARE
+    v_empleado BIGINT;
+    v_sucursal BIGINT;
+    v_saldo NUMERIC(12,2);
+BEGIN
+    SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal FROM fn_validar_token(p_token) f;
+
+    -- Traemos el saldo_final_efectivo de la última caja cerrada por este empleado en esta sucursal
+    SELECT saldo_final_efectivo INTO v_saldo
+    FROM cajas
+    WHERE id_empleado = v_empleado AND id_sucursal = v_sucursal AND estado = 'CERRADA'
+    ORDER BY fecha_cierre DESC
+    LIMIT 1;
+
+    RETURN COALESCE(v_saldo, 0.00);
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- Stored Procedure: Aperturar Caja (Turno)
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_aperturar_caja(
+    p_token UUID,
+    p_saldo_inicial_efectivo NUMERIC(12,2),
+    p_diferencia NUMERIC(12,2),
+    p_detalles JSONB, -- Ejemplo: [{"denominacion": 200, "cantidad": 1, "subtotal": 200}, ...]
+    p_codigo_supervisor VARCHAR DEFAULT NULL
+) RETURNS JSON AS $function$
+DECLARE
+    v_empleado BIGINT;
+    v_sucursal BIGINT;
+    v_empresa BIGINT;
+    v_id_caja BIGINT;
+    v_id_arqueo BIGINT;
+    v_estado_caja VARCHAR;
+    v_detalle JSONB;
+BEGIN
+    -- 1. Validar sesión
+    SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal FROM fn_validar_token(p_token) f;
+    SELECT e.id_empresa INTO v_empresa FROM empleados e WHERE e.id_empleado = v_empleado;
+
+    -- 2. Validar que no tenga ya una caja abierta
+    SELECT estado INTO v_estado_caja 
+    FROM cajas 
+    WHERE id_empleado = v_empleado 
+      AND estado = 'ABIERTA' 
+    LIMIT 1;
+
+    IF FOUND THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Ya tienes una caja abierta actualmente.');
+    END IF;
+
+    -- 2.5 Validar Código de Supervisor si hay descuadre
+    IF p_diferencia != 0 THEN
+        -- Simulamos que el PIN genérico es '1234'. 
+        -- En el futuro se puede validar contra la tabla de empleados (rol SUPERVISOR)
+        IF p_codigo_supervisor IS NULL OR p_codigo_supervisor != '1234' THEN
+            RETURN json_build_object('exito', false, 'mensaje', 'Código de supervisor inválido o ausente. No se puede aperturar con descuadre.');
+        END IF;
+    END IF;
+
+    -- 3. Crear la Caja (Turno)
+    INSERT INTO cajas (id_empresa, id_sucursal, id_empleado, saldo_inicial_efectivo, saldo_inicial_cuenta, estado, created_by)
+    VALUES (v_empresa, v_sucursal, v_empleado, p_saldo_inicial_efectivo, 0.00, 'ABIERTA', v_empleado)
+    RETURNING id_caja INTO v_id_caja;
+
+    -- 4. Registrar la Cabecera del Arqueo (usando APERTURA_TURNO)
+    INSERT INTO arqueo_caja (id_caja, tipo, moneda, monto_fisico_contado, diferencia, created_by)
+    VALUES (v_id_caja, 'APERTURA_TURNO', 'PEN', p_saldo_inicial_efectivo, p_diferencia, v_empleado)
+    RETURNING id_arqueo INTO v_id_arqueo;
+
+    -- 5. Registrar el Detalle del Arqueo (Billetes y Monedas)
+    IF p_detalles IS NOT NULL AND jsonb_array_length(p_detalles) > 0 THEN
+        FOR v_detalle IN SELECT * FROM jsonb_array_elements(p_detalles)
+        LOOP
+            IF (v_detalle->>'cantidad')::INTEGER > 0 THEN
+                INSERT INTO detalle_arqueo (id_arqueo, denominacion, cantidad, subtotal, created_by)
+                VALUES (
+                    v_id_arqueo, 
+                    (v_detalle->>'denominacion')::NUMERIC(12,2), 
+                    (v_detalle->>'cantidad')::INTEGER, 
+                    (v_detalle->>'subtotal')::NUMERIC(12,2),
+                    v_empleado
+                );
+            END IF;
+        END LOOP;
+    END IF;
+
+    RETURN json_build_object('exito', true, 'mensaje', 'Caja aperturada exitosamente.', 'id_caja', v_id_caja);
+EXCEPTION WHEN OTHERS THEN
+    RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- Stored Procedure: Aperturar Turno de Agente Bancario
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_aperturar_turno_agente(
+    p_token UUID,
+    p_id_agente BIGINT,
+    p_saldo_inicial NUMERIC(12,2)
+) RETURNS JSON AS $function$
+DECLARE
+    v_empleado BIGINT;
+    v_estado_turno VARCHAR;
+BEGIN
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    -- Validar que no tenga turno abierto para este agente
+    SELECT estado INTO v_estado_turno 
+    FROM turnos_agente 
+    WHERE id_agente = p_id_agente AND estado = 'ABIERTA' 
+    LIMIT 1;
+
+    IF FOUND THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Este Agente Bancario ya tiene un turno abierto.');
+    END IF;
+
+    -- Aperturar turno
+    INSERT INTO turnos_agente (id_agente, id_empleado, saldo_inicial, estado, created_by)
+    VALUES (p_id_agente, v_empleado, p_saldo_inicial, 'ABIERTA', v_empleado);
+
+    RETURN json_build_object('exito', true, 'mensaje', 'Turno de agente aperturado.');
+EXCEPTION WHEN OTHERS THEN
+    RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+
+-- ============================================================================
+-- Stored Procedure: Aperturar Saldo de Cuenta Empresa (Inicio de día)
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_aperturar_saldo_cuenta(
+    p_token UUID,
+    p_id_cuenta_empresa BIGINT,
+    p_saldo_inicial NUMERIC(12,2)
+) RETURNS JSON AS $function$
+DECLARE
+    v_empleado BIGINT;
+    v_existe_hoy BOOLEAN;
+BEGIN
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    -- Validar que no haya un registro de saldo para hoy
+    SELECT EXISTS (
+        SELECT 1 FROM saldos_cuenta_empresa
+        WHERE id_cuenta_empresa = p_id_cuenta_empresa
+          AND DATE(fecha_saldo) = CURRENT_DATE
+    ) INTO v_existe_hoy;
+
+    IF v_existe_hoy THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Esta cuenta ya tiene saldo aperturado para el día de hoy.');
+    END IF;
+
+    -- Registrar el saldo inicial del día
+    INSERT INTO saldos_cuenta_empresa (id_cuenta_empresa, fecha_saldo, saldo_inicial, saldo_final)
+    VALUES (p_id_cuenta_empresa, CURRENT_TIMESTAMP, p_saldo_inicial, NULL);
+
+    RETURN json_build_object('exito', true, 'mensaje', 'Saldo de cuenta aperturado.');
+EXCEPTION WHEN OTHERS THEN
+    RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- Función para verificar si el empleado ya tiene una caja abierta
+-- ============================================================================
+CREATE OR REPLACE FUNCTION fn_verificar_caja_abierta(p_token UUID)
+RETURNS BOOLEAN AS $function$
+DECLARE
+    v_empleado BIGINT;
+    v_existe BOOLEAN;
+BEGIN
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    SELECT EXISTS (
+        SELECT 1 FROM cajas
+        WHERE id_empleado = v_empleado AND estado = 'ABIERTA'
+    ) INTO v_existe;
+
+    RETURN v_existe;
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- sp_obtener_resumen_caja_activa
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_obtener_resumen_caja_activa(p_token UUID)
+RETURNS JSON AS $function$
+DECLARE
+    v_empleado BIGINT;
+    v_caja RECORD;
+    v_ingresos NUMERIC(12,2) := 0;
+    v_egresos NUMERIC(12,2) := 0;
+BEGIN
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    SELECT * INTO v_caja FROM cajas WHERE id_empleado = v_empleado AND estado = 'ABIERTA' LIMIT 1;
+
+    IF NOT FOUND THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'No hay caja abierta.');
+    END IF;
+
+    -- Calcular ingresos y egresos (EFECTIVO) (Sumatoria bruta real)
+    SELECT COALESCE(SUM(monto_ingreso), 0) INTO v_ingresos
+    FROM movimientos_caja
+    WHERE id_caja = v_caja.id_caja AND medio = 'EFECTIVO' AND estado = 'ACTIVO';
+
+    SELECT COALESCE(SUM(monto_salida), 0) INTO v_egresos
+    FROM movimientos_caja
+    WHERE id_caja = v_caja.id_caja AND medio = 'EFECTIVO' AND estado = 'ACTIVO';
+
+    RETURN json_build_object(
+        'exito', true,
+        'id_caja', v_caja.id_caja,
+        'saldo_inicial', v_caja.saldo_inicial_efectivo,
+        'ingresos', v_ingresos,
+        'egresos', v_egresos,
+        'saldo_actual', (v_caja.saldo_inicial_efectivo + v_ingresos - v_egresos)
+    );
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- sp_registrar_movimiento_caja
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_registrar_movimiento_caja(
+    p_token UUID,
+    p_monto NUMERIC(12,2),
+    p_id_concepto BIGINT,
+    p_descripcion TEXT,
+    p_responsable VARCHAR
+) RETURNS JSON AS $function$
+DECLARE
+    v_empleado BIGINT;
+    v_id_caja BIGINT;
+    v_naturaleza VARCHAR;
+    v_monto_ingreso NUMERIC(12,2) := NULL;
+    v_monto_salida NUMERIC(12,2) := NULL;
+BEGIN
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    SELECT id_caja INTO v_id_caja FROM cajas WHERE id_empleado = v_empleado AND estado = 'ABIERTA' LIMIT 1;
+    IF v_id_caja IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Debes aperturar la caja primero.');
+    END IF;
+
+    -- Obtener la naturaleza del concepto
+    SELECT naturaleza INTO v_naturaleza FROM conceptos WHERE id_concepto = p_id_concepto;
+    IF NOT FOUND THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Concepto no válido.');
+    END IF;
+
+    IF v_naturaleza = 'INGRESO' THEN
+        v_monto_ingreso := p_monto;
+    ELSE
+        v_monto_salida := p_monto;
+    END IF;
+
+    INSERT INTO movimientos_caja (id_caja, id_concepto, medio, monto_ingreso, monto_salida, descripcion, responsable, created_by)
+    VALUES (v_id_caja, p_id_concepto, 'EFECTIVO', v_monto_ingreso, v_monto_salida, p_descripcion, p_responsable, v_empleado);
+
+    RETURN json_build_object('exito', true, 'mensaje', 'Movimiento registrado correctamente.');
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- sp_anular_movimiento_caja (Anulación Directa)
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_anular_movimiento_caja(
+    p_token UUID,
+    p_id_movimiento BIGINT
+) RETURNS JSON AS $function$
+DECLARE
+    v_empleado BIGINT;
+    v_mov RECORD;
+    v_id_caja BIGINT;
+BEGIN
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    SELECT id_caja INTO v_id_caja FROM cajas WHERE id_empleado = v_empleado AND estado = 'ABIERTA' LIMIT 1;
+    IF v_id_caja IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Debes aperturar la caja primero.');
+    END IF;
+
+    SELECT * INTO v_mov FROM movimientos_caja WHERE id_movimiento_caja = p_id_movimiento;
+    IF NOT FOUND THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Movimiento no encontrado.');
+    END IF;
+
+    IF v_mov.id_caja != v_id_caja THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'El movimiento no pertenece a la caja actual abierta.');
+    END IF;
+
+    IF DATE(v_mov.created_at) != CURRENT_DATE THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Solo se pueden anular movimientos del día actual.');
+    END IF;
+
+    IF v_mov.estado = 'ANULADO' THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Este movimiento ya se encuentra anulado.');
+    END IF;
+
+    -- Anulación directa cambiando el estado
+    UPDATE movimientos_caja 
+    SET estado = 'ANULADO' 
+    WHERE id_movimiento_caja = p_id_movimiento;
+
+    RETURN json_build_object('exito', true, 'mensaje', 'Movimiento anulado correctamente.');
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- sp_obtener_movimientos_caja
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_obtener_movimientos_caja(p_token UUID, p_id_caja BIGINT)
+RETURNS SETOF movimientos_caja AS $function$
+DECLARE
+    v_empleado BIGINT;
+BEGIN
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    RETURN QUERY 
+    SELECT m.* 
+    FROM movimientos_caja m
+    WHERE m.id_caja = p_id_caja
+    ORDER BY m.created_at DESC;
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- sp_obtener_conceptos_caja
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_obtener_conceptos_caja(p_token UUID)
+RETURNS SETOF conceptos AS $function$
+DECLARE
+    v_empleado BIGINT;
+BEGIN
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    RETURN QUERY 
+    SELECT c.* 
+    FROM conceptos c
+    WHERE c.activo = true;
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- Script autoejecutable para asegurar la columna "estado" si no existe
+DO $$ 
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns 
+                   WHERE table_name='movimientos_caja' AND column_name='estado') THEN
+        ALTER TABLE movimientos_caja ADD COLUMN estado estado_transaccion NOT NULL DEFAULT 'ACTIVO';
+    END IF;
+END $$;

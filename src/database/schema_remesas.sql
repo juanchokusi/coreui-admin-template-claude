@@ -32,7 +32,7 @@ create type estado_transaccion as enum ('ACTIVO','ANULADO');
 create type estado_general as enum ('ACTIVO','ANULADO');
 create type tipo_arqueo as enum ('CUADRE_CIEGO', 'CIERRE_TURNO', 'APERTURA_TURNO');
 create type estado_fraccion as enum ('PENDIENTE', 'PAGADA');
-
+create type modo_cuenta_bancaria as enum ('AGENTE', 'EMPRESA', 'AMBOS');
 -- ----------------------------------------------------------------------------
 -- 2) MÓDULOS COMUNES Y CATÁLOGOS
 -- ----------------------------------------------------------------------------
@@ -121,9 +121,10 @@ comment on table billeteras_digitales is 'Billeteras digitales (asociadas a un n
 create table tipos_transaccion (
     id_tipo_transaccion bigint generated always as identity primary key,
     nombre          varchar(100) not null,
-    modulo_aplica   modulo_transaccion not null,
-    naturaleza      naturaleza_movimiento not null,
-    impacto_saldo   tipo_impacto_saldo not null,
+    modulo_aplica   modulo_transaccion not null, /*AGENTE, CUENTA_EMPRESA, AMBOS*/
+    naturaleza      naturaleza_movimiento not null,   /*'INGRESO', 'EGRESO'*/
+    impacto_saldo   tipo_impacto_saldo not null, /* EFECTIVO O CUENTA */
+    modo_cuenta     modo_cuenta_bancaria not default 'AMBOS', /* AGENTE, CUENTA_EMPRESA, AMBOS */
     activo          boolean not null default true,
     created_by      bigint references empleados(id_empleado),
     updated_by      bigint references empleados(id_empleado),

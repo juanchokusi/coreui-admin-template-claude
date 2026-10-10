@@ -191,9 +191,9 @@ const TicketPDF = ({ config, remesa, idFraccion }) => {
 
         {/* SECCION 4: Datos de la Remesa */}
         <View style={styles.reciboBox}>
-          <Text>RECIBO CONTROL INTERNO</Text>
+          <Text>{remesa.tipo_comprobante_nombre ? remesa.tipo_comprobante_nombre.toUpperCase() : 'RECIBO CONTROL INTERNO'}</Text>
         </View>
-        <Text style={styles.recepcionText}>R E C E P C I O N</Text>
+        {!remesa.tipo_comprobante_nombre && <Text style={styles.recepcionText}>R E C E P C I O N</Text>}
 
         <View style={styles.rowDatos}>
           <Text style={styles.labelDatos}>Numero</Text>

@@ -1,22 +1,27 @@
 import React, { useState, useEffect } from 'react';
 import {
-  CCard, CCardBody, CCardHeader, CCol, CRow, CForm, CFormInput, CFormLabel, CFormTextarea, CButton, CSpinner, CAlert, CFormSelect
+  CCardBody, CCardHeader, CCol, CRow, CForm, CFormInput, CFormLabel, CFormTextarea, CButton, CSpinner, CAlert
 } from '@coreui/react';
-import { getTicketConfig, updateTicketConfig, uploadTicketLogo } from '../../services/ticketConfigService';
+import CardGenerico from '../../components/common/CardGenerico';
+import SelectGenerico from '../../components/common/SelectGenerico';
+import { getTicketConfig, updateTicketConfig, uploadTicketLogo, getTiposComprobante } from '../../services/ticketConfigService';
 import { branchService } from '../../services/branchService';
 import { useSession } from '../../hooks/useSession';
-import { supabase } from '../../services/supabase';
 import { PDFViewer } from '@react-pdf/renderer';
 import TicketPDF from '../../components/common/TicketPDF';
 
 const TicketConfig = () => {
-  const { token } = useSession();
+  const { token, id_empresa } = useSession();
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [alert, setAlert] = useState({ show: false, color: '', message: '' });
   
   const [sucursales, setSucursales] = useState([]);
+  const [tiposComprobante, setTiposComprobante] = useState([]);
+  
   const [sucursalSeleccionada, setSucursalSeleccionada] = useState('global');
+  const [tipoComprobanteSeleccionado, setTipoComprobanteSeleccionado] = useState('');
+  
   const [globalConfig, setGlobalConfig] = useState(null);
 
   const [config, setConfig] = useState({
@@ -28,58 +33,83 @@ const TicketConfig = () => {
     msj_sec_8: ''
   });
 
+  const [previewConfig, setPreviewConfig] = useState(null);
   const [files, setFiles] = useState({ logo1: null });
 
   useEffect(() => {
-    cargarSucursales();
+    cargarDatosIniciales();
   }, []);
 
   useEffect(() => {
-    cargarConfiguracion(sucursalSeleccionada);
-  }, [sucursalSeleccionada]);
+    if (tipoComprobanteSeleccionado !== '') {
+      cargarConfiguracion(sucursalSeleccionada, tipoComprobanteSeleccionado);
+    } else {
+      setPreviewConfig(null);
+    }
+  }, [sucursalSeleccionada, tipoComprobanteSeleccionado]);
 
-  const cargarSucursales = async () => {
+  const cargarDatosIniciales = async () => {
     try {
-      const data = await branchService.listarSucursales(token);
-      setSucursales(data || []);
+      const [dataSucursales, dataTipos] = await Promise.all([
+        branchService.listarSucursales(token),
+        getTiposComprobante()
+      ]);
+      setSucursales(dataSucursales || []);
+      setTiposComprobante(dataTipos || []);
     } catch (err) {
-      console.error('Error al cargar sucursales:', err);
+      console.error('Error al cargar datos iniciales:', err);
+      mostrarAlerta('danger', 'Error al cargar los datos iniciales.');
     }
   };
 
-  const cargarConfiguracion = async (idSucursalSelect) => {
+  const cargarConfiguracion = async (idSucursalSelect, idTipoSelect) => {
     setLoading(true);
     try {
       const isGlobal = idSucursalSelect === 'global';
       const idToFetch = isGlobal ? null : idSucursalSelect;
 
-      const { globalData, branchData } = await getTicketConfig(token, idToFetch);
+      const { globalData, branchData } = await getTicketConfig(id_empresa, idToFetch, idTipoSelect);
       
       setGlobalConfig(globalData || {});
 
+      let initialConfig;
       if (isGlobal) {
-        setConfig({
+        initialConfig = {
           logo_1_url: globalData?.logo_1_url || '',
           empresa_nombre: globalData?.empresa_nombre || '',
           empresa_mensaje: globalData?.empresa_mensaje || '',
           agencia_info: globalData?.agencia_info || '',
           msj_sec_7: globalData?.msj_sec_7 || '',
           msj_sec_8: globalData?.msj_sec_8 || ''
-        });
+        };
       } else {
-        setConfig({
+        initialConfig = {
           empresa_nombre: branchData?.empresa_nombre || '',
           empresa_mensaje: branchData?.empresa_mensaje || '',
           agencia_info: branchData?.agencia_info || '',
           msj_sec_7: branchData?.msj_sec_7 || '',
           msj_sec_8: branchData?.msj_sec_8 || ''
-        });
+        };
       }
+      setConfig(initialConfig);
+      actualizarVistaPreviaLogica(initialConfig, globalData || {}, isGlobal);
     } catch (error) {
       mostrarAlerta('danger', 'Error al cargar la configuración.');
     } finally {
       setLoading(false);
     }
+  };
+
+  const actualizarVistaPreviaLogica = (currentConfig, currentGlobalConfig, isGlobal) => {
+    const preview = isGlobal ? currentConfig : {
+      logo_1_url: currentGlobalConfig?.logo_1_url,
+      empresa_nombre: currentConfig.empresa_nombre || currentGlobalConfig?.empresa_nombre,
+      empresa_mensaje: currentConfig.empresa_mensaje || currentGlobalConfig?.empresa_mensaje,
+      agencia_info: currentConfig.agencia_info || currentGlobalConfig?.agencia_info,
+      msj_sec_7: currentConfig.msj_sec_7 || currentGlobalConfig?.msj_sec_7,
+      msj_sec_8: currentConfig.msj_sec_8 || currentGlobalConfig?.msj_sec_8
+    };
+    setPreviewConfig(preview);
   };
 
   const mostrarAlerta = (color, message) => {
@@ -90,6 +120,11 @@ const TicketConfig = () => {
   const handleInputChange = (e) => {
     const { name, value } = e.target;
     setConfig(prev => ({ ...prev, [name]: value }));
+  };
+
+  const handleActualizarVistaPrevia = () => {
+    const isGlobal = sucursalSeleccionada === 'global';
+    actualizarVistaPreviaLogica(config, globalConfig, isGlobal);
   };
 
   const resizeLogoImage = (file) => {
@@ -120,7 +155,6 @@ const TicketConfig = () => {
 
           canvas.toBlob((blob) => {
               if (blob) {
-                // Attach the original filename to the blob for the upload service
                 blob.name = file.name || 'logo.png';
                 const objectUrl = URL.createObjectURL(blob);
                 resolve({ blob, objectUrl });
@@ -178,9 +212,11 @@ const TicketConfig = () => {
         if (!updatedConfig.msj_sec_8) updatedConfig.msj_sec_8 = null;
       }
 
-      await updateTicketConfig(token, updatedConfig, idToSave);
+      await updateTicketConfig(token, id_empresa, idToSave, tipoComprobanteSeleccionado, updatedConfig);
       
       setConfig(prev => ({ ...prev, ...updatedConfig }));
+      actualizarVistaPreviaLogica(updatedConfig, globalConfig, isGlobal);
+      
       if (isGlobal) {
         setFiles({ logo1: null });
         if (document.getElementById('logo1Input')) document.getElementById('logo1Input').value = '';
@@ -196,16 +232,6 @@ const TicketConfig = () => {
 
   const isGlobal = sucursalSeleccionada === 'global';
 
-  // Combinar configuración actual con global para la previsualización
-  const previewConfig = isGlobal ? config : {
-    logo_1_url: globalConfig?.logo_1_url,
-    empresa_nombre: config.empresa_nombre || globalConfig?.empresa_nombre,
-    empresa_mensaje: config.empresa_mensaje || globalConfig?.empresa_mensaje,
-    agencia_info: config.agencia_info || globalConfig?.agencia_info,
-    msj_sec_7: config.msj_sec_7 || globalConfig?.msj_sec_7,
-    msj_sec_8: config.msj_sec_8 || globalConfig?.msj_sec_8
-  };
-
   const mockRemesa = {
     codigo_remesa: 'MFT9999999',
     created_at: new Date().toISOString(),
@@ -216,13 +242,14 @@ const TicketConfig = () => {
     monto: 150.00,
     comision: 5.00,
     moneda: 'PEN',
-    usuario: { nombres: 'ADMIN', apellidos: 'SISTEMA' }
+    usuario: { nombres: 'ADMIN', apellidos: 'SISTEMA' },
+    tipo_comprobante_nombre: tiposComprobante.find(t => t.id_tipo_comprobante == tipoComprobanteSeleccionado)?.nombre || ''
   };
 
   return (
     <CRow>
       <CCol xs={12}>
-        <CCard className="mb-4">
+        <CardGenerico className="mb-4">
           <CCardHeader>
             <strong>Configuración de Plantilla de Ticket (80mm)</strong>
           </CCardHeader>
@@ -233,27 +260,54 @@ const TicketConfig = () => {
               </CAlert>
             )}
 
-            <CRow className="mb-4">
-              <CCol md={6}>
-                <CFormLabel>Seleccionar Alcance</CFormLabel>
-                <CFormSelect 
-                  value={sucursalSeleccionada}
-                  onChange={(e) => setSucursalSeleccionada(e.target.value)}
-                  disabled={loading || saving}
-                >
-                  <option value="global">🌟 Global (Todas las sucursales)</option>
-                  {sucursales.map(s => (
-                    <option key={s.id_sucursal} value={s.id_sucursal}>
-                      Sucursal: {s.nombre}
-                    </option>
-                  ))}
-                </CFormSelect>
-              </CCol>
-            </CRow>
+            <CardGenerico className="mb-4 bg-light p-3 rounded border-0">
+              <CRow>
+                <CCol md={6}>
+                  <CFormLabel>1. Seleccionar Alcance (Sucursal)</CFormLabel>
+                  <SelectGenerico 
+                    options={[
+                      { value: 'global', label: '🌟 Global (Todas las sucursales)' },
+                      ...sucursales.map(s => ({ value: s.id_sucursal, label: `Sucursal: ${s.nombre}` }))
+                    ]}
+                    value={
+                      sucursalSeleccionada === 'global' 
+                        ? { value: 'global', label: '🌟 Global (Todas las sucursales)' }
+                        : { value: sucursalSeleccionada, label: `Sucursal: ${sucursales.find(s => s.id_sucursal === sucursalSeleccionada)?.nombre}` }
+                    }
+                    onChange={(option) => setSucursalSeleccionada(option ? option.value : 'global')}
+                    isDisabled={loading || saving}
+                    placeholder="Selecciona un alcance..."
+                  />
+                </CCol>
+                <CCol md={6}>
+                  <CFormLabel>2. Seleccionar Tipo de Comprobante</CFormLabel>
+                  <SelectGenerico 
+                    options={tiposComprobante.map(t => ({ value: t.id_tipo_comprobante, label: t.nombre }))}
+                    value={
+                      tipoComprobanteSeleccionado 
+                      ? { value: tipoComprobanteSeleccionado, label: tiposComprobante.find(t => t.id_tipo_comprobante == tipoComprobanteSeleccionado)?.nombre }
+                      : null
+                    }
+                    onChange={(option) => setTipoComprobanteSeleccionado(option ? option.value : '')}
+                    isDisabled={loading || saving}
+                    placeholder="-- Elige un tipo de comprobante --"
+                    isClearable
+                  />
+                </CCol>
+              </CRow>
+            </CardGenerico>
 
-            {loading ? (
+            {loading && (
               <div className="text-center my-4"><CSpinner color="primary" /></div>
-            ) : (
+            )}
+
+            {!loading && tipoComprobanteSeleccionado === '' && (
+              <div className="text-center my-5 text-muted">
+                <h5>Selecciona un Alcance y un Tipo de Comprobante para comenzar a editar.</h5>
+              </div>
+            )}
+
+            {!loading && tipoComprobanteSeleccionado !== '' && (
               <CRow>
                 {/* LADO IZQUIERDO: Formulario */}
                 <CCol md={7}>
@@ -335,9 +389,12 @@ const TicketConfig = () => {
                       </CCol>
                     </CRow>
 
-                    <div className="d-flex justify-content-end mb-4">
+                    <div className="d-flex justify-content-between mb-4">
+                      <CButton color="secondary" type="button" onClick={handleActualizarVistaPrevia}>
+                        👁️ Actualizar Vista Previa
+                      </CButton>
                       <CButton color="primary" type="submit" disabled={saving}>
-                        {saving ? <CSpinner size="sm" /> : 'Guardar Configuración'}
+                        {saving ? <CSpinner size="sm" /> : '💾 Guardar Configuración'}
                       </CButton>
                     </div>
 
@@ -348,15 +405,17 @@ const TicketConfig = () => {
                 <CCol md={5} className="border-start ps-4">
                   <h5 className="mb-3 pb-2 text-center text-muted">Vista Previa del Ticket</h5>
                   <div style={{ width: '100%', height: '600px', backgroundColor: '#f0f0f0', borderRadius: '8px', overflow: 'hidden' }}>
-                    <PDFViewer width="100%" height="100%" showToolbar={false}>
-                      <TicketPDF config={previewConfig} remesa={mockRemesa} />
-                    </PDFViewer>
+                    {previewConfig && (
+                      <PDFViewer width="100%" height="100%" showToolbar={false}>
+                        <TicketPDF config={previewConfig} remesa={mockRemesa} />
+                      </PDFViewer>
+                    )}
                   </div>
                 </CCol>
               </CRow>
             )}
           </CCardBody>
-        </CCard>
+        </CardGenerico>
       </CCol>
     </CRow>
   );

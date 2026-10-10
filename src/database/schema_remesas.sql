@@ -20,7 +20,7 @@ create type naturaleza_movimiento as enum ('INGRESO', 'EGRESO');
 create type modulo_transaccion as enum ('AGENTE', 'CUENTA_EMPRESA', 'AMBOS');   
 create type tipo_impacto_saldo as enum ('EFECTIVO', 'CUENTA');
 create type medio_movimiento_caja as enum ('EFECTIVO', 'CUENTA');
-create type tipo_comprobante as enum ('FACTURA', 'BOLETA', 'RECIBO');
+-- (Eliminado el enum tipo_comprobante para usar tabla en módulo 8)
 create type estado_comprobante as enum ('EMITIDO', 'ANULADO');
 create type tipo_documento_cliente as enum ('DNI','CE','PASAPORTE','RUC');
 create type tipo_billetera_digital as enum ('YAPE','PLIN','SIP');
@@ -448,7 +448,22 @@ create table vouchers
 comment on table vouchers is 'guarda la ubicacion de los voucher, agentes y cuentas empresa';
 
 -- ----------------------------------------------------------------------------
--- 7.3 TABLA DE CONFIGURACIÓN DE TICKET (MULTISUCURSAL)
+-- 8) MÓDULO DE FACTURACIÓN Y NUMERACIÓN
+-- ----------------------------------------------------------------------------
+
+create table tipo_comprobante (
+    id_tipo_comprobante bigint generated always as identity primary key,
+    nombre varchar(100) not null, /* Ej: Ticket Recepcion, Ticket Entrega, Ticket Interno, Boleta, Factura, Nota Credito */
+    es_fiscal boolean not null default false,
+    genera_correlativo boolean not null default false,
+    activo boolean not null default true,
+    created_at timestamp not null default now(),
+    updated_at timestamp not null default now()
+);
+comment on table tipo_comprobante is 'Catálogo maestro de tipos de comprobante/ticket en el sistema.';
+
+-- ----------------------------------------------------------------------------
+-- 7.3 TABLA DE CONFIGURACIÓN DE TICKET (MULTISUCURSAL Y POR TIPO)
 -- ----------------------------------------------------------------------------
 CREATE TABLE configuracion_ticket (
     id bigint generated always as identity primary key,
@@ -456,6 +471,7 @@ CREATE TABLE configuracion_ticket (
     -- Si es NULL, representa la configuración global de la EMPRESA. 
     -- Si tiene un ID, representa la excepción de esa sucursal.
     id_sucursal bigint references sucursales(id_sucursal) on delete cascade,
+    id_tipo_comprobante bigint not null references tipo_comprobante(id_tipo_comprobante) on delete cascade,
     -- Logos (generalmente solo se llenan en el registro global, es decir, donde id_sucursal is null)
     logo_1_url varchar(1000),
     -- Mensajes (pueden sobreescribirse por sucursal)
@@ -469,29 +485,24 @@ CREATE TABLE configuracion_ticket (
     updated_at timestamp not null default now()
 );
 
--- Garantizar que solo exista un registro por sucursal (y un solo registro global por empresa)
--- COALESCE asegura que los NULL (el global) sean tratados como un único valor 0
-CREATE UNIQUE INDEX idx_configuracion_ticket_sucursal 
-ON configuracion_ticket (id_empresa, COALESCE(id_sucursal, 0));
+-- Garantizar que solo exista un registro por sucursal y tipo de comprobante (y global por empresa/tipo)
+CREATE UNIQUE INDEX idx_configuracion_ticket_suc_tipo 
+ON configuracion_ticket (id_empresa, COALESCE(id_sucursal, 0), id_tipo_comprobante);
 
-COMMENT ON TABLE configuracion_ticket IS 'Almacena la configuración visual de los tickets de impresión, soportando una configuración global por empresa y excepciones por sucursal.';
-
--- ----------------------------------------------------------------------------
--- 8) MÓDULO DE FACTURACIÓN Y NUMERACIÓN
--- ----------------------------------------------------------------------------
+COMMENT ON TABLE configuracion_ticket IS 'Almacena la configuración visual de los tickets de impresión por tipo de comprobante y excepciones por sucursal.';
 
 create table numeracion_comprobantes (
     id_numeracion   bigint generated always as identity primary key,
     id_empresa bigint not null references empresas(id_empresa),
     id_sucursal bigint not null references sucursales(id_sucursal),
-    tipo_comprobante tipo_comprobante not null,
+    id_tipo_comprobante bigint not null references tipo_comprobante(id_tipo_comprobante),
     serie           varchar(4) not null,
     correlativo_actual integer not null default 0,
     created_by bigint references empleados(id_empleado),
     updated_by bigint references empleados(id_empleado),
     created_at      timestamp not null default now(),
     updated_at      timestamp not null default now(),
-    unique (id_empresa, id_sucursal, tipo_comprobante, serie)
+    unique (id_empresa, id_sucursal, id_tipo_comprobante, serie)
 );
 comment on table numeracion_comprobantes is 'Control del último correlativo emitido por tipo de comprobante, serie y sucursal.';
 
@@ -501,7 +512,7 @@ create table comprobantes (
     id_remesa bigint references remesas(id_remesa),
     id_transaccion_agente bigint references transacciones_agente(id_transaccion_agente),
     id_cliente bigint not null references clientes(id_cliente),
-    tipo            tipo_comprobante not null,
+    id_tipo_comprobante bigint not null references tipo_comprobante(id_tipo_comprobante),
     serie           varchar(4) not null,
     correlativo     varchar(8) not null,
     monto_total     numeric(12,2) not null,
@@ -510,7 +521,7 @@ create table comprobantes (
     updated_by bigint references empleados(id_empleado),
     created_at      timestamp not null default now(),
     updated_at      timestamp not null default now(),
-    unique (id_empresa, tipo, serie, correlativo)
+    unique (id_empresa, id_tipo_comprobante, serie, correlativo)
 );
 comment on table comprobantes is 'Documentos de pago emitidos (facturas, boletas, recibos) vinculados a operaciones financieras.';
 
@@ -586,6 +597,9 @@ $$ language plpgsql;
 
 create trigger trg_set_codigo_remesa
     before insert on remesas for each row execute function fn_set_codigo_remesa();
+
+create trigger trg_updated_at_tipo_comprobante
+    before update on tipo_comprobante for each row execute function fn_set_updated_at();
 
 create trigger trg_updated_at_numeracion_comprobantes
     before update on numeracion_comprobantes for each row execute function fn_set_updated_at();

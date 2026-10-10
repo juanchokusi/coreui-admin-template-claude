@@ -1,17 +1,42 @@
 import { supabase } from './supabase';
 
-// Obtener la configuración actual del ticket usando RPC
-export const getTicketConfig = async (token, idSucursal = null) => {
+// Obtener los tipos de comprobantes activos
+export const getTiposComprobante = async () => {
   try {
-    const { data, error } = await supabase.rpc('sp_obtener_ticket_config', {
-      p_token: token,
-      p_id_sucursal: idSucursal
-    });
-
+    const { data, error } = await supabase.rpc('sp_obtener_tipos_comprobante');
     if (error) throw error;
-    
-    // Data contiene: { globalData: {...}, branchData: {...}, result: {...} }
-    return data;
+    return data?.datos || [];
+  } catch (error) {
+    console.error('Error fetching tipos comprobante:', error);
+    throw error;
+  }
+};
+
+// Obtener la configuración actual del ticket
+export const getTicketConfig = async (idEmpresa, idSucursal = null, idTipoComprobante) => {
+  try {
+    // Buscamos la global
+    const { data: globalData } = await supabase
+      .from('configuracion_ticket')
+      .select('*')
+      .eq('id_empresa', idEmpresa)
+      .is('id_sucursal', null)
+      .eq('id_tipo_comprobante', idTipoComprobante)
+      .maybeSingle();
+
+    let branchData = null;
+    if (idSucursal) {
+      const { data } = await supabase
+        .from('configuracion_ticket')
+        .select('*')
+        .eq('id_empresa', idEmpresa)
+        .eq('id_sucursal', idSucursal)
+        .eq('id_tipo_comprobante', idTipoComprobante)
+        .maybeSingle();
+      branchData = data;
+    }
+
+    return { globalData: globalData || {}, branchData: branchData || {} };
   } catch (error) {
     console.error('Error fetching ticket config:', error);
     throw error;
@@ -19,11 +44,13 @@ export const getTicketConfig = async (token, idSucursal = null) => {
 };
 
 // Actualizar la configuración del ticket usando RPC
-export const updateTicketConfig = async (token, configData, idSucursal = null) => {
+export const updateTicketConfig = async (token, idEmpresa, idSucursal = null, idTipoComprobante, configData) => {
   try {
-    const { error } = await supabase.rpc('sp_guardar_ticket_config', {
+    const { error } = await supabase.rpc('sp_guardar_configuracion_ticket', {
       p_token: token,
+      p_id_empresa: idEmpresa,
       p_id_sucursal: idSucursal,
+      p_id_tipo_comprobante: idTipoComprobante,
       p_logo_1_url: configData.logo_1_url || null,
       p_empresa_nombre: configData.empresa_nombre,
       p_empresa_mensaje: configData.empresa_mensaje,

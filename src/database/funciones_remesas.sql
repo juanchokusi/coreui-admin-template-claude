@@ -1957,3 +1957,116 @@ BEGIN
         ALTER TABLE movimientos_caja ADD COLUMN estado estado_transaccion NOT NULL DEFAULT 'ACTIVO';
     END IF;
 END $$;
+
+-- ============================================================================
+-- MÓDULO DE FACTURACIÓN Y TICKETS: CRUD TIPO COMPROBANTE
+-- ============================================================================
+
+-- Listar Tipos de Comprobante
+CREATE OR REPLACE FUNCTION sp_obtener_tipos_comprobante()
+RETURNS JSON AS $function$
+DECLARE
+    v_resultado JSON;
+BEGIN
+    SELECT COALESCE(json_agg(t), '[]'::json) INTO v_resultado
+    FROM (
+        SELECT id_tipo_comprobante, nombre, es_fiscal, genera_correlativo, activo 
+        FROM tipo_comprobante 
+        WHERE activo = true
+        ORDER BY id_tipo_comprobante
+    ) t;
+    
+    RETURN json_build_object('exito', true, 'datos', v_resultado);
+EXCEPTION WHEN OTHERS THEN
+    RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+
+-- ============================================================================
+-- MÓDULO DE FACTURACIÓN Y TICKETS: CRUD CONFIGURACION TICKET
+-- ============================================================================
+
+-- Guardar/Actualizar Configuración de Ticket (UPSERT)
+CREATE OR REPLACE FUNCTION sp_guardar_configuracion_ticket(
+    p_token UUID,
+    p_id_empresa BIGINT,
+    p_id_sucursal BIGINT, -- NULL si es global
+    p_id_tipo_comprobante BIGINT,
+    p_logo_1_url TEXT,
+    p_empresa_nombre TEXT,
+    p_empresa_mensaje TEXT,
+    p_agencia_info TEXT,
+    p_msj_sec_7 TEXT,
+    p_msj_sec_8 TEXT
+) RETURNS JSON AS $function$
+DECLARE
+    v_empleado BIGINT;
+    v_id_config BIGINT;
+BEGIN
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    -- Upsert lógico manejando el null en sucursal con COALESCE
+    INSERT INTO configuracion_ticket (
+        id_empresa, id_sucursal, id_tipo_comprobante, 
+        logo_1_url, empresa_nombre, empresa_mensaje, 
+        agencia_info, msj_sec_7, msj_sec_8
+    ) 
+    VALUES (
+        p_id_empresa, p_id_sucursal, p_id_tipo_comprobante,
+        p_logo_1_url, p_empresa_nombre, p_empresa_mensaje,
+        p_agencia_info, p_msj_sec_7, p_msj_sec_8
+    )
+    ON CONFLICT (id_empresa, COALESCE(id_sucursal, 0), id_tipo_comprobante)
+    DO UPDATE SET 
+        logo_1_url = EXCLUDED.logo_1_url,
+        empresa_nombre = EXCLUDED.empresa_nombre,
+        empresa_mensaje = EXCLUDED.empresa_mensaje,
+        agencia_info = EXCLUDED.agencia_info,
+        msj_sec_7 = EXCLUDED.msj_sec_7,
+        msj_sec_8 = EXCLUDED.msj_sec_8,
+        updated_at = NOW()
+    RETURNING id INTO v_id_config;
+
+    RETURN json_build_object('exito', true, 'mensaje', 'Configuración de ticket guardada con éxito.', 'id_config', v_id_config);
+EXCEPTION WHEN OTHERS THEN
+    RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- Obtener la Configuración de un Ticket específico
+-- Aplica lógica de cascada: Si la sucursal no tiene configuración para ese tipo de comprobante, busca la global
+CREATE OR REPLACE FUNCTION sp_obtener_configuracion_ticket(
+    p_id_empresa BIGINT,
+    p_id_sucursal BIGINT,
+    p_id_tipo_comprobante BIGINT
+) RETURNS JSON AS $function$
+DECLARE
+    v_resultado JSON;
+BEGIN
+    -- Intentar buscar la configuración de la sucursal
+    SELECT row_to_json(c) INTO v_resultado
+    FROM configuracion_ticket c
+    WHERE c.id_empresa = p_id_empresa 
+      AND c.id_sucursal = p_id_sucursal 
+      AND c.id_tipo_comprobante = p_id_tipo_comprobante;
+
+    -- Si no existe para la sucursal, buscar la global de la empresa
+    IF v_resultado IS NULL THEN
+        SELECT row_to_json(c) INTO v_resultado
+        FROM configuracion_ticket c
+        WHERE c.id_empresa = p_id_empresa 
+          AND c.id_sucursal IS NULL 
+          AND c.id_tipo_comprobante = p_id_tipo_comprobante;
+    END IF;
+
+    -- Si aún así no hay nada, retornamos un JSON vacío/genérico para que el frontend no falle
+    IF v_resultado IS NULL THEN
+        v_resultado := '{}'::json;
+    END IF;
+
+    RETURN json_build_object('exito', true, 'datos', v_resultado);
+EXCEPTION WHEN OTHERS THEN
+    RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;

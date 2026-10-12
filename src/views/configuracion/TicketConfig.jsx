@@ -438,7 +438,7 @@ const TicketConfig = () => {
                   <div style={{ width: '100%', height: '600px', backgroundColor: '#f0f0f0', borderRadius: '8px', overflow: 'hidden' }}>
                     {previewConfig && (
                       <PDFViewer width="100%" height="100%" showToolbar={false}>
-                        <TicketPDF config={previewConfig} remesa={mockRemesa} />
+                        <TicketPDF config={previewConfig} remesa={mockRemesa} modoVista="preview" />
                       </PDFViewer>
                     )}
                   </div>

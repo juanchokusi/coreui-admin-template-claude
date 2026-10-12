@@ -6,7 +6,7 @@ import { getTicketConfig } from '../../services/ticketConfigService';
 import { remesasService } from '../../services/remesasService';
 import { useSession } from '../../hooks/useSession';
 
-const ModalImprimirTicket = ({ visible, onClose, idRemesa, idFraccion }) => {
+const ModalImprimirTicket = ({ visible, onClose, idRemesa, idFraccion, tipoTicket, tipoComprobante }) => {
   const { token } = useSession();
   const [loading, setLoading] = useState(false);
   const [config, setConfig] = useState(null);
@@ -66,7 +66,13 @@ const ModalImprimirTicket = ({ visible, onClose, idRemesa, idFraccion }) => {
 
         {!loading && !error && config && remesa && (
           <PDFViewer width="100%" height="100%" showToolbar={true}>
-            <TicketPDF config={config} remesa={remesa} idFraccion={idFraccion} />
+            <TicketPDF 
+              config={config} 
+              remesa={remesa} 
+              idFraccion={idFraccion} 
+              tipoTicket={tipoTicket} 
+              tipoComprobante={tipoComprobante} 
+            />
           </PDFViewer>
         )}
       </CModalBody>

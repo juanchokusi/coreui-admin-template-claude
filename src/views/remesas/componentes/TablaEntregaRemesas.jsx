@@ -301,6 +301,7 @@ const TablaEntregaRemesas = ({ refreshKey, idSucursalFiltro }) => {
           visible={modalImprimirVisible}
           idRemesa={remesaAImprimirId}
           idFraccion={fraccionAImprimirId}
+          tipoTicket="entrega"
           onClose={() => setModalImprimirVisible(false)}
         />
       )}

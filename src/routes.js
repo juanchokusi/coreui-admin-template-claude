@@ -23,6 +23,7 @@ const CuentasAdmin = React.lazy(() => import('./views/configuracion/CuentasAdmin
 const ConceptosAdmin = React.lazy(() => import('./views/admin/ConceptosAdmin'))
 const AperturaCaja = React.lazy(() => import('./views/caja/AperturaCaja'))
 const GestionCaja = React.lazy(() => import('./views/caja/GestionCaja'))
+const ComprobantesAdmin = React.lazy(() => import('./views/admin/ComprobantesAdmin'))
 
 // Componentes de Página Completa (Rutas Públicas)
 const Login = React.lazy(() => import('./views/pages/login/Login'))
@@ -45,6 +46,8 @@ export const protectedRoutes = [
   { path: '/cuentas', name: 'Cuentas Empresa', element: CuentasAdmin },
   { path: '/ticket', name: 'Plantilla de Ticket', element: TicketConfig },
   { path: '/conceptos', name: 'Conceptos Caja', element: ConceptosAdmin },
+  { path: '/comprobantes', name: 'Catálogo de Comprobantes', element: ComprobantesAdmin },
+
   {
     path: '/agentes-bancarios',
     name: 'Administración de Agentes Bancarios',
@@ -90,7 +93,7 @@ export const protectedRoutes = [
 
   // Configuración
   { path: '/config/transacciones', name: 'Tipos Transacción', element: Blank },
-  { path: '/config/series', name: 'Series Comprobantes', element: Blank },
+  /* { path: '/config/series', name: 'Series Comprobantes', element: ComprobantesAdmin }, */
   { path: '/config/bancos', name: 'Bancos y Proveedores', element: Blank },
 ]
 

@@ -453,19 +453,21 @@ comment on table vouchers is 'guarda la ubicacion de los voucher, agentes y cuen
 
 create table tipo_comprobante (
     id_tipo_comprobante bigint generated always as identity primary key,
+    id_empresa bigint not null references empresas(id_empresa) on delete cascade,
     nombre varchar(100) not null, /* Ej: Ticket Recepcion, Ticket Entrega, Ticket Interno, Boleta, Factura, Nota Credito */
     es_fiscal boolean not null default false,
     genera_correlativo boolean not null default false,
     activo boolean not null default true,
     created_at timestamp not null default now(),
-    updated_at timestamp not null default now()
+    updated_at timestamp not null default now(),
+    constraint uq_tipo_comprobante_empresa_nombre unique (id_empresa, nombre)
 );
-comment on table tipo_comprobante is 'Catálogo maestro de tipos de comprobante/ticket en el sistema.';
+comment on table tipo_comprobante is 'Catálogo maestro de tipos de comprobante/ticket en el sistema por empresa.';
 
 -- ----------------------------------------------------------------------------
 -- 7.3 TABLA DE CONFIGURACIÓN DE TICKET (MULTISUCURSAL Y POR TIPO)
 -- ----------------------------------------------------------------------------
-create table public.configuracion_ticket (
+create table configuracion_ticket (
   id bigint generated always as identity not null,
   id_empresa bigint not null,
   id_sucursal bigint null,
@@ -489,7 +491,7 @@ create unique INDEX IF not exists idx_configuracion_ticket_suc_tipo on public.co
   id_tipo_comprobante
 ) TABLESPACE pg_default;
 
-create table public.numeracion_comprobantes (
+create table numeracion_comprobantes (
   id_numeracion bigint generated always as identity not null,
   id_empresa bigint not null,
   id_sucursal bigint not null,

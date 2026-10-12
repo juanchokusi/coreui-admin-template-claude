@@ -2074,3 +2074,290 @@ EXCEPTION WHEN OTHERS THEN
     RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
 END;
 $function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- MÓDULO DE FACTURACIÓN: ADMINISTRACIÓN DE TIPOS DE COMPROBANTE Y NUMERACIÓN
+-- ============================================================================
+
+-- 1. Listar Tipos de Comprobante (Filtrado por Empresa)
+CREATE OR REPLACE FUNCTION sp_listar_tipos_comprobante(
+    p_token UUID,
+    p_id_empresa BIGINT DEFAULT NULL
+)
+RETURNS JSON AS $$
+DECLARE
+    v_empleado BIGINT;
+    v_empresa_sesion BIGINT;
+    v_id_empresa BIGINT;
+    v_resultado JSON;
+BEGIN
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    SELECT e.id_empresa INTO v_empresa_sesion FROM empleados e WHERE e.id_empleado = v_empleado;
+
+    v_id_empresa := COALESCE(p_id_empresa, v_empresa_sesion);
+
+    SELECT COALESCE(json_agg(t), '[]'::json) INTO v_resultado
+    FROM (
+        SELECT 
+            tc.id_tipo_comprobante,
+            tc.id_empresa,
+            tc.nombre,
+            tc.es_fiscal,
+            tc.genera_correlativo,
+            tc.activo,
+            tc.created_at,
+            tc.updated_at,
+            (
+                SELECT COUNT(*)::INT 
+                FROM numeracion_comprobantes nc 
+                WHERE nc.id_tipo_comprobante = tc.id_tipo_comprobante
+            ) AS total_series
+        FROM tipo_comprobante tc
+        WHERE (v_id_empresa IS NULL OR tc.id_empresa = v_id_empresa)
+        ORDER BY tc.id_tipo_comprobante ASC
+    ) t;
+
+    RETURN json_build_object('exito', true, 'datos', v_resultado);
+EXCEPTION WHEN OTHERS THEN
+    RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- 2. Guardar o Actualizar Tipo de Comprobante
+CREATE OR REPLACE FUNCTION sp_guardar_tipo_comprobante(
+    p_token UUID,
+    p_id_tipo_comprobante BIGINT,
+    p_id_empresa BIGINT,
+    p_nombre VARCHAR,
+    p_es_fiscal BOOLEAN,
+    p_genera_correlativo BOOLEAN,
+    p_activo BOOLEAN
+)
+RETURNS JSON AS $$
+DECLARE
+    v_empleado BIGINT;
+    v_empresa_sesion BIGINT;
+    v_id_empresa BIGINT;
+    v_id_nuevo BIGINT;
+BEGIN
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    SELECT e.id_empresa INTO v_empresa_sesion FROM empleados e WHERE e.id_empleado = v_empleado;
+
+    v_id_empresa := COALESCE(p_id_empresa, v_empresa_sesion);
+    IF v_id_empresa IS NULL THEN
+        RAISE EXCEPTION 'Debe especificar una empresa válida.';
+    END IF;
+
+    IF TRIM(COALESCE(p_nombre, '')) = '' THEN
+        RAISE EXCEPTION 'El nombre del tipo de comprobante no puede estar vacío.';
+    END IF;
+
+    IF p_id_tipo_comprobante IS NULL OR p_id_tipo_comprobante = 0 THEN
+        INSERT INTO tipo_comprobante (
+            id_empresa,
+            nombre,
+            es_fiscal,
+            genera_correlativo,
+            activo
+        ) VALUES (
+            v_id_empresa,
+            TRIM(p_nombre),
+            COALESCE(p_es_fiscal, false),
+            COALESCE(p_genera_correlativo, false),
+            COALESCE(p_activo, true)
+        )
+        RETURNING id_tipo_comprobante INTO v_id_nuevo;
+
+        RETURN json_build_object(
+            'exito', true, 
+            'mensaje', 'Tipo de comprobante registrado con éxito.',
+            'id_tipo_comprobante', v_id_nuevo
+        );
+    ELSE
+        UPDATE tipo_comprobante
+        SET nombre = TRIM(p_nombre),
+            es_fiscal = COALESCE(p_es_fiscal, false),
+            genera_correlativo = COALESCE(p_genera_correlativo, false),
+            activo = COALESCE(p_activo, true),
+            updated_at = NOW()
+        WHERE id_tipo_comprobante = p_id_tipo_comprobante;
+
+        RETURN json_build_object(
+            'exito', true, 
+            'mensaje', 'Tipo de comprobante actualizado con éxito.',
+            'id_tipo_comprobante', p_id_tipo_comprobante
+        );
+    END IF;
+EXCEPTION WHEN OTHERS THEN
+    RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- 3. Cambiar Estado (Activar/Desactivar) de Tipo de Comprobante
+CREATE OR REPLACE FUNCTION sp_cambiar_estado_tipo_comprobante(
+    p_token UUID,
+    p_id_tipo_comprobante BIGINT,
+    p_activo BOOLEAN
+)
+RETURNS JSON AS $$
+DECLARE
+    v_empleado BIGINT;
+BEGIN
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    UPDATE tipo_comprobante
+    SET activo = p_activo,
+        updated_at = NOW()
+    WHERE id_tipo_comprobante = p_id_tipo_comprobante;
+
+    RETURN json_build_object(
+        'exito', true, 
+        'mensaje', CASE WHEN p_activo THEN 'Tipo de comprobante activado correctamente.' ELSE 'Tipo de comprobante desactivado correctamente.' END
+    );
+EXCEPTION WHEN OTHERS THEN
+    RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- 4. Listar Numeraciones y Series de Comprobantes
+CREATE OR REPLACE FUNCTION sp_listar_numeracion_comprobantes(
+    p_token UUID,
+    p_id_tipo_comprobante BIGINT,
+    p_id_sucursal BIGINT DEFAULT NULL
+)
+RETURNS JSON AS $$
+DECLARE
+    v_empleado BIGINT;
+    v_resultado JSON;
+BEGIN
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    SELECT COALESCE(json_agg(t), '[]'::json) INTO v_resultado
+    FROM (
+        SELECT 
+            nc.id_numeracion,
+            nc.id_empresa,
+            nc.id_sucursal,
+            s.nombre AS sucursal_nombre,
+            s.codigo AS sucursal_codigo,
+            nc.id_tipo_comprobante,
+            nc.serie,
+            nc.correlativo_actual,
+            nc.created_at,
+            nc.updated_at
+        FROM numeracion_comprobantes nc
+        JOIN sucursales s ON nc.id_sucursal = s.id_sucursal
+        WHERE nc.id_tipo_comprobante = p_id_tipo_comprobante
+          AND (p_id_sucursal IS NULL OR nc.id_sucursal = p_id_sucursal)
+        ORDER BY s.nombre ASC, nc.serie ASC
+    ) t;
+
+    RETURN json_build_object('exito', true, 'datos', v_resultado);
+EXCEPTION WHEN OTHERS THEN
+    RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- 5. Guardar o Actualizar Numeración/Serie
+CREATE OR REPLACE FUNCTION sp_guardar_numeracion_comprobante(
+    p_token UUID,
+    p_id_numeracion BIGINT,
+    p_id_empresa BIGINT,
+    p_id_sucursal BIGINT,
+    p_id_tipo_comprobante BIGINT,
+    p_serie VARCHAR,
+    p_correlativo_actual INT
+)
+RETURNS JSON AS $$
+DECLARE
+    v_empleado BIGINT;
+    v_serie_clean VARCHAR;
+    v_id_nuevo BIGINT;
+BEGIN
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    v_serie_clean := UPPER(TRIM(p_serie));
+
+    IF LENGTH(v_serie_clean) = 0 THEN
+        RAISE EXCEPTION 'La serie no puede estar vacía.';
+    END IF;
+
+    IF p_id_numeracion IS NULL OR p_id_numeracion = 0 THEN
+        INSERT INTO numeracion_comprobantes (
+            id_empresa,
+            id_sucursal,
+            id_tipo_comprobante,
+            serie,
+            correlativo_actual,
+            created_by
+        ) VALUES (
+            p_id_empresa,
+            p_id_sucursal,
+            p_id_tipo_comprobante,
+            v_serie_clean,
+            COALESCE(p_correlativo_actual, 0),
+            v_empleado
+        )
+        RETURNING id_numeracion INTO v_id_nuevo;
+
+        RETURN json_build_object(
+            'exito', true, 
+            'mensaje', 'Serie registrada con éxito.',
+            'id_numeracion', v_id_nuevo
+        );
+    ELSE
+        UPDATE numeracion_comprobantes
+        SET id_sucursal = p_id_sucursal,
+            serie = v_serie_clean,
+            correlativo_actual = COALESCE(p_correlativo_actual, 0),
+            updated_by = v_empleado,
+            updated_at = NOW()
+        WHERE id_numeracion = p_id_numeracion;
+
+        RETURN json_build_object(
+            'exito', true, 
+            'mensaje', 'Serie actualizada con éxito.',
+            'id_numeracion', p_id_numeracion
+        );
+    END IF;
+EXCEPTION WHEN OTHERS THEN
+    RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- 6. Eliminar Serie si no tiene comprobantes emitidos
+CREATE OR REPLACE FUNCTION sp_eliminar_numeracion_comprobante(
+    p_token UUID,
+    p_id_numeracion BIGINT
+)
+RETURNS JSON AS $$
+DECLARE
+    v_empleado BIGINT;
+    v_tipo BIGINT;
+    v_serie VARCHAR;
+BEGIN
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    SELECT id_tipo_comprobante, serie INTO v_tipo, v_serie
+    FROM numeracion_comprobantes
+    WHERE id_numeracion = p_id_numeracion;
+
+    IF v_serie IS NULL THEN
+        RAISE EXCEPTION 'La serie indicada no existe.';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1 FROM comprobantes c 
+        WHERE c.id_tipo_comprobante = v_tipo AND c.serie = v_serie
+    ) THEN
+        RAISE EXCEPTION 'No se puede eliminar la serie % porque ya cuenta con comprobantes emitidos en el sistema.', v_serie;
+    END IF;
+
+    DELETE FROM numeracion_comprobantes WHERE id_numeracion = p_id_numeracion;
+
+    RETURN json_build_object('exito', true, 'mensaje', 'Serie eliminada con éxito.');
+EXCEPTION WHEN OTHERS THEN
+    RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+

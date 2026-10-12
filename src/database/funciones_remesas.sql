@@ -2034,38 +2034,42 @@ EXCEPTION WHEN OTHERS THEN
 END;
 $function$ LANGUAGE plpgsql SECURITY DEFINER;
 
--- Obtener la Configuración de un Ticket específico
--- Aplica lógica de cascada: Si la sucursal no tiene configuración para ese tipo de comprobante, busca la global
+-- Obtener la Configuración del Ticket (Global y Sucursal para edición)
 CREATE OR REPLACE FUNCTION sp_obtener_configuracion_ticket(
+    p_token UUID,
     p_id_empresa BIGINT,
-    p_id_sucursal BIGINT,
+    p_id_sucursal BIGINT, -- NULL si se consulta solo la global
     p_id_tipo_comprobante BIGINT
 ) RETURNS JSON AS $function$
 DECLARE
-    v_resultado JSON;
+    v_empleado BIGINT;
+    v_global JSON;
+    v_branch JSON;
 BEGIN
-    -- Intentar buscar la configuración de la sucursal
-    SELECT row_to_json(c) INTO v_resultado
+    -- Validar autenticación
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    -- 1. Obtener la configuración Global (id_sucursal IS NULL)
+    SELECT row_to_json(c) INTO v_global
     FROM configuracion_ticket c
     WHERE c.id_empresa = p_id_empresa 
-      AND c.id_sucursal = p_id_sucursal 
+      AND c.id_sucursal IS NULL 
       AND c.id_tipo_comprobante = p_id_tipo_comprobante;
 
-    -- Si no existe para la sucursal, buscar la global de la empresa
-    IF v_resultado IS NULL THEN
-        SELECT row_to_json(c) INTO v_resultado
+    -- 2. Si se solicitó una sucursal específica, obtener la configuración de dicha sucursal
+    IF p_id_sucursal IS NOT NULL THEN
+        SELECT row_to_json(c) INTO v_branch
         FROM configuracion_ticket c
         WHERE c.id_empresa = p_id_empresa 
-          AND c.id_sucursal IS NULL 
+          AND c.id_sucursal = p_id_sucursal 
           AND c.id_tipo_comprobante = p_id_tipo_comprobante;
     END IF;
 
-    -- Si aún así no hay nada, retornamos un JSON vacío/genérico para que el frontend no falle
-    IF v_resultado IS NULL THEN
-        v_resultado := '{}'::json;
-    END IF;
-
-    RETURN json_build_object('exito', true, 'datos', v_resultado);
+    RETURN json_build_object(
+        'exito', true,
+        'globalData', COALESCE(v_global, '{}'::json),
+        'branchData', COALESCE(v_branch, '{}'::json)
+    );
 EXCEPTION WHEN OTHERS THEN
     RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
 END;

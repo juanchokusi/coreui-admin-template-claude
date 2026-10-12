@@ -465,65 +465,127 @@ comment on table tipo_comprobante is 'Catálogo maestro de tipos de comprobante/
 -- ----------------------------------------------------------------------------
 -- 7.3 TABLA DE CONFIGURACIÓN DE TICKET (MULTISUCURSAL Y POR TIPO)
 -- ----------------------------------------------------------------------------
-CREATE TABLE configuracion_ticket (
-    id bigint generated always as identity primary key,
-    id_empresa bigint not null references empresas(id_empresa) on delete cascade,
-    -- Si es NULL, representa la configuración global de la EMPRESA. 
-    -- Si tiene un ID, representa la excepción de esa sucursal.
-    id_sucursal bigint references sucursales(id_sucursal) on delete cascade,
-    id_tipo_comprobante bigint not null references tipo_comprobante(id_tipo_comprobante) on delete cascade,
-    -- Logos (generalmente solo se llenan en el registro global, es decir, donde id_sucursal is null)
-    logo_1_url varchar(1000),
-    -- Mensajes (pueden sobreescribirse por sucursal)
-    empresa_nombre varchar(255),
-    empresa_mensaje varchar(255),
-    agencia_info text,
-    msj_sec_7 varchar(500),
-    msj_sec_8 varchar(300),
+create table public.configuracion_ticket (
+  id bigint generated always as identity not null,
+  id_empresa bigint not null,
+  id_sucursal bigint null,
+  logo_1_url character varying(1000) null,
+  empresa_nombre character varying(255) null,
+  empresa_mensaje character varying(255) null,
+  agencia_info text null,
+  msj_sec_7 character varying(500) null,
+  msj_sec_8 character varying(300) null,
+  created_at timestamp without time zone not null default now(),
+  updated_at timestamp without time zone not null default now(),
+  id_tipo_comprobante bigint not null,
+  constraint configuracion_ticket_pkey primary key (id),
+  constraint configuracion_ticket_id_empresa_fkey foreign KEY (id_empresa) references empresas (id_empresa) on delete CASCADE,
+  constraint configuracion_ticket_id_sucursal_fkey foreign KEY (id_sucursal) references sucursales (id_sucursal) on delete CASCADE
+) TABLESPACE pg_default;
 
-    created_at timestamp not null default now(),
-    updated_at timestamp not null default now()
-);
+create unique INDEX IF not exists idx_configuracion_ticket_suc_tipo on public.configuracion_ticket using btree (
+  id_empresa,
+  COALESCE(id_sucursal, (0)::bigint),
+  id_tipo_comprobante
+) TABLESPACE pg_default;
 
--- Garantizar que solo exista un registro por sucursal y tipo de comprobante (y global por empresa/tipo)
-CREATE UNIQUE INDEX idx_configuracion_ticket_suc_tipo 
-ON configuracion_ticket (id_empresa, COALESCE(id_sucursal, 0), id_tipo_comprobante);
+create table public.numeracion_comprobantes (
+  id_numeracion bigint generated always as identity not null,
+  id_empresa bigint not null,
+  id_sucursal bigint not null,
+  id_tipo_comprobante bigint not null,
+  serie character varying(4) not null,
+  correlativo_actual integer not null default 0,
+  created_by bigint null,
+  updated_by bigint null,
+  created_at timestamp without time zone not null default now(),
+  updated_at timestamp without time zone not null default now(),
+  constraint numeracion_comprobantes_pkey primary key (id_numeracion),
+  constraint numeracion_comprobantes_id_empresa_id_sucursal_id_tipo_comp_key unique (
+    id_empresa,
+    id_sucursal,
+    id_tipo_comprobante,
+    serie
+  ),
+  constraint numeracion_comprobantes_created_by_fkey foreign KEY (created_by) references empleados (id_empleado),
+  constraint numeracion_comprobantes_id_tipo_comprobante_fkey foreign KEY (id_tipo_comprobante) references tipo_comprobante (id_tipo_comprobante),
+  constraint numeracion_comprobantes_updated_by_fkey foreign KEY (updated_by) references empleados (id_empleado),
+  constraint numeracion_comprobantes_id_sucursal_fkey foreign KEY (id_sucursal) references sucursales (id_sucursal),
+  constraint numeracion_comprobantes_id_empresa_fkey foreign KEY (id_empresa) references empresas (id_empresa)
+) TABLESPACE pg_default;
 
-COMMENT ON TABLE configuracion_ticket IS 'Almacena la configuración visual de los tickets de impresión por tipo de comprobante y excepciones por sucursal.';
+create trigger trg_updated_at_numeracion_comprobantes BEFORE
+update on numeracion_comprobantes for EACH row
+execute FUNCTION fn_set_updated_at ();
 
-create table numeracion_comprobantes (
-    id_numeracion   bigint generated always as identity primary key,
-    id_empresa bigint not null references empresas(id_empresa),
-    id_sucursal bigint not null references sucursales(id_sucursal),
-    id_tipo_comprobante bigint not null references tipo_comprobante(id_tipo_comprobante),
-    serie           varchar(4) not null,
-    correlativo_actual integer not null default 0,
-    created_by bigint references empleados(id_empleado),
-    updated_by bigint references empleados(id_empleado),
-    created_at      timestamp not null default now(),
-    updated_at      timestamp not null default now(),
-    unique (id_empresa, id_sucursal, id_tipo_comprobante, serie)
-);
-comment on table numeracion_comprobantes is 'Control del último correlativo emitido por tipo de comprobante, serie y sucursal.';
+create table public.comprobantes (
+  id_comprobante bigint generated always as identity not null,
+  id_empresa bigint not null,
+  id_remesa bigint null,
+  id_transaccion_agente bigint null,
+  id_movimiento_caja bigint null,
+  id_comprobante_referencia bigint null,
+  id_cliente bigint null,
+  id_tipo_comprobante bigint not null,
+  serie character varying(4) not null,
+  correlativo character varying(8) not null,
+  monto_total numeric(12, 2) not null,
+  estado public.estado_comprobante not null default 'EMITIDO'::estado_comprobante,
+  created_by bigint null,
+  updated_by bigint null,
+  created_at timestamp without time zone not null default now(),
+  updated_at timestamp without time zone not null default now(),
+  fecha_emision date not null default CURRENT_DATE,
+  hora_emision time without time zone not null default CURRENT_TIME,
+  moneda character varying(3) not null default 'PEN'::character varying,
+  tipo_cambio numeric(10, 4) null,
+  forma_pago public.forma_pago_comprobante not null default 'CONTADO'::forma_pago_comprobante,
+  monto_gravado numeric(12, 2) not null default 0,
+  monto_exonerado numeric(12, 2) not null default 0,
+  monto_inafecto numeric(12, 2) not null default 0,
+  total_igv numeric(12, 2) not null default 0,
+  estado_sunat public.estado_cpe_sunat not null default 'PENDIENTE'::estado_cpe_sunat,
+  hash_cpe character varying(100) null,
+  codigo_respuesta_sunat character varying(10) null,
+  xml_url character varying(500) null,
+  cdr_url character varying(500) null,
+  constraint comprobantes_pkey primary key (id_comprobante),
+  constraint comprobantes_id_empresa_id_tipo_comprobante_serie_correlati_key unique (
+    id_empresa,
+    id_tipo_comprobante,
+    serie,
+    correlativo
+  ),
+  constraint comprobantes_id_empresa_fkey foreign KEY (id_empresa) references empresas (id_empresa),
+  constraint comprobantes_id_remesa_fkey foreign KEY (id_remesa) references remesas (id_remesa),
+  constraint comprobantes_id_transaccion_agente_fkey foreign KEY (id_transaccion_agente) references transacciones_agente (id_transaccion_agente),
+  constraint comprobantes_id_movimiento_caja_fkey foreign KEY (id_movimiento_caja) references movimientos_caja (id_movimiento_caja),
+  constraint comprobantes_id_comprobante_ref_fkey foreign KEY (id_comprobante_referencia) references comprobantes (id_comprobante),
+  constraint comprobantes_id_tipo_comprobante_fkey foreign KEY (id_tipo_comprobante) references tipo_comprobante (id_tipo_comprobante),
+  constraint comprobantes_created_by_fkey foreign KEY (created_by) references empleados (id_empleado),
+  constraint comprobantes_updated_by_fkey foreign KEY (updated_by) references empleados (id_empleado),
+  constraint comprobantes_id_cliente_fkey foreign KEY (id_cliente) references clientes (id_cliente)
+) TABLESPACE pg_default;
 
-create table comprobantes (
-    id_comprobante  bigint generated always as identity primary key,
-    id_empresa bigint not null references empresas(id_empresa),
-    id_remesa bigint references remesas(id_remesa),
-    id_transaccion_agente bigint references transacciones_agente(id_transaccion_agente),
-    id_cliente bigint not null references clientes(id_cliente),
-    id_tipo_comprobante bigint not null references tipo_comprobante(id_tipo_comprobante),
-    serie           varchar(4) not null,
-    correlativo     varchar(8) not null,
-    monto_total     numeric(12,2) not null,
-    estado          estado_comprobante not null default 'EMITIDO',
-    created_by bigint references empleados(id_empleado),
-    updated_by bigint references empleados(id_empleado),
-    created_at      timestamp not null default now(),
-    updated_at      timestamp not null default now(),
-    unique (id_empresa, id_tipo_comprobante, serie, correlativo)
-);
-comment on table comprobantes is 'Documentos de pago emitidos (facturas, boletas, recibos) vinculados a operaciones financieras.';
+create trigger trg_updated_at_comprobantes BEFORE
+update on comprobantes for EACH row
+execute FUNCTION fn_set_updated_at ();
+
+create table public.comprobantes_detalle (
+  id_detalle bigint generated always as identity not null,
+  id_comprobante bigint not null,
+  cantidad numeric(12, 2) not null default 1,
+  unidad_medida character varying(5) not null default 'ZZ'::character varying,
+  descripcion character varying(500) not null,
+  valor_unitario numeric(12, 4) not null,
+  precio_unitario numeric(12, 4) not null,
+  monto_igv numeric(12, 2) not null default 0,
+  subtotal numeric(12, 2) not null,
+  tipo_afectacion_igv character varying(2) not null default '10'::character varying,
+  created_at timestamp without time zone not null default now(),
+  constraint comprobantes_detalle_pkey primary key (id_detalle),
+  constraint comprobantes_detalle_id_comprobante_fkey foreign KEY (id_comprobante) references comprobantes (id_comprobante) on delete CASCADE
+) TABLESPACE pg_default;
 
 -- ----------------------------------------------------------------------------
 -- 9) TRIGGERS PARA UPDATED_AT

@@ -12,31 +12,25 @@ export const getTiposComprobante = async () => {
   }
 };
 
-// Obtener la configuración actual del ticket
-export const getTicketConfig = async (idEmpresa, idSucursal = null, idTipoComprobante) => {
+// Obtener la configuración actual del ticket mediante procedimiento almacenado
+export const getTicketConfig = async (token, idEmpresa, idSucursal = null, idTipoComprobante) => {
   try {
-    // Buscamos la global
-    const { data: globalData } = await supabase
-      .from('configuracion_ticket')
-      .select('*')
-      .eq('id_empresa', idEmpresa)
-      .is('id_sucursal', null)
-      .eq('id_tipo_comprobante', idTipoComprobante)
-      .maybeSingle();
+    const { data, error } = await supabase.rpc('sp_obtener_configuracion_ticket', {
+      p_token: token,
+      p_id_empresa: Number(idEmpresa),
+      p_id_sucursal: idSucursal ? Number(idSucursal) : null,
+      p_id_tipo_comprobante: Number(idTipoComprobante)
+    });
 
-    let branchData = null;
-    if (idSucursal) {
-      const { data } = await supabase
-        .from('configuracion_ticket')
-        .select('*')
-        .eq('id_empresa', idEmpresa)
-        .eq('id_sucursal', idSucursal)
-        .eq('id_tipo_comprobante', idTipoComprobante)
-        .maybeSingle();
-      branchData = data;
+    if (error) throw error;
+    if (data && data.exito === false) {
+      throw new Error(data.mensaje || 'Error al obtener la configuración del ticket.');
     }
 
-    return { globalData: globalData || {}, branchData: branchData || {} };
+    return {
+      globalData: data?.globalData || {},
+      branchData: data?.branchData || {}
+    };
   } catch (error) {
     console.error('Error fetching ticket config:', error);
     throw error;
@@ -46,11 +40,11 @@ export const getTicketConfig = async (idEmpresa, idSucursal = null, idTipoCompro
 // Actualizar la configuración del ticket usando RPC
 export const updateTicketConfig = async (token, idEmpresa, idSucursal = null, idTipoComprobante, configData) => {
   try {
-    const { error } = await supabase.rpc('sp_guardar_configuracion_ticket', {
+    const { data, error } = await supabase.rpc('sp_guardar_configuracion_ticket', {
       p_token: token,
-      p_id_empresa: idEmpresa,
-      p_id_sucursal: idSucursal,
-      p_id_tipo_comprobante: idTipoComprobante,
+      p_id_empresa: Number(idEmpresa),
+      p_id_sucursal: idSucursal ? Number(idSucursal) : null,
+      p_id_tipo_comprobante: Number(idTipoComprobante),
       p_logo_1_url: configData.logo_1_url || null,
       p_empresa_nombre: configData.empresa_nombre,
       p_empresa_mensaje: configData.empresa_mensaje,
@@ -60,6 +54,9 @@ export const updateTicketConfig = async (token, idEmpresa, idSucursal = null, id
     });
 
     if (error) throw error;
+    if (data && data.exito === false) {
+      throw new Error(data.mensaje || 'Error al guardar configuración');
+    }
     return true;
   } catch (error) {
     console.error('Error updating ticket config:', error);

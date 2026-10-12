@@ -41,12 +41,12 @@ const TicketConfig = () => {
   }, []);
 
   useEffect(() => {
-    if (tipoComprobanteSeleccionado !== '') {
+    if (tipoComprobanteSeleccionado !== '' && id_empresa) {
       cargarConfiguracion(sucursalSeleccionada, tipoComprobanteSeleccionado);
     } else {
       setPreviewConfig(null);
     }
-  }, [sucursalSeleccionada, tipoComprobanteSeleccionado]);
+  }, [sucursalSeleccionada, tipoComprobanteSeleccionado, id_empresa]);
 
   const cargarDatosIniciales = async () => {
     try {
@@ -63,12 +63,13 @@ const TicketConfig = () => {
   };
 
   const cargarConfiguracion = async (idSucursalSelect, idTipoSelect) => {
+    if (!id_empresa) return;
     setLoading(true);
     try {
       const isGlobal = idSucursalSelect === 'global';
       const idToFetch = isGlobal ? null : idSucursalSelect;
 
-      const { globalData, branchData } = await getTicketConfig(id_empresa, idToFetch, idTipoSelect);
+      const { globalData, branchData } = await getTicketConfig(token, id_empresa, idToFetch, idTipoSelect);
       
       setGlobalConfig(globalData || {});
 
@@ -84,6 +85,7 @@ const TicketConfig = () => {
         };
       } else {
         initialConfig = {
+          logo_1_url: branchData?.logo_1_url || '',
           empresa_nombre: branchData?.empresa_nombre || '',
           empresa_mensaje: branchData?.empresa_mensaje || '',
           agencia_info: branchData?.agencia_info || '',
@@ -94,6 +96,7 @@ const TicketConfig = () => {
       setConfig(initialConfig);
       actualizarVistaPreviaLogica(initialConfig, globalData || {}, isGlobal);
     } catch (error) {
+      console.error('Error cargando configuración:', error);
       mostrarAlerta('danger', 'Error al cargar la configuración.');
     } finally {
       setLoading(false);
@@ -102,7 +105,7 @@ const TicketConfig = () => {
 
   const actualizarVistaPreviaLogica = (currentConfig, currentGlobalConfig, isGlobal) => {
     const preview = isGlobal ? currentConfig : {
-      logo_1_url: currentGlobalConfig?.logo_1_url,
+      logo_1_url: currentConfig.logo_1_url || currentGlobalConfig?.logo_1_url,
       empresa_nombre: currentConfig.empresa_nombre || currentGlobalConfig?.empresa_nombre,
       empresa_mensaje: currentConfig.empresa_mensaje || currentGlobalConfig?.empresa_mensaje,
       agencia_info: currentConfig.agencia_info || currentGlobalConfig?.agencia_info,
@@ -119,7 +122,10 @@ const TicketConfig = () => {
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
-    setConfig(prev => ({ ...prev, [name]: value }));
+    const newConfig = { ...config, [name]: value };
+    setConfig(newConfig);
+    const isGlobal = sucursalSeleccionada === 'global';
+    actualizarVistaPreviaLogica(newConfig, globalConfig, isGlobal);
   };
 
   const handleActualizarVistaPrevia = () => {
@@ -181,7 +187,10 @@ const TicketConfig = () => {
       try {
         const { blob, objectUrl } = await resizeLogoImage(file);
         setFiles(prev => ({ ...prev, [key]: blob }));
-        setConfig(prev => ({ ...prev, [`${key}_url`]: objectUrl }));
+        const newConfig = { ...config, [`${key}_url`]: objectUrl };
+        setConfig(newConfig);
+        const isGlobal = sucursalSeleccionada === 'global';
+        actualizarVistaPreviaLogica(newConfig, globalConfig, isGlobal);
       } catch (err) {
         mostrarAlerta('danger', err.message);
       }
@@ -197,11 +206,9 @@ const TicketConfig = () => {
       const isGlobal = sucursalSeleccionada === 'global';
       const idToSave = isGlobal ? null : sucursalSeleccionada;
 
-      if (isGlobal) {
-        if (files.logo1) {
-          const url1 = await uploadTicketLogo(files.logo1, 'logo_1');
-          updatedConfig.logo_1_url = url1;
-        }
+      if (files.logo1) {
+        const url1 = await uploadTicketLogo(files.logo1, 'logo_1');
+        updatedConfig.logo_1_url = url1;
       }
 
       if (!isGlobal) {
@@ -232,18 +239,43 @@ const TicketConfig = () => {
 
   const isGlobal = sucursalSeleccionada === 'global';
 
+  const tipoSeleccionadoObj = tiposComprobante.find(t => t.id_tipo_comprobante == tipoComprobanteSeleccionado);
+  const tipoNombre = tipoSeleccionadoObj?.nombre || '';
+
   const mockRemesa = {
     codigo_remesa: 'MFT9999999',
+    serie: tipoNombre.toLowerCase().includes('factura') ? 'F001' : tipoNombre.toLowerCase().includes('boleta') ? 'B001' : tipoNombre.toLowerCase().includes('nota') ? 'FC01' : 'T001',
+    correlativo: '00000123',
     created_at: new Date().toISOString(),
-    remitente: { nombres: 'JUAN', apellidos: 'PEREZ' },
-    beneficiario: { nombres: 'MARIA', apellidos: 'GOMEZ' },
+    remitente: { 
+      nombres: 'JUAN', 
+      apellidos: 'PEREZ',
+      numero_documento: '45678912'
+    },
+    beneficiario: { 
+      nombres: 'MARIA', 
+      apellidos: 'GOMEZ',
+      numero_documento: '78912345'
+    },
+    cliente_ruc: '20555666777',
+    cliente_razon_social: 'INVERSIONES SANTA ROSA S.A.C.',
+    cliente_direccion: 'AV. AREQUIPA 1234 - MIRAFLORES, LIMA',
     sucursal_destino: { nombre: 'SUCURSAL LIMA CENTRO' },
     numero_cuenta: '123456789',
     monto: 150.00,
     comision: 5.00,
+    otros: 0.00,
     moneda: 'PEN',
+    empresa_ruc: '20601234567',
+    hash_cpe: 'vO5K9P/4bL+Qe7H1kRt=',
+    comprobante_modifica: 'B001-00000120',
+    motivo_anulacion: 'ANULACIÓN DE LA OPERACIÓN',
+    fracciones: [
+      { id_fraccion: 1, numero_parte: 1, monto: 75.00, estado: 'PAGADA' },
+      { id_fraccion: 2, numero_parte: 2, monto: 75.00, estado: 'PENDIENTE' }
+    ],
     usuario: { nombres: 'ADMIN', apellidos: 'SISTEMA' },
-    tipo_comprobante_nombre: tiposComprobante.find(t => t.id_tipo_comprobante == tipoComprobanteSeleccionado)?.nombre || ''
+    tipo_comprobante_nombre: tipoNombre
   };
 
   return (
@@ -313,17 +345,16 @@ const TicketConfig = () => {
                 <CCol md={7}>
                   <CForm onSubmit={handleSubmit}>
                     
-                    {isGlobal && (
-                      <>
-                        <h5 className="mb-3 border-bottom pb-2">Sección 1: Logo (Solo Global)</h5>
-                        <CRow className="mb-4">
-                          <CCol md={12}>
-                            <CFormLabel htmlFor="logo1Input">Logo Principal (Se ajustará a 500x400 px)</CFormLabel>
-                            <CFormInput type="file" id="logo1Input" accept="image/*" onChange={(e) => handleFileChange(e, 'logo1')} />
-                          </CCol>
-                        </CRow>
-                      </>
-                    )}
+                    <h5 className="mb-3 border-bottom pb-2">Sección 1: Logo {isGlobal ? '(Global)' : '(Específico de la Sucursal)'}</h5>
+                    <p className="text-muted small">
+                      {!isGlobal && 'Sube un logo si deseas sobreescribir el logo global para este tipo de ticket en esta sucursal.'}
+                    </p>
+                    <CRow className="mb-4">
+                      <CCol md={12}>
+                        <CFormLabel htmlFor="logo1Input">Logo Principal (Se ajustará a 500x400 px)</CFormLabel>
+                        <CFormInput type="file" id="logo1Input" accept="image/*" onChange={(e) => handleFileChange(e, 'logo1')} />
+                      </CCol>
+                    </CRow>
 
                     <h5 className="mb-3 border-bottom pb-2">Sección 2 y 3: Empresa y Agencia</h5>
                     <p className="text-muted small">

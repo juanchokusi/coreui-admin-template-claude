@@ -1,3 +1,4 @@
+/* eslint-disable react-hooks/set-state-in-effect */
 import React, { useState, useEffect } from 'react'
 import { 
   CRow, CCol, CModal, CModalHeader, CModalTitle, CModalBody, 
@@ -15,6 +16,7 @@ import { bancoService } from '../../../services/bancoServices'
 import { cuentasEmpresaService } from '../../../services/cuentasEmpresaService'
 import { remesasService } from '../../../services/remesasService'
 import { useSession } from '../../../hooks/useSession'
+import ModalImprimirTicket from '../../../components/common/ModalImprimirTicket'
 
 const PanelPagarRemesa = ({
   visible,
@@ -32,6 +34,8 @@ const PanelPagarRemesa = ({
   const [nroOperacion, setNroOperacion] = useState('')
   const [procesandoPago, setProcesandoPago] = useState(false)
   const [alertConfig, setAlertConfig] = useState({ visible: false, color: 'primary', message: '' })
+  const [modalImprimirVisible, setModalImprimirVisible] = useState(false)
+  const [ticketData, setTicketData] = useState({ idRemesa: null, idFraccion: null })
 
   const { token, id_empresa, id_sucursal } = useSession()
   const { cajaActiva } = useSelector((state) => state)
@@ -49,6 +53,8 @@ const PanelPagarRemesa = ({
       setNroOperacion('')
       setAlertConfig({ visible: false, color: 'primary', message: '' })
       setModalConfirmacionVisible(false)
+      setModalImprimirVisible(false)
+      setTicketData({ idRemesa: null, idFraccion: null })
     }
   }, [visible, remesaAPagar])
 
@@ -70,10 +76,10 @@ const PanelPagarRemesa = ({
     if (formaPago === 'Desde Asociado' && bancoSeleccionado) {
       const fetchCuentas = async () => {
         try {
-          const resCuentas = await cuentasEmpresaService.listarCuentasPorBanco(token, id_empresa, bancoSeleccionado)
+          const resCuentas = await cuentasEmpresaService.listarCuentasPorBancoSaldo(token, id_empresa, bancoSeleccionado)
           setCuentasEmpresa(resCuentas)
         } catch (error) {
-          console.error('Error cargando cuentas por banco', error)
+          console.error('Error cargando cuentas por banco con saldo', error)
         }
       }
       fetchCuentas()
@@ -157,8 +163,14 @@ const PanelPagarRemesa = ({
       setAlertConfig({ visible: true, color: 'success', message: 'Pago registrado exitosamente.' })
       setModalConfirmacionVisible(false)
       
+      const idRem = remesaAPagar.id_remesa
+      const idFrac = fraccionSeleccionada || null
+
       if (onSuccess) {
-        onSuccess(remesaAPagar.id_remesa, fraccionSeleccionada || null)
+        onSuccess(idRem, idFrac)
+      } else {
+        setTicketData({ idRemesa: idRem, idFraccion: idFrac })
+        setModalImprimirVisible(true)
       }
     } catch (error) {
       setAlertConfig({ visible: true, color: 'danger', message: error.message || 'Error al procesar el pago.' })
@@ -210,6 +222,11 @@ const PanelPagarRemesa = ({
                       <>
                         <p className="mb-1"><strong>Banco:</strong> {cuentasEmpresa.find(c => c.id_cuenta_empresa === cuentaSeleccionada)?.banco_abreviatura || cuentasEmpresa.find(c => c.id_cuenta_empresa === cuentaSeleccionada)?.banco_nombre || '-'}</p>
                         <p className="mb-1"><strong>Nro Cuenta:</strong> {cuentasEmpresa.find(c => c.id_cuenta_empresa === cuentaSeleccionada)?.numero_cuenta || '-'}</p>
+                        <p className="mb-1"><strong>Saldo Disponible:</strong> {
+                          cuentasEmpresa.find(c => c.id_cuenta_empresa === cuentaSeleccionada)
+                            ? `${cuentasEmpresa.find(c => c.id_cuenta_empresa === cuentaSeleccionada)?.moneda === 'USD' ? '$ ' : 'S/ '} ${Number(cuentasEmpresa.find(c => c.id_cuenta_empresa === cuentaSeleccionada)?.saldo_actual || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                            : '-'
+                        }</p>
                         <p className="mb-1"><strong>Empleado:</strong> {cuentasEmpresa.find(c => c.id_cuenta_empresa === cuentaSeleccionada)?.empleado_asignado_nombre || cuentasEmpresa.find(c => c.id_cuenta_empresa === cuentaSeleccionada)?.nombres_empleado || 'Sin asignar'}</p>
                       </>
                     )}
@@ -299,6 +316,18 @@ const PanelPagarRemesa = ({
                         columns={[
                           { name: 'Nro Cuenta', selector: row => row.numero_cuenta, sortable: true },
                           { name: 'Banco', selector: row => row.banco_abreviatura, sortable: true },
+                          { 
+                            name: 'Saldo Actual', 
+                            selector: row => row.saldo_actual, 
+                            sortable: true, 
+                            right: true,
+                            cell: row => (
+                              <span className={`fw-bold ${Number(row.saldo_actual) < 0 ? 'text-danger' : 'text-success'}`}>
+                                {row.moneda === 'USD' ? '$ ' : 'S/ '}
+                                {Number(row.saldo_actual || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </span>
+                            )
+                          },
                           { name: 'Nombres de Empleado', selector: row => row.empleado_asignado_nombre || row.nombres_empleado || 'Sin asignar', sortable: true }
                         ]}
                         data={cuentasEmpresa}
@@ -364,6 +393,20 @@ const PanelPagarRemesa = ({
           </CButton>
         </CModalFooter>
       </CModal>
+
+      {/* Modal de Ticket de Entrega Dual (Original y Copia) */}
+      {modalImprimirVisible && (
+        <ModalImprimirTicket
+          visible={modalImprimirVisible}
+          idRemesa={ticketData.idRemesa}
+          idFraccion={ticketData.idFraccion}
+          tipoTicket="entrega"
+          onClose={() => {
+            setModalImprimirVisible(false)
+            if (onClose) onClose()
+          }}
+        />
+      )}
     </>
   )
 }

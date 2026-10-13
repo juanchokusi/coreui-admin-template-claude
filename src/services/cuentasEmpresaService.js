@@ -28,6 +28,34 @@ export const cuentasEmpresaService = {
     return data || []
   },
 
+  listarCuentasPorEmpleado: async (token, p_id_empresa, p_id_banco) => {
+    const { data, error } = await supabase.rpc('fn_listar_cuentas_empresa_por_empleado', {
+      p_token: token,
+      p_id_empresa: p_id_empresa || null,
+      p_id_banco: p_id_banco || null
+    })
+
+    if (error) {
+      throw new Error(error.message || 'Error al listar las cuentas de empresa por empleado.')
+    }
+
+    return data || []
+  },
+
+  listarCuentasPorBancoSaldo: async (token, p_id_empresa, p_id_banco) => {
+    const { data, error } = await supabase.rpc('fn_listar_cuentas_empresa_por_banco_saldo', {
+      p_token: token,
+      p_id_empresa: p_id_empresa || null,
+      p_id_banco: p_id_banco
+    })
+
+    if (error) {
+      throw new Error(error.message || 'Error al listar las cuentas de empresa por banco con saldo.')
+    }
+
+    return data || []
+  },
+
   crearCuentaEmpresa: async (token, cuenta) => {
     const { data, error } = await supabase.rpc('fn_crear_cuenta_empresa', {
       p_token: token,

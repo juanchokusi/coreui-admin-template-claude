@@ -14,3 +14,6 @@ Si el PIN no es '1234', Supabase cancela la transacción entera y devuelve un er
 ### los ticket se debe crear varias versiones
 
 Recepcion, entrega, caja
+al pagar con "Desde Asociado"
+usaurio : operador
+manda mensaje: no tiene permisos para pagar con esta cuenta corporativa

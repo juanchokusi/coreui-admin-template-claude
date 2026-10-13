@@ -134,7 +134,7 @@ create table tipos_transaccion (
 comment on table tipos_transaccion is 'Catálogo configurable de los tipos de operaciones que dictan si un movimiento suma o resta (naturaleza) y si afecta caja (efectivo/cuenta).';
 
 -- ----------------------------------------------------------------------------
--- 4) MÓDULO DE CAJA DIARIA
+-- 4) MÓDULO DE CAJA DIARIA - solo manje Efectivo, no se registra pagos de remesa ralizados con cuentas.
 -- ----------------------------------------------------------------------------
 /*Solo maneja efectivo*/
 create table cajas (

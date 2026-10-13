@@ -2,7 +2,7 @@
 
 ## 1. Executive Summary & Domain Context
 
-- **Industry/Domain:** Panel de administración (Admin Dashboard SPA) para operaciones de Agente Bancario multientidad y servicio de Remesas/Giros (nacionales e internacionales).
+- **Industry/Domain:** Panel de administración (Admin Dashboard SPA) para operaciones de Agente Bancario multientidad y servicio de Remesas/Giros (nacionales).
 - **Core Operations:**
   - **Agente Bancario:** Depósitos, retiros, transferencias y recaudación de servicios públicos/privados.
   - **Remesas:** Registro de envíos, liquidación/pago de giros en ventanilla, cancelaciones y emisión de comprobantes.

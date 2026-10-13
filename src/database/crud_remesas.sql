@@ -938,6 +938,8 @@ $function$ LANGUAGE plpgsql SECURITY DEFINER;
 -- ============================================================================
 -- Función para liquidar/pagar una remesa vía ASOCIADO (Cuenta Empresa)
 -- ============================================================================
+-- Función para liquidar/pagar una remesa vía ASOCIADO (Cuenta Empresa)
+-- ============================================================================
 CREATE OR REPLACE FUNCTION sp_pagar_remesa_asociado(
     p_token UUID,
     p_id_remesa BIGINT,
@@ -948,17 +950,18 @@ DECLARE
     v_empleado BIGINT;
     v_sucursal BIGINT;
     v_empresa BIGINT;
+    v_rol rol_empleado;
     v_remesa RECORD;
     v_tipo_transaccion BIGINT;
-    v_monto_salida NUMERIC(12,2);
+    v_monto_entrega NUMERIC(12,2);
+    v_monto_debito_cuenta NUMERIC(12,2);
     v_cuenta_empresa RECORD;
 BEGIN
     -- 1. Validar sesión
     SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal 
     FROM fn_validar_token(p_token) f;
 
-    -- Obtener la empresa del empleado
-    SELECT e.id_empresa INTO v_empresa 
+    SELECT e.id_empresa, e.rol INTO v_empresa, v_rol 
     FROM empleados e 
     WHERE e.id_empleado = v_empleado AND e.activo = true;
 
@@ -983,14 +986,7 @@ BEGIN
         RETURN json_build_object('exito', false, 'mensaje', 'La remesa está anulada.');
     END IF;
 
-    -- 3. Calcular monto final a pagar
-    IF v_remesa.moneda = v_remesa.moneda_pago THEN
-        v_monto_salida := v_remesa.monto;
-    ELSE
-        v_monto_salida := v_remesa.monto * v_remesa.tipo_cambio;
-    END IF;
-
-    -- 4. Procesar pago cuenta empresa
+    -- 3. Validar cuenta empresa
     IF p_id_cuenta_empresa IS NULL THEN
         RETURN json_build_object('exito', false, 'mensaje', 'Debe especificar una cuenta de empresa.');
     END IF;
@@ -1000,30 +996,97 @@ BEGIN
         RETURN json_build_object('exito', false, 'mensaje', 'Cuenta de empresa no encontrada.');
     END IF;
 
-    SELECT id_tipo_transaccion INTO v_tipo_transaccion FROM tipos_transaccion WHERE nombre = 'PAGO_GIRO_ASOCIADO' LIMIT 1;
+    -- Regla 4: Validar autorización de cuenta para operadores no administradores
+    IF v_rol NOT IN ('ADMIN', 'SUPERVISOR') AND v_sucursal != 0 THEN
+        IF NOT EXISTS (
+            SELECT 1 FROM asignacion_cuenta_empleado
+            WHERE id_cuenta_empresa = p_id_cuenta_empresa
+              AND id_empleado = v_empleado
+              AND estado = 'ACTIVO'
+        ) THEN
+            RETURN json_build_object('exito', false, 'mensaje', 'No tiene permisos para operar con esta cuenta corporativa.');
+        END IF;
+    END IF;
+
+    -- Regla 6: Control anti-duplicados de Nro Operación
+    IF EXISTS (
+        SELECT 1 FROM transacciones_cuenta_empresa
+        WHERE id_cuenta_empresa = p_id_cuenta_empresa
+          AND TRIM(nro_operacion) = TRIM(p_nro_operacion)
+          AND estado = 'ACTIVO'
+    ) THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'El número de operación bancario ya fue registrado previamente en esta cuenta.');
+    END IF;
+
+    -- Regla 5: Calcular monto de entrega y monto a debitar de la cuenta (Multi-divisa)
+    IF v_remesa.moneda = v_remesa.moneda_pago THEN
+        v_monto_entrega := v_remesa.monto;
+    ELSE
+        v_monto_entrega := ROUND(v_remesa.monto * COALESCE(NULLIF(v_remesa.tipo_cambio, 0), 1), 2);
+    END IF;
+
+    IF v_cuenta_empresa.moneda::VARCHAR = v_remesa.moneda_pago::VARCHAR THEN
+        v_monto_debito_cuenta := v_monto_entrega;
+    ELSIF v_cuenta_empresa.moneda::VARCHAR = 'PEN' AND v_remesa.moneda_pago::VARCHAR = 'USD' THEN
+        v_monto_debito_cuenta := ROUND(v_monto_entrega * COALESCE(NULLIF(v_remesa.tipo_cambio, 0), 1), 2);
+    ELSIF v_cuenta_empresa.moneda::VARCHAR = 'USD' AND v_remesa.moneda_pago::VARCHAR = 'PEN' THEN
+        v_monto_debito_cuenta := ROUND(v_monto_entrega / COALESCE(NULLIF(v_remesa.tipo_cambio, 0), 1), 2);
+    ELSE
+        v_monto_debito_cuenta := v_monto_entrega;
+    END IF;
+
+    -- Obtener o crear tipo de transacción con ENUMs correctos
+    SELECT id_tipo_transaccion INTO v_tipo_transaccion 
+    FROM tipos_transaccion 
+    WHERE nombre = 'PAGO_GIRO_ASOCIADO' LIMIT 1;
+
     IF v_tipo_transaccion IS NULL THEN
-        INSERT INTO tipos_transaccion (nombre, modulo_aplica, naturaleza, impacto_saldo, activo, created_by)
-        VALUES ('PAGO_GIRO_ASOCIADO', 'CUENTAS_EMPRESA', 'EGRESO', 'RESTA', true, v_empleado)
+        INSERT INTO tipos_transaccion (
+            nombre, modulo_aplica, naturaleza, impacto_saldo, modo_cuenta, activo, created_by
+        ) VALUES (
+            'PAGO_GIRO_ASOCIADO', 'CUENTA_EMPRESA', 'EGRESO', 'CUENTA', 'EMPRESA', true, v_empleado
+        )
         RETURNING id_tipo_transaccion INTO v_tipo_transaccion;
     END IF;
 
+    -- Regla 3: Autodetección del primer registro del día en saldos_cuenta_empresa
+    IF NOT EXISTS (
+        SELECT 1 FROM saldos_cuenta_empresa 
+        WHERE id_cuenta_empresa = p_id_cuenta_empresa 
+          AND DATE(fecha_saldo) = CURRENT_DATE
+    ) THEN
+        INSERT INTO saldos_cuenta_empresa (
+            id_cuenta_empresa, fecha_saldo, saldo_inicial, saldo_final
+        ) VALUES (
+            p_id_cuenta_empresa, CURRENT_TIMESTAMP, v_cuenta_empresa.saldo_actual, v_cuenta_empresa.saldo_actual - v_monto_debito_cuenta
+        );
+    ELSE
+        UPDATE saldos_cuenta_empresa
+        SET saldo_final = v_cuenta_empresa.saldo_actual - v_monto_debito_cuenta,
+            updated_at = NOW()
+        WHERE id_cuenta_empresa = p_id_cuenta_empresa
+          AND DATE(fecha_saldo) = CURRENT_DATE;
+    END IF;
+
+    -- Regla 7: Registrar transacción bancaria (nro_cuenta y nro_cuenta_dest en NULL)
     INSERT INTO transacciones_cuenta_empresa (
         id_cuenta_empresa, id_tipo_transaccion, id_remesa,
-        fecha_tran, nro_operacion, naturaleza, monto_sal,
-        observacion, created_by, id_empresa
+        fecha_tran, nro_cuenta, nro_cuenta_dest, nro_operacion, naturaleza, monto_sal,
+        observacion, created_by, id_empresa, estado
     ) VALUES (
         p_id_cuenta_empresa, v_tipo_transaccion, p_id_remesa,
-        NOW(), TRIM(p_nro_operacion), 'EGRESO', v_monto_salida,
-        'Pago de remesa ' || v_remesa.codigo_remesa, v_empleado, v_empresa
+        NOW(), NULL, NULL, TRIM(p_nro_operacion), 'EGRESO', v_monto_debito_cuenta,
+        'Pago de remesa ' || v_remesa.codigo_remesa, v_empleado, v_empresa, 'ACTIVO'
     );
 
+    -- Regla 2: Descontar de cuenta empresa (permite sobregiro)
     UPDATE cuentas_empresa
-    SET saldo_actual = saldo_actual - v_monto_salida,
+    SET saldo_actual = saldo_actual - v_monto_debito_cuenta,
         updated_at = NOW(),
         updated_by = v_empleado
     WHERE id_cuenta_empresa = p_id_cuenta_empresa;
 
-    -- 5. Actualizar la remesa a COBRADA
+    -- Actualizar remesa a COBRADA
     UPDATE remesas 
     SET estado = 'COBRADA', 
         id_sucursal_entrega = v_sucursal, 
@@ -1034,7 +1097,12 @@ BEGIN
         nro_operacion = TRIM(p_nro_operacion)
     WHERE id_remesa = p_id_remesa;
 
-    RETURN json_build_object('exito', true, 'mensaje', 'Giro pagado desde asociado correctamente.', 'monto_pagado', v_monto_salida);
+    RETURN json_build_object(
+        'exito', true, 
+        'mensaje', 'Giro pagado desde asociado correctamente.', 
+        'monto_pagado', v_monto_entrega,
+        'monto_debitado', v_monto_debito_cuenta
+    );
 EXCEPTION WHEN OTHERS THEN
     RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
 END;
@@ -1057,19 +1125,21 @@ DECLARE
     v_empleado BIGINT;
     v_sucursal BIGINT;
     v_empresa BIGINT;
+    v_rol rol_empleado;
     v_remesa RECORD;
     v_fraccion RECORD;
     v_tipo_transaccion BIGINT;
     v_id_transaccion_cuenta BIGINT;
     v_cuenta_empresa RECORD;
     v_pendientes INTEGER;
+    v_monto_fraccion NUMERIC(12,2);
+    v_monto_debito_cuenta NUMERIC(12,2);
 BEGIN
     -- 1. Validar sesión
     SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal 
     FROM fn_validar_token(p_token) f;
 
-    -- Obtener la empresa del empleado
-    SELECT e.id_empresa INTO v_empresa 
+    SELECT e.id_empresa, e.rol INTO v_empresa, v_rol 
     FROM empleados e 
     WHERE e.id_empleado = v_empleado AND e.activo = true;
 
@@ -1106,7 +1176,7 @@ BEGIN
         RETURN json_build_object('exito', false, 'mensaje', 'Esta fracción ya ha sido pagada.');
     END IF;
 
-    -- 4. Validar y procesar cuenta empresa
+    -- 4. Validar cuenta empresa
     IF p_id_cuenta_empresa IS NULL THEN
         RETURN json_build_object('exito', false, 'mensaje', 'Debe especificar una cuenta de empresa.');
     END IF;
@@ -1116,30 +1186,93 @@ BEGIN
         RETURN json_build_object('exito', false, 'mensaje', 'Cuenta de empresa no encontrada.');
     END IF;
 
-    SELECT id_tipo_transaccion INTO v_tipo_transaccion FROM tipos_transaccion WHERE nombre = 'PAGO_GIRO_ASOCIADO' LIMIT 1;
+    -- Regla 4: Validar autorización de cuenta para operadores no administradores
+    IF v_rol NOT IN ('ADMIN', 'SUPERVISOR') AND v_sucursal != 0 THEN
+        IF NOT EXISTS (
+            SELECT 1 FROM asignacion_cuenta_empleado
+            WHERE id_cuenta_empresa = p_id_cuenta_empresa
+              AND id_empleado = v_empleado
+              AND estado = 'ACTIVO'
+        ) THEN
+            RETURN json_build_object('exito', false, 'mensaje', 'No tiene permisos para operar con esta cuenta corporativa.');
+        END IF;
+    END IF;
+
+    -- Regla 6: Control anti-duplicados de Nro Operación
+    IF EXISTS (
+        SELECT 1 FROM transacciones_cuenta_empresa
+        WHERE id_cuenta_empresa = p_id_cuenta_empresa
+          AND TRIM(nro_operacion) = TRIM(p_nro_operacion)
+          AND estado = 'ACTIVO'
+    ) THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'El número de operación bancario ya fue registrado previamente en esta cuenta.');
+    END IF;
+
+    -- Regla 5: Calcular monto de fracción y monto a debitar (Multi-divisa)
+    v_monto_fraccion := v_fraccion.monto;
+
+    IF v_cuenta_empresa.moneda::VARCHAR = v_remesa.moneda_pago::VARCHAR THEN
+        v_monto_debito_cuenta := v_monto_fraccion;
+    ELSIF v_cuenta_empresa.moneda::VARCHAR = 'PEN' AND v_remesa.moneda_pago::VARCHAR = 'USD' THEN
+        v_monto_debito_cuenta := ROUND(v_monto_fraccion * COALESCE(NULLIF(v_remesa.tipo_cambio, 0), 1), 2);
+    ELSIF v_cuenta_empresa.moneda::VARCHAR = 'USD' AND v_remesa.moneda_pago::VARCHAR = 'PEN' THEN
+        v_monto_debito_cuenta := ROUND(v_monto_fraccion / COALESCE(NULLIF(v_remesa.tipo_cambio, 0), 1), 2);
+    ELSE
+        v_monto_debito_cuenta := v_monto_fraccion;
+    END IF;
+
+    -- Obtener o crear tipo de transacción
+    SELECT id_tipo_transaccion INTO v_tipo_transaccion 
+    FROM tipos_transaccion 
+    WHERE nombre = 'PAGO_GIRO_ASOCIADO' LIMIT 1;
+
     IF v_tipo_transaccion IS NULL THEN
-        INSERT INTO tipos_transaccion (nombre, modulo_aplica, naturaleza, impacto_saldo, activo, created_by)
-        VALUES ('PAGO_GIRO_ASOCIADO', 'CUENTAS_EMPRESA', 'EGRESO', 'RESTA', true, v_empleado)
+        INSERT INTO tipos_transaccion (
+            nombre, modulo_aplica, naturaleza, impacto_saldo, modo_cuenta, activo, created_by
+        ) VALUES (
+            'PAGO_GIRO_ASOCIADO', 'CUENTA_EMPRESA', 'EGRESO', 'CUENTA', 'EMPRESA', true, v_empleado
+        )
         RETURNING id_tipo_transaccion INTO v_tipo_transaccion;
     END IF;
 
+    -- Regla 3: Autodetección del primer registro del día en saldos_cuenta_empresa
+    IF NOT EXISTS (
+        SELECT 1 FROM saldos_cuenta_empresa 
+        WHERE id_cuenta_empresa = p_id_cuenta_empresa 
+          AND DATE(fecha_saldo) = CURRENT_DATE
+    ) THEN
+        INSERT INTO saldos_cuenta_empresa (
+            id_cuenta_empresa, fecha_saldo, saldo_inicial, saldo_final
+        ) VALUES (
+            p_id_cuenta_empresa, CURRENT_TIMESTAMP, v_cuenta_empresa.saldo_actual, v_cuenta_empresa.saldo_actual - v_monto_debito_cuenta
+        );
+    ELSE
+        UPDATE saldos_cuenta_empresa
+        SET saldo_final = v_cuenta_empresa.saldo_actual - v_monto_debito_cuenta,
+            updated_at = NOW()
+        WHERE id_cuenta_empresa = p_id_cuenta_empresa
+          AND DATE(fecha_saldo) = CURRENT_DATE;
+    END IF;
+
+    -- Regla 7: Registrar transacción bancaria (nro_cuenta y nro_cuenta_dest en NULL)
     INSERT INTO transacciones_cuenta_empresa (
         id_cuenta_empresa, id_tipo_transaccion, id_remesa,
-        fecha_tran, nro_operacion, naturaleza, monto_sal,
-        observacion, created_by, id_empresa
+        fecha_tran, nro_cuenta, nro_cuenta_dest, nro_operacion, naturaleza, monto_sal,
+        observacion, created_by, id_empresa, estado
     ) VALUES (
         p_id_cuenta_empresa, v_tipo_transaccion, p_id_remesa,
-        NOW(), TRIM(p_nro_operacion), 'EGRESO', v_fraccion.monto,
-        'Pago fracción ' || v_fraccion.numero_parte || ' de remesa ' || v_remesa.codigo_remesa, v_empleado, v_empresa
+        NOW(), NULL, NULL, TRIM(p_nro_operacion), 'EGRESO', v_monto_debito_cuenta,
+        'Pago fracción ' || v_fraccion.numero_parte || ' de remesa ' || v_remesa.codigo_remesa, v_empleado, v_empresa, 'ACTIVO'
     ) RETURNING id_transaccion_cuenta INTO v_id_transaccion_cuenta;
 
+    -- Regla 2: Descontar de cuenta empresa (permite sobregiro)
     UPDATE cuentas_empresa
-    SET saldo_actual = saldo_actual - v_fraccion.monto,
+    SET saldo_actual = saldo_actual - v_monto_debito_cuenta,
         updated_at = NOW(),
         updated_by = v_empleado
     WHERE id_cuenta_empresa = p_id_cuenta_empresa;
 
-    -- 5. Actualizar la fracción
+    -- Actualizar la fracción
     UPDATE remesas_fracciones
     SET estado = 'PAGADA',
         id_transaccion_cuenta = v_id_transaccion_cuenta,
@@ -1147,7 +1280,7 @@ BEGIN
         updated_at = NOW()
     WHERE id_fraccion = p_id_fraccion;
 
-    -- 6. Evaluar remesa madre
+    -- Evaluar remesa madre
     SELECT COUNT(*) INTO v_pendientes 
     FROM remesas_fracciones 
     WHERE id_remesa = p_id_remesa AND estado = 'PENDIENTE';
@@ -1171,7 +1304,12 @@ BEGIN
         WHERE id_remesa = p_id_remesa;
     END IF;
 
-    RETURN json_build_object('exito', true, 'mensaje', 'Fracción pagada vía asociado correctamente.', 'monto_pagado', v_fraccion.monto);
+    RETURN json_build_object(
+        'exito', true, 
+        'mensaje', 'Fracción pagada vía asociado correctamente.', 
+        'monto_pagado', v_monto_fraccion,
+        'monto_debitado', v_monto_debito_cuenta
+    );
 EXCEPTION WHEN OTHERS THEN
     RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
 END;
@@ -1179,3 +1317,4 @@ $function$ LANGUAGE plpgsql SECURITY DEFINER;
 
 GRANT EXECUTE ON FUNCTION sp_pagar_remesa_asociado_fraccion(UUID, BIGINT, BIGINT, BIGINT, VARCHAR) TO anon;
 GRANT EXECUTE ON FUNCTION sp_pagar_remesa_asociado_fraccion(UUID, BIGINT, BIGINT, BIGINT, VARCHAR) TO authenticated;
+

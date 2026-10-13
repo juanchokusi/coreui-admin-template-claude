@@ -110,15 +110,25 @@ const PanelPagarRemesa = ({
       const isFraccionada = remesaAPagar?.fracciones?.length > 1
 
       if (isFraccionada) {
-        // Usar método de fracciones si la remesa fue dividida
-        await remesasService.pagarFraccionRemesaEfectivo(
-          token, 
-          remesaAPagar.id_remesa, 
-          fraccionSeleccionada, 
-          id_sucursal, 
-          formaPago, 
-          cuentaSeleccionada
-        )
+        if (formaPago === 'Desde Asociado') {
+          await remesasService.pagarRemesaAsociadoFraccion(
+            token,
+            remesaAPagar.id_remesa,
+            fraccionSeleccionada,
+            cuentaSeleccionada,
+            nroOperacion
+          )
+        } else {
+          // Usar método de fracciones en efectivo si la remesa fue dividida
+          await remesasService.pagarFraccionRemesaEfectivo(
+            token, 
+            remesaAPagar.id_remesa, 
+            fraccionSeleccionada, 
+            id_sucursal, 
+            formaPago, 
+            cuentaSeleccionada
+          )
+        }
       } else {
         // Es la remesa completa, usamos los nuevos endpoints
         if (formaPago === 'Desde Asociado') {

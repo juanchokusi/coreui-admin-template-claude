@@ -1196,7 +1196,103 @@ BEGIN
     END IF;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
+-- ============================================================================
+-- fn_listar_sucursales_crud
+-- Lista todas las sucursales de la empresa
+-- ============================================================================
+CREATE OR REPLACE FUNCTION fn_listar_sucursales_crud(
+    p_token UUID
+)
+RETURNS TABLE (
+    id_sucursal bigint,
+    codigo VARCHAR,
+    nombre VARCHAR,
+    direccion VARCHAR,
+    telefono VARCHAR,
+    activo BOOLEAN,
+    creado_por VARCHAR,
+    actualizado_por VARCHAR,
+    theme_slug VARCHAR
+) AS $$
+DECLARE
+    v_empleado bigint;
+    v_empresa bigint;
+    v_rol      rol_empleado;
+BEGIN
+    -- Validamos sesión del llamante
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    SELECT e.id_empresa, e.rol INTO v_empresa, v_rol FROM empleados e WHERE e.id_empleado = v_empleado;
 
+    -- Validamos rol de administrador/supervisor
+    IF v_rol NOT IN ('ADMIN', 'SUPERVISOR') THEN
+        RAISE EXCEPTION 'No tiene permisos para ver el listado de sucursales';
+    END IF;
+
+    RETURN QUERY
+    SELECT su.id_sucursal, su.codigo, su.nombre, su.direccion, su.telefono, su.activo,
+           (c.codigo_empleado)::VARCHAR AS creado_por,
+           (u.codigo_empleado)::VARCHAR AS actualizado_por,
+           st.theme_slug::VARCHAR AS theme_slug
+    FROM sucursales su
+    LEFT JOIN empleados c on su.created_by = c.id_empleado
+    LEFT JOIN empleados u on su.updated_by = u.id_empleado
+    LEFT JOIN sucursal_thema st on st.sucursal_id = su.id_sucursal
+    WHERE su.id_empresa = v_empresa
+    ORDER BY su.nombre;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- fn_listar_sucursales_activas
+-- Retorna las sucursales activas de la empresa para operaciones (ej. giros/remesas),
+-- excluyendo opcionalmente la sucursal indicada o la de la sesión activa.
+-- Accesible para todos los roles autenticados de la empresa (ADMIN, SUPERVISOR, CAJERO, OPERADOR).
+-- ============================================================================
+CREATE OR REPLACE FUNCTION fn_listar_sucursales_activas(
+    p_token UUID,
+    p_id_sucursal_excluir BIGINT DEFAULT NULL
+)
+RETURNS TABLE (
+    id_sucursal BIGINT,
+    nombre VARCHAR,
+    direccion VARCHAR
+) AS $$
+DECLARE
+    v_empleado BIGINT;
+    v_sucursal_sesion BIGINT;
+    v_empresa BIGINT;
+    v_excluir BIGINT;
+BEGIN
+    -- Validamos sesión del llamante obteniendo empleado y sucursal de sesión
+    SELECT f.id_empleado, f.id_sucursal 
+    INTO v_empleado, v_sucursal_sesion 
+    FROM fn_validar_token(p_token) f;
+
+    -- Obtenemos la empresa del empleado
+    SELECT e.id_empresa 
+    INTO v_empresa 
+    FROM empleados e 
+    WHERE e.id_empleado = v_empleado AND e.activo = true;
+
+    IF v_empresa IS NULL THEN
+        RAISE EXCEPTION 'Empleado no encontrado o inactivo.';
+    END IF;
+
+    -- Si no se envió p_id_sucursal_excluir, tomamos la sucursal de la sesión actual
+    v_excluir := COALESCE(p_id_sucursal_excluir, v_sucursal_sesion);
+
+    RETURN QUERY
+    SELECT su.id_sucursal, su.nombre, su.direccion
+    FROM sucursales su
+    WHERE su.id_empresa = v_empresa
+      AND su.activo = true
+      AND (v_excluir IS NULL OR su.id_sucursal <> v_excluir)
+    ORDER BY su.nombre;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION fn_listar_sucursales_activas(UUID, BIGINT) TO anon;
+GRANT EXECUTE ON FUNCTION fn_listar_sucursales_activas(UUID, BIGINT) TO authenticated;
 
 -- ============================================================================
 -- TR_ASIGNAR_SUCURSALES_POR_ROL

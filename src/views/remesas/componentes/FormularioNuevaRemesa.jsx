@@ -75,9 +75,8 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
       if (!token) return
 
       try {
-        const sucursales = await branchService.listarSucursales(token)
-        const filtradas = sucursales.filter((s) => s.id_sucursal !== SUCURSAL_ORIGEN_ID && s.activo)
-        setSucursalesDisponibles(filtradas)
+        const sucursales = await branchService.listarSucursalesActivas(token, SUCURSAL_ORIGEN_ID)
+        setSucursalesDisponibles(sucursales)
       } catch (error) {
         console.error('Error al cargar sucursales:', error)
       }

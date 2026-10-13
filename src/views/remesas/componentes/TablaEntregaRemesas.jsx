@@ -213,18 +213,18 @@ const TablaEntregaRemesas = ({ refreshKey, idSucursalFiltro }) => {
       cell: (row) => <span className="small">{row.fecha_entrega ? new Date(row.fecha_entrega).toLocaleString() : 'Pendiente'}</span>,
     },
     {
-      name: 'Observaciones',
-      selector: (row) => row.observacion,
-      cell: (row) => <span className="small text-muted">{row.observacion || '-'}</span>,
-      wrap: true,
-    },
-    {
       name: 'Estado',
       selector: (row) => row.estado,
       sortable: true,
       width: '130px',
       center: true,
       cell: (row) => <CBadge color={getBadgeColor(row.estado)}>{row.estado}</CBadge>,
+    },
+    {
+      name: 'Observaciones',
+      selector: (row) => row.observacion,
+      cell: (row) => <span className="small text-muted">{row.observacion || '-'}</span>,
+      wrap: true,
     },
   ]
 
@@ -282,6 +282,7 @@ const TablaEntregaRemesas = ({ refreshKey, idSucursalFiltro }) => {
         mostrarNumeracion={true}
         accionesFila={misAcciones}
         maxColumnasAcciones={3}
+        posicionAcciones="antesDeObservaciones"
         paginationPerPage={10}
         expandableRows
         expandableRowsComponent={ExpandedComponent}

@@ -954,8 +954,22 @@ DECLARE
     v_cuenta_empresa RECORD;
 BEGIN
     -- 1. Validar sesión
-    SELECT f.id_empleado, f.id_sucursal, f.id_empresa INTO v_empleado, v_sucursal, v_empresa 
+    SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal 
     FROM fn_validar_token(p_token) f;
+
+    -- Obtener la empresa del empleado
+    SELECT e.id_empresa INTO v_empresa 
+    FROM empleados e 
+    WHERE e.id_empleado = v_empleado AND e.activo = true;
+
+    IF v_empresa IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Empleado no encontrado o empresa no válida.');
+    END IF;
+
+    -- Validar obligatoriedad del número de operación
+    IF p_nro_operacion IS NULL OR TRIM(p_nro_operacion) = '' THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'El número de operación es obligatorio para pagos vía Asociado.');
+    END IF;
 
     -- 2. Validar remesa
     SELECT * INTO v_remesa FROM remesas WHERE id_remesa = p_id_remesa;
@@ -999,7 +1013,7 @@ BEGIN
         observacion, created_by, id_empresa
     ) VALUES (
         p_id_cuenta_empresa, v_tipo_transaccion, p_id_remesa,
-        NOW(), p_nro_operacion, 'EGRESO', v_monto_salida,
+        NOW(), TRIM(p_nro_operacion), 'EGRESO', v_monto_salida,
         'Pago de remesa ' || v_remesa.codigo_remesa, v_empleado, v_empresa
     );
 
@@ -1017,7 +1031,7 @@ BEGIN
         fecha_entrega = NOW(), 
         updated_at = NOW(),
         origen_pago = 'ASOCIADO',
-        nro_operacion = p_nro_operacion
+        nro_operacion = TRIM(p_nro_operacion)
     WHERE id_remesa = p_id_remesa;
 
     RETURN json_build_object('exito', true, 'mensaje', 'Giro pagado desde asociado correctamente.', 'monto_pagado', v_monto_salida);
@@ -1025,3 +1039,143 @@ EXCEPTION WHEN OTHERS THEN
     RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
 END;
 $function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION sp_pagar_remesa_asociado(UUID, BIGINT, BIGINT, VARCHAR) TO anon;
+GRANT EXECUTE ON FUNCTION sp_pagar_remesa_asociado(UUID, BIGINT, BIGINT, VARCHAR) TO authenticated;
+
+-- ============================================================================
+-- Función para pagar una FRACCIÓN de remesa vía ASOCIADO (Cuenta Empresa)
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_pagar_remesa_asociado_fraccion(
+    p_token UUID,
+    p_id_remesa BIGINT,
+    p_id_fraccion BIGINT,
+    p_id_cuenta_empresa BIGINT,
+    p_nro_operacion VARCHAR
+) RETURNS JSON AS $function$
+DECLARE
+    v_empleado BIGINT;
+    v_sucursal BIGINT;
+    v_empresa BIGINT;
+    v_remesa RECORD;
+    v_fraccion RECORD;
+    v_tipo_transaccion BIGINT;
+    v_id_transaccion_cuenta BIGINT;
+    v_cuenta_empresa RECORD;
+    v_pendientes INTEGER;
+BEGIN
+    -- 1. Validar sesión
+    SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal 
+    FROM fn_validar_token(p_token) f;
+
+    -- Obtener la empresa del empleado
+    SELECT e.id_empresa INTO v_empresa 
+    FROM empleados e 
+    WHERE e.id_empleado = v_empleado AND e.activo = true;
+
+    IF v_empresa IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Empleado no encontrado o empresa no válida.');
+    END IF;
+
+    -- Validar obligatoriedad del número de operación
+    IF p_nro_operacion IS NULL OR TRIM(p_nro_operacion) = '' THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'El número de operación es obligatorio para pagos vía Asociado.');
+    END IF;
+
+    -- 2. Validar remesa principal
+    SELECT * INTO v_remesa FROM remesas WHERE id_remesa = p_id_remesa;
+    IF NOT FOUND THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Remesa no encontrada.');
+    END IF;
+    IF v_remesa.estado = 'COBRADA' THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'La remesa ya se encuentra completamente cobrada.');
+    END IF;
+    IF v_remesa.estado = 'ANULADA' THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'La remesa está anulada.');
+    END IF;
+
+    -- 3. Validar fracción
+    SELECT * INTO v_fraccion 
+    FROM remesas_fracciones 
+    WHERE id_fraccion = p_id_fraccion AND id_remesa = p_id_remesa;
+
+    IF NOT FOUND THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Fracción no encontrada.');
+    END IF;
+    IF v_fraccion.estado = 'PAGADA' THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Esta fracción ya ha sido pagada.');
+    END IF;
+
+    -- 4. Validar y procesar cuenta empresa
+    IF p_id_cuenta_empresa IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Debe especificar una cuenta de empresa.');
+    END IF;
+
+    SELECT * INTO v_cuenta_empresa FROM cuentas_empresa WHERE id_cuenta_empresa = p_id_cuenta_empresa;
+    IF NOT FOUND THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Cuenta de empresa no encontrada.');
+    END IF;
+
+    SELECT id_tipo_transaccion INTO v_tipo_transaccion FROM tipos_transaccion WHERE nombre = 'PAGO_GIRO_ASOCIADO' LIMIT 1;
+    IF v_tipo_transaccion IS NULL THEN
+        INSERT INTO tipos_transaccion (nombre, modulo_aplica, naturaleza, impacto_saldo, activo, created_by)
+        VALUES ('PAGO_GIRO_ASOCIADO', 'CUENTAS_EMPRESA', 'EGRESO', 'RESTA', true, v_empleado)
+        RETURNING id_tipo_transaccion INTO v_tipo_transaccion;
+    END IF;
+
+    INSERT INTO transacciones_cuenta_empresa (
+        id_cuenta_empresa, id_tipo_transaccion, id_remesa,
+        fecha_tran, nro_operacion, naturaleza, monto_sal,
+        observacion, created_by, id_empresa
+    ) VALUES (
+        p_id_cuenta_empresa, v_tipo_transaccion, p_id_remesa,
+        NOW(), TRIM(p_nro_operacion), 'EGRESO', v_fraccion.monto,
+        'Pago fracción ' || v_fraccion.numero_parte || ' de remesa ' || v_remesa.codigo_remesa, v_empleado, v_empresa
+    ) RETURNING id_transaccion_cuenta INTO v_id_transaccion_cuenta;
+
+    UPDATE cuentas_empresa
+    SET saldo_actual = saldo_actual - v_fraccion.monto,
+        updated_at = NOW(),
+        updated_by = v_empleado
+    WHERE id_cuenta_empresa = p_id_cuenta_empresa;
+
+    -- 5. Actualizar la fracción
+    UPDATE remesas_fracciones
+    SET estado = 'PAGADA',
+        id_transaccion_cuenta = v_id_transaccion_cuenta,
+        fecha_pago = NOW(),
+        updated_at = NOW()
+    WHERE id_fraccion = p_id_fraccion;
+
+    -- 6. Evaluar remesa madre
+    SELECT COUNT(*) INTO v_pendientes 
+    FROM remesas_fracciones 
+    WHERE id_remesa = p_id_remesa AND estado = 'PENDIENTE';
+
+    IF v_pendientes > 0 THEN
+        UPDATE remesas 
+        SET estado = 'COBRADA_PARCIALMENTE',
+            id_sucursal_entrega = v_sucursal,
+            entregado_por = v_empleado,
+            updated_at = NOW()
+        WHERE id_remesa = p_id_remesa;
+    ELSE
+        UPDATE remesas 
+        SET estado = 'COBRADA',
+            id_sucursal_entrega = v_sucursal,
+            entregado_por = v_empleado,
+            fecha_entrega = NOW(),
+            updated_at = NOW(),
+            origen_pago = 'ASOCIADO',
+            nro_operacion = TRIM(p_nro_operacion)
+        WHERE id_remesa = p_id_remesa;
+    END IF;
+
+    RETURN json_build_object('exito', true, 'mensaje', 'Fracción pagada vía asociado correctamente.', 'monto_pagado', v_fraccion.monto);
+EXCEPTION WHEN OTHERS THEN
+    RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION sp_pagar_remesa_asociado_fraccion(UUID, BIGINT, BIGINT, BIGINT, VARCHAR) TO anon;
+GRANT EXECUTE ON FUNCTION sp_pagar_remesa_asociado_fraccion(UUID, BIGINT, BIGINT, BIGINT, VARCHAR) TO authenticated;

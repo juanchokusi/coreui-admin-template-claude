@@ -254,5 +254,27 @@ export const remesasService = {
     }
 
     return data
+  },
+
+  pagarRemesaAsociadoFraccion: async (token, idRemesa, idFraccion, idCuentaEmpresa, nroOperacion) => {
+    if (!token) throw new Error('No hay token de sesión para pagar la fracción vía asociado.')
+
+    const { data, error } = await supabase.rpc('sp_pagar_remesa_asociado_fraccion', {
+      p_token: token,
+      p_id_remesa: idRemesa,
+      p_id_fraccion: idFraccion,
+      p_id_cuenta_empresa: idCuentaEmpresa,
+      p_nro_operacion: nroOperacion || null
+    })
+
+    if (error) {
+      throw new Error(error.message || 'Error al pagar la fracción vía asociado.')
+    }
+
+    if (data && data.exito === false) {
+      throw new Error(data.mensaje || 'No se pudo registrar el pago asociado de la fracción.')
+    }
+
+    return data
   }
 }

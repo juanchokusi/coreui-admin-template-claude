@@ -1,22 +1,28 @@
 import { supabase } from './supabase'
 
 export const branchService = {
-  /** Obtiene todas las sucursales (activas e inactivas) de la empresa */
+  /** Obtiene todas las sucursales (activas e inactivas) de la empresa para módulos CRUD */
   listarSucursales: async (token) => {
-    // [MODO DESARROLLO]: Si no enviamos token, consultamos la tabla directamente
-    if (!token) {
-      console.warn('Llamando a sucursales sin token (bypass temporal)')
-      const { data, error } = await supabase.from('sucursales').select('*').eq('activo', true)
-      if (error) throw new Error(error.message)
-      return data || []
-    }
-
     const { data, error } = await supabase.rpc('fn_listar_sucursales_crud', {
       p_token: token,
     })
 
     if (error) {
       throw new Error(error.message || 'Error al listar las sucursales.')
+    }
+
+    return data || []
+  },
+
+  /** Obtiene las sucursales activas de la empresa excluyendo la sucursal especificada o la de la sesión */
+  listarSucursalesActivas: async (token, idSucursalExcluir = null) => {
+    const { data, error } = await supabase.rpc('fn_listar_sucursales_activas', {
+      p_token: token,
+      p_id_sucursal_excluir: idSucursalExcluir ? parseInt(idSucursalExcluir, 10) : null,
+    })
+
+    if (error) {
+      throw new Error(error.message || 'Error al listar las sucursales activas.')
     }
 
     return data || []

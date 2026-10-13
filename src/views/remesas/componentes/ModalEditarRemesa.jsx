@@ -68,11 +68,9 @@ const ModalEditarRemesa = ({ visible, onClose, remesa, onUpdateSuccess }) => {
       setCargandoDependencias(true)
 
       try {
-        // Cargar sucursales
-        const sucursalesData = await branchService.listarSucursales(token)
-        // Filtrar la sucursal de origen si está disponible en la sesión
-        const filtradas = sucursalesData.filter((s) => s.id_sucursal !== sessionBranchId && s.activo)
-        setSucursales(filtradas)
+        // Cargar sucursales activas excluyendo la de origen
+        const sucursalesData = await branchService.listarSucursalesActivas(token, sessionBranchId)
+        setSucursales(sucursalesData)
 
         // Cargar detalles del beneficiario para obtener sus cuentas y billeteras
         if (remesa.beneficiario_dni) {

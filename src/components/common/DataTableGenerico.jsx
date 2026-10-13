@@ -78,6 +78,7 @@ const DataTableGenerico = ({
   mostrarNumeracion = false,
   accionesFila = null, // Arreglo de objetos de acción para GrupoBotonesAccion
   maxColumnasAcciones = 2,
+  posicionAcciones = 'final', // 'final' | 'antesDeObservaciones'
   buscador = false,
   exportar = false,
   nombreExportacion = 'datos_tabla',
@@ -118,7 +119,7 @@ const DataTableGenerico = ({
     }
 
     if (accionesFila && accionesFila.length > 0) {
-      cols.push({
+      const colAcciones = {
         name: 'Acciones',
         cell: (row) => (
           <GrupoBotonesAccion 
@@ -129,11 +130,19 @@ const DataTableGenerico = ({
         ),
         width: accionesFila.length > 2 ? '150px' : '100px',
         center: true,
-      })
+      }
+
+      // Si existe una columna de Observaciones o se solicitó colocarla antes
+      const idxObservaciones = cols.findIndex(c => c.name && c.name.toLowerCase().includes('observacion'))
+      if (idxObservaciones !== -1 && posicionAcciones === 'antesDeObservaciones') {
+        cols.splice(idxObservaciones, 0, colAcciones)
+      } else {
+        cols.push(colAcciones)
+      }
     }
 
     return cols
-  }, [columns, mostrarNumeracion, accionesFila, maxColumnasAcciones])
+  }, [columns, mostrarNumeracion, accionesFila, maxColumnasAcciones, posicionAcciones])
 
   const customStyles = {
     table: {

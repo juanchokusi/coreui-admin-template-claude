@@ -477,6 +477,7 @@ create table configuracion_ticket (
   agencia_info text null,
   msj_sec_7 character varying(500) null,
   msj_sec_8 character varying(300) null,
+  visibilidad_secciones jsonb null default '{"mostrar_logo": true, "mostrar_empresa_nombre": true, "mostrar_mensaje_empresa": true, "mostrar_agencia_info": true, "mostrar_msj_sec_7": true, "mostrar_msj_sec_8": true, "mostrar_firma_huella": true, "mostrar_auditoria": true}'::jsonb,
   created_at timestamp without time zone not null default now(),
   updated_at timestamp without time zone not null default now(),
   id_tipo_comprobante bigint not null,

@@ -5,23 +5,26 @@ import { ticketStyles } from './styles/ticketStyles';
 import { TicketHeader, TicketFooter } from './TicketBase';
 import { numeroALetras } from '../../../utils/numeroALetras';
 
-const Entrega_TicketPDF = ({ config, remesa, modo = 'ambos' }) => {
-  if (!config || !remesa) return null;
+/**
+ * Componente de Página individual para Ticket de Entrega (Cliente).
+ * Puede reutilizarse directamente dentro de un <Document> múltiple.
+ */
+export const Entrega_TicketPage = ({ config, remesa }) => {
+  if (!remesa) return null;
 
   const moneda = remesa.moneda || 'PEN';
   const simbolo = moneda === 'PEN' ? 'S/.' : '$';
-
   const montoEntregado = Number(remesa.monto) || 0;
 
   const fechaFormat = remesa.created_at
     ? format(new Date(remesa.created_at), 'yyyy-MM-dd HH:mm:ss')
     : '';
 
-  const renderPaginaTicket = (titulo, conFirmaHuella) => (
+  return (
     <Page size={[226.77, 'auto']} style={ticketStyles.page}>
       <TicketHeader
         config={config}
-        titulo={titulo}
+        titulo="TICKET DE ENTREGA"
       />
 
       {/* DATOS DE LA OPERACION */}
@@ -64,7 +67,7 @@ const Entrega_TicketPDF = ({ config, remesa, modo = 'ambos' }) => {
         </Text>
       </View>
 
-      {/* SECCION IMPORTES (En entrega no se muestra comisión) */}
+      {/* SECCION IMPORTES (En entrega de cliente no se cobra comisión al beneficiario) */}
       <View style={ticketStyles.section5_Importes}>
         <View style={ticketStyles.rowImporte}>
           <Text style={ticketStyles.labelImporteTotal}>Monto Entregado:</Text>
@@ -84,48 +87,21 @@ const Entrega_TicketPDF = ({ config, remesa, modo = 'ambos' }) => {
           fecha={fechaFormat}
         />
       </View>
-
-      {/* CONFORMIDAD: FIRMA Y HUELLA DEL BENEFICIARIO */}
-      {conFirmaHuella && (
-        <View style={ticketStyles.contenedorFirmaHuella}>
-          <View style={ticketStyles.cajaFirma}>
-            <View style={ticketStyles.lineaFirma} />
-            <Text style={ticketStyles.textoFirma}>Firma del Beneficiario</Text>
-            <Text style={ticketStyles.textoFirma}>
-              DNI: {remesa.beneficiario?.numero_documento || '_______________'}
-            </Text>
-          </View>
-          <View style={ticketStyles.recuadroHuella}>
-            <Text style={ticketStyles.textoHuella}>HUELLA</Text>
-          </View>
-        </View>
-      )}
     </Page>
   );
+};
 
-  if (modo === 'cliente') {
-    return (
-      <Document>
-        {renderPaginaTicket('TICKET DE ENTREGA', false)}
-      </Document>
-    );
+/**
+ * Documento PDF para Ticket de Entrega (Cliente).
+ */
+const Entrega_TicketPDF = ({ config, remesa, asPage = false }) => {
+  if (!remesa) return null;
+  if (asPage) {
+    return <Entrega_TicketPage config={config} remesa={remesa} />;
   }
-
-  if (modo === 'control_interno') {
-    return (
-      <Document>
-        {renderPaginaTicket('TICKET CONTROL INTERNO ENTREGA', true)}
-      </Document>
-    );
-  }
-
   return (
     <Document>
-      {/* 1. Ticket de Entrega para el cliente (Sin firma ni huella) */}
-      {renderPaginaTicket('TICKET DE ENTREGA', false)}
-
-      {/* 2. Ticket Control Interno Entrega para el operador (Con firma y huella) */}
-      {renderPaginaTicket('TICKET CONTROL INTERNO ENTREGA', true)}
+      <Entrega_TicketPage config={config} remesa={remesa} />
     </Document>
   );
 };

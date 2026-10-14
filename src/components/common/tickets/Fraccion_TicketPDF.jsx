@@ -5,8 +5,11 @@ import { ticketStyles } from './styles/ticketStyles';
 import { TicketHeader, TicketFooter } from './TicketBase';
 import { numeroALetras } from '../../../utils/numeroALetras';
 
-const Fraccion_TicketPDF = ({ config, remesa, idFraccion, modo = 'ambos' }) => {
-  if (!config || !remesa) return null;
+/**
+ * Componente de Página individual para Ticket de Fracción (Cliente).
+ */
+export const Fraccion_TicketPage = ({ config, remesa, idFraccion }) => {
+  if (!remesa) return null;
 
   const moneda = remesa.moneda || 'PEN';
   const simbolo = moneda === 'PEN' ? 'S/.' : '$';
@@ -19,7 +22,6 @@ const Fraccion_TicketPDF = ({ config, remesa, idFraccion, modo = 'ambos' }) => {
     if (idFraccion) {
       fraccionActual = remesa.fracciones.find(f => String(f.id_fraccion) === String(idFraccion));
     }
-    // Si no se especifica fraccion o vista previa, tomar la primera
     if (!fraccionActual) {
       fraccionActual = remesa.fracciones[0];
     }
@@ -36,11 +38,11 @@ const Fraccion_TicketPDF = ({ config, remesa, idFraccion, modo = 'ambos' }) => {
     ? format(new Date(remesa.created_at), 'yyyy-MM-dd HH:mm:ss')
     : '';
 
-  const renderPaginaTicket = (titulo, conFirmaHuella) => (
+  return (
     <Page size={[226.77, 'auto']} style={ticketStyles.page}>
       <TicketHeader
         config={config}
-        titulo={titulo}
+        titulo="TICKET DE ENTREGA"
       />
 
       {/* DATOS DE LA OPERACION */}
@@ -101,48 +103,21 @@ const Fraccion_TicketPDF = ({ config, remesa, idFraccion, modo = 'ambos' }) => {
           fecha={fechaFormat}
         />
       </View>
-
-      {/* CONFORMIDAD */}
-      {conFirmaHuella && (
-        <View style={ticketStyles.contenedorFirmaHuella}>
-          <View style={ticketStyles.cajaFirma}>
-            <View style={ticketStyles.lineaFirma} />
-            <Text style={ticketStyles.textoFirma}>Firma del Beneficiario</Text>
-            <Text style={ticketStyles.textoFirma}>
-              DNI: {remesa.beneficiario?.numero_documento || '_______________'}
-            </Text>
-          </View>
-          <View style={ticketStyles.recuadroHuella}>
-            <Text style={ticketStyles.textoHuella}>HUELLA</Text>
-          </View>
-        </View>
-      )}
     </Page>
   );
+};
 
-  if (modo === 'cliente') {
-    return (
-      <Document>
-        {renderPaginaTicket('TICKET DE ENTREGA', false)}
-      </Document>
-    );
+/**
+ * Documento PDF para Ticket de Fracción (Cliente).
+ */
+const Fraccion_TicketPDF = ({ config, remesa, idFraccion, asPage = false }) => {
+  if (!remesa) return null;
+  if (asPage) {
+    return <Fraccion_TicketPage config={config} remesa={remesa} idFraccion={idFraccion} />;
   }
-
-  if (modo === 'control_interno') {
-    return (
-      <Document>
-        {renderPaginaTicket('TICKET CONTROL INTERNO ENTREGA', true)}
-      </Document>
-    );
-  }
-
   return (
     <Document>
-      {/* 1. Ticket de Entrega para el cliente (Sin firma ni huella) */}
-      {renderPaginaTicket('TICKET DE ENTREGA', false)}
-
-      {/* 2. Ticket Control Interno Entrega para el operador (Con firma y huella) */}
-      {renderPaginaTicket('TICKET CONTROL INTERNO ENTREGA', true)}
+      <Fraccion_TicketPage config={config} remesa={remesa} idFraccion={idFraccion} />
     </Document>
   );
 };

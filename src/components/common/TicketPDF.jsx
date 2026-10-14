@@ -1,70 +1,105 @@
 import React from 'react';
+import { Document } from '@react-pdf/renderer';
 import Recepcion_TicketPDF from './tickets/Recepcion_TicketPDF';
-import Entrega_TicketPDF from './tickets/Entrega_TicketPDF';
-import Fraccion_TicketPDF from './tickets/Fraccion_TicketPDF';
+import Entrega_TicketPDF, { Entrega_TicketPage } from './tickets/Entrega_TicketPDF';
+import ControlInternoEntrega_TicketPDF, { ControlInternoEntrega_TicketPage } from './tickets/ControlInternoEntrega_TicketPDF';
+import Fraccion_TicketPDF, { Fraccion_TicketPage } from './tickets/Fraccion_TicketPDF';
+import ControlInternoFraccion_TicketPDF, { ControlInternoFraccion_TicketPage } from './tickets/ControlInternoFraccion_TicketPDF';
 import Boleta_TicketPDF from './tickets/Boleta_TicketPDF';
 import Factura_TicketPDF from './tickets/Factura_TicketPDF';
 import NotaCredito_TicketPDF from './tickets/NotaCredito_TicketPDF';
 
 /**
  * Componente despachador inteligente de tickets/comprobantes en formato PDF (80mm).
- * Detecta dinámicamente el tipo de comprobante en base a:
- * - remesa.tipo_comprobante_nombre
- * - remesa.id_tipo_comprobante
- * - presencia de idFraccion
+ * Enruta estrictamente a cada componente individual o ensambla ambos ejemplares según corresponda.
  */
-const TicketPDF = ({ config, remesa, idFraccion, tipoTicket, tipoComprobante, modoVista }) => {
-  if (!config || !remesa) return null;
+const TicketPDF = ({ 
+  config, 
+  configCliente, 
+  configOperador, 
+  remesa, 
+  idFraccion, 
+  tipoTicket, 
+  tipoComprobante, 
+  modoVista 
+}) => {
+  if (!remesa) return null;
 
   const tipo = tipoTicket || tipoComprobante || remesa.tipo_comprobante_nombre || '';
   const tipoNombre = tipo.toLowerCase().trim();
 
-  // 1. Caso Fracción / Pago parcial
-  if (idFraccion || tipoNombre.includes('fraccion') || tipoNombre.includes('parcial')) {
-    const modoFraccion = modoVista === 'preview' 
-      ? (tipoNombre.includes('control') ? 'control_interno' : 'cliente') 
-      : 'ambos';
-    return <Fraccion_TicketPDF config={config} remesa={remesa} idFraccion={idFraccion} modo={modoFraccion} />;
+  const confCliente = configCliente || config || {};
+  const confOperador = configOperador || config || {};
+
+  // 1. CASO MODO 'AMBOS' (Impresión consecutiva de 2 páginas: Cliente + Control Interno)
+  if (modoVista === 'ambos') {
+    if (idFraccion || tipoNombre.includes('fraccion') || tipoNombre.includes('parcial')) {
+      return (
+        <Document>
+          <Fraccion_TicketPage config={confCliente} remesa={remesa} idFraccion={idFraccion} />
+          <ControlInternoFraccion_TicketPage config={confOperador} remesa={remesa} idFraccion={idFraccion} />
+        </Document>
+      );
+    }
+    return (
+      <Document>
+        <Entrega_TicketPage config={confCliente} remesa={remesa} />
+        <ControlInternoEntrega_TicketPage config={confOperador} remesa={remesa} />
+      </Document>
+    );
   }
 
-  // 2. Comprobante Fiscal: Factura Electrónica
+  // 2. CASO MODO VISTA ESPECÍFICO 'cliente'
+  if (modoVista === 'cliente') {
+    if (idFraccion || tipoNombre.includes('fraccion') || tipoNombre.includes('parcial')) {
+      return <Fraccion_TicketPDF config={confCliente} remesa={remesa} idFraccion={idFraccion} />;
+    }
+    return <Entrega_TicketPDF config={confCliente} remesa={remesa} />;
+  }
+
+  // 3. CASO MODO VISTA ESPECÍFICO 'control_interno'
+  if (modoVista === 'control_interno') {
+    if (idFraccion || tipoNombre.includes('fraccion') || tipoNombre.includes('parcial')) {
+      return <ControlInternoFraccion_TicketPDF config={confOperador} remesa={remesa} idFraccion={idFraccion} />;
+    }
+    return <ControlInternoEntrega_TicketPDF config={confOperador} remesa={remesa} />;
+  }
+
+  // 4. MAPEO ESTRICTO 1 A 1 POR TIPO DE COMPROBANTE (Para TicketConfig y despacho general)
+  // 4.1 Comprobantes Fiscales
   if (tipoNombre.includes('factura')) {
-    return <Factura_TicketPDF config={config} remesa={remesa} />;
+    return <Factura_TicketPDF config={config || confCliente} remesa={remesa} />;
   }
-
-  // 3. Comprobante Fiscal: Boleta de Venta
   if (tipoNombre.includes('boleta')) {
-    return <Boleta_TicketPDF config={config} remesa={remesa} />;
+    return <Boleta_TicketPDF config={config || confCliente} remesa={remesa} />;
   }
-
-  // 4. Comprobante Fiscal: Nota de Crédito
   if (tipoNombre.includes('nota') || tipoNombre.includes('credito') || tipoNombre.includes('crédito')) {
-    return <NotaCredito_TicketPDF config={config} remesa={remesa} />;
+    return <NotaCredito_TicketPDF config={config || confCliente} remesa={remesa} />;
   }
 
-  // 5. Caso individual: Ticket Control Interno Entrega (por ejemplo al configurar en TicketConfig)
-  if (tipoNombre.includes('control') && tipoNombre.includes('entrega')) {
-    return <Entrega_TicketPDF config={config} remesa={remesa} modo="control_interno" />;
+  // 4.2 Control Interno Entrega
+  if (tipoNombre.includes('control') || (tipoNombre.includes('interno') && tipoNombre.includes('entrega'))) {
+    if (idFraccion || tipoNombre.includes('fraccion') || tipoNombre.includes('parcial')) {
+      return <ControlInternoFraccion_TicketPDF config={config || confOperador} remesa={remesa} idFraccion={idFraccion} />;
+    }
+    return <ControlInternoEntrega_TicketPDF config={config || confOperador} remesa={remesa} />;
   }
 
-  // 6. Caso individual: Ticket Entrega (en previsualización de configuración muestra solo el ticket del cliente, sin firma ni huella)
-  if (modoVista === 'preview' && tipoNombre.includes('entrega')) {
-    return <Entrega_TicketPDF config={config} remesa={remesa} modo="cliente" />;
+  // 4.3 Ticket Entrega (Cliente)
+  if (tipoNombre.includes('entrega') || tipoNombre.includes('pago') || tipoNombre.includes('liquidacion') || tipoNombre.includes('liquidación')) {
+    if (idFraccion || tipoNombre.includes('fraccion') || tipoNombre.includes('parcial')) {
+      return <Fraccion_TicketPDF config={config || confCliente} remesa={remesa} idFraccion={idFraccion} />;
+    }
+    return <Entrega_TicketPDF config={config || confCliente} remesa={remesa} />;
   }
 
-  // 7. Ticket Operativo: Entrega / Liquidación / Cobro en ventanilla en ejecución (genera ambos tickets: cliente y operador)
-  if (
-    tipoNombre.includes('entrega') || 
-    tipoNombre.includes('pago') || 
-    tipoNombre.includes('liquidacion') || 
-    tipoNombre.includes('liquidación') ||
-    remesa.estado === 'COBRADA'
-  ) {
-    return <Entrega_TicketPDF config={config} remesa={remesa} modo="ambos" />;
+  // 4.4 Fracción individual
+  if (idFraccion || tipoNombre.includes('fraccion') || tipoNombre.includes('parcial')) {
+    return <Fraccion_TicketPDF config={config || confCliente} remesa={remesa} idFraccion={idFraccion} />;
   }
 
-  // 8. Por defecto o Ticket de Recepción / Envío
-  return <Recepcion_TicketPDF config={config} remesa={remesa} />;
+  // 4.5 Ticket Recepción (Envío de remesa) y fallback general
+  return <Recepcion_TicketPDF config={config || confCliente} remesa={remesa} />;
 };
 
 export default TicketPDF;

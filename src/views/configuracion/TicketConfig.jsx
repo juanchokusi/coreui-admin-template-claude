@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
-  CCardBody, CCardHeader, CCol, CRow, CForm, CFormInput, CFormLabel, CFormTextarea, CButton, CSpinner, CAlert
+  CCardBody, CCardHeader, CCol, CRow, CForm, CFormInput, CFormLabel, CFormTextarea, CButton, CSpinner, CAlert, CFormSwitch
 } from '@coreui/react';
 import CardGenerico from '../../components/common/CardGenerico';
 import SelectGenerico from '../../components/common/SelectGenerico';
@@ -9,6 +9,17 @@ import { branchService } from '../../services/branchService';
 import { useSession } from '../../hooks/useSession';
 import { PDFViewer } from '@react-pdf/renderer';
 import TicketPDF from '../../components/common/TicketPDF';
+
+const DEFAULT_VISIBILIDAD = {
+  mostrar_logo: true,
+  mostrar_empresa_nombre: true,
+  mostrar_mensaje_empresa: true,
+  mostrar_agencia_info: true,
+  mostrar_msj_sec_7: true,
+  mostrar_msj_sec_8: true,
+  mostrar_firma_huella: true,
+  mostrar_auditoria: true
+};
 
 const TicketConfig = () => {
   const { token, id_empresa } = useSession();
@@ -30,15 +41,18 @@ const TicketConfig = () => {
     empresa_mensaje: '',
     agencia_info: '',
     msj_sec_7: '',
-    msj_sec_8: ''
+    msj_sec_8: '',
+    visibilidad_secciones: { ...DEFAULT_VISIBILIDAD }
   });
 
   const [previewConfig, setPreviewConfig] = useState(null);
   const [files, setFiles] = useState({ logo1: null });
 
   useEffect(() => {
-    cargarDatosIniciales();
-  }, []);
+    if (token) {
+      cargarDatosIniciales();
+    }
+  }, [token, id_empresa]);
 
   useEffect(() => {
     if (tipoComprobanteSeleccionado !== '' && id_empresa) {
@@ -52,13 +66,13 @@ const TicketConfig = () => {
     try {
       const [dataSucursales, dataTipos] = await Promise.all([
         branchService.listarSucursales(token),
-        getTiposComprobante()
+        getTiposComprobante(id_empresa)
       ]);
       setSucursales(dataSucursales || []);
       setTiposComprobante(dataTipos || []);
     } catch (err) {
       console.error('Error al cargar datos iniciales:', err);
-      mostrarAlerta('danger', 'Error al cargar los datos iniciales.');
+      mostrarAlerta('danger', 'Error al cargar los datos iniciales: ' + (err?.message || err));
     }
   };
 
@@ -73,31 +87,29 @@ const TicketConfig = () => {
       
       setGlobalConfig(globalData || {});
 
-      let initialConfig;
-      if (isGlobal) {
-        initialConfig = {
-          logo_1_url: globalData?.logo_1_url || '',
-          empresa_nombre: globalData?.empresa_nombre || '',
-          empresa_mensaje: globalData?.empresa_mensaje || '',
-          agencia_info: globalData?.agencia_info || '',
-          msj_sec_7: globalData?.msj_sec_7 || '',
-          msj_sec_8: globalData?.msj_sec_8 || ''
-        };
-      } else {
-        initialConfig = {
-          logo_1_url: branchData?.logo_1_url || '',
-          empresa_nombre: branchData?.empresa_nombre || '',
-          empresa_mensaje: branchData?.empresa_mensaje || '',
-          agencia_info: branchData?.agencia_info || '',
-          msj_sec_7: branchData?.msj_sec_7 || '',
-          msj_sec_8: branchData?.msj_sec_8 || ''
-        };
-      }
+      const targetData = isGlobal ? (globalData || {}) : (branchData || {});
+      const visGlobal = globalData?.visibilidad_secciones || {};
+      const visBranch = branchData?.visibilidad_secciones || {};
+
+      const visibilidadFinal = isGlobal 
+        ? { ...DEFAULT_VISIBILIDAD, ...visGlobal }
+        : { ...DEFAULT_VISIBILIDAD, ...visGlobal, ...visBranch };
+
+      const initialConfig = {
+        logo_1_url: targetData?.logo_1_url || '',
+        empresa_nombre: targetData?.empresa_nombre || '',
+        empresa_mensaje: targetData?.empresa_mensaje || '',
+        agencia_info: targetData?.agencia_info || '',
+        msj_sec_7: targetData?.msj_sec_7 || '',
+        msj_sec_8: targetData?.msj_sec_8 || '',
+        visibilidad_secciones: visibilidadFinal
+      };
+
       setConfig(initialConfig);
       actualizarVistaPreviaLogica(initialConfig, globalData || {}, isGlobal);
     } catch (error) {
       console.error('Error cargando configuración:', error);
-      mostrarAlerta('danger', 'Error al cargar la configuración.');
+      mostrarAlerta('danger', 'Error al cargar la configuración: ' + (error?.message || error));
     } finally {
       setLoading(false);
     }
@@ -110,9 +122,22 @@ const TicketConfig = () => {
       empresa_mensaje: currentConfig.empresa_mensaje || currentGlobalConfig?.empresa_mensaje,
       agencia_info: currentConfig.agencia_info || currentGlobalConfig?.agencia_info,
       msj_sec_7: currentConfig.msj_sec_7 || currentGlobalConfig?.msj_sec_7,
-      msj_sec_8: currentConfig.msj_sec_8 || currentGlobalConfig?.msj_sec_8
+      msj_sec_8: currentConfig.msj_sec_8 || currentGlobalConfig?.msj_sec_8,
+      visibilidad_secciones: currentConfig.visibilidad_secciones || currentGlobalConfig?.visibilidad_secciones || DEFAULT_VISIBILIDAD
     };
     setPreviewConfig(preview);
+  };
+
+  const handleToggleVisibilidad = (seccionKey) => {
+    const currentVis = config.visibilidad_secciones || DEFAULT_VISIBILIDAD;
+    const newVis = {
+      ...currentVis,
+      [seccionKey]: currentVis[seccionKey] === false ? true : false
+    };
+    const newConfig = { ...config, visibilidad_secciones: newVis };
+    setConfig(newConfig);
+    const isGlobal = sucursalSeleccionada === 'global';
+    actualizarVistaPreviaLogica(newConfig, globalConfig, isGlobal);
   };
 
   const mostrarAlerta = (color, message) => {
@@ -344,70 +369,133 @@ const TicketConfig = () => {
                 {/* LADO IZQUIERDO: Formulario */}
                 <CCol md={7}>
                   <CForm onSubmit={handleSubmit}>
-                    
-                    <h5 className="mb-3 border-bottom pb-2">Sección 1: Logo {isGlobal ? '(Global)' : '(Específico de la Sucursal)'}</h5>
+                           {/* SECCIÓN 1: LOGO */}
+                    <div className="d-flex justify-content-between align-items-center mb-2 border-bottom pb-2">
+                      <h5 className="mb-0">Sección 1: Logo {isGlobal ? '(Global)' : '(Sucursal)'}</h5>
+                      <CFormSwitch
+                        id="switch-mostrar-logo"
+                        label={config.visibilidad_secciones?.mostrar_logo !== false ? 'Mostrar Logo' : 'Ocultar Logo'}
+                        checked={config.visibilidad_secciones?.mostrar_logo !== false}
+                        onChange={() => handleToggleVisibilidad('mostrar_logo')}
+                      />
+                    </div>
                     <p className="text-muted small">
                       {!isGlobal && 'Sube un logo si deseas sobreescribir el logo global para este tipo de ticket en esta sucursal.'}
                     </p>
                     <CRow className="mb-4">
                       <CCol md={12}>
                         <CFormLabel htmlFor="logo1Input">Logo Principal (Se ajustará a 500x400 px)</CFormLabel>
-                        <CFormInput type="file" id="logo1Input" accept="image/*" onChange={(e) => handleFileChange(e, 'logo1')} />
+                        <CFormInput 
+                          type="file" 
+                          id="logo1Input" 
+                          accept="image/*" 
+                          onChange={(e) => handleFileChange(e, 'logo1')} 
+                          disabled={config.visibilidad_secciones?.mostrar_logo === false}
+                        />
+                        {config.visibilidad_secciones?.mostrar_logo === false && (
+                          <div className="text-warning small mt-1">⚠️ El bloque del logo está suprimido en este tipo de ticket.</div>
+                        )}
                       </CCol>
                     </CRow>
 
+                    {/* SECCIÓN 2 Y 3: EMPRESA Y AGENCIA */}
                     <h5 className="mb-3 border-bottom pb-2">Sección 2 y 3: Empresa y Agencia</h5>
                     <p className="text-muted small">
                       {!isGlobal && 'Deja un campo vacío si quieres que se siga utilizando el texto Global por defecto.'}
                     </p>
                     <CRow className="mb-4">
                       <CCol md={12} className="mb-3">
-                        <CFormLabel>Nombre de la Empresa</CFormLabel>
+                        <div className="d-flex justify-content-between align-items-center mb-1">
+                          <CFormLabel className="mb-0">Nombre de la Empresa</CFormLabel>
+                          <CFormSwitch
+                            id="switch-mostrar-empresa-nombre"
+                            label={config.visibilidad_secciones?.mostrar_empresa_nombre !== false ? 'Visible' : 'Oculto'}
+                            checked={config.visibilidad_secciones?.mostrar_empresa_nombre !== false}
+                            onChange={() => handleToggleVisibilidad('mostrar_empresa_nombre')}
+                          />
+                        </div>
                         <CFormInput 
                           name="empresa_nombre" 
                           value={config.empresa_nombre || ''} 
                           onChange={handleInputChange} 
-                          required={isGlobal} 
+                          required={isGlobal && config.visibilidad_secciones?.mostrar_empresa_nombre !== false} 
                           placeholder={!isGlobal ? globalConfig?.empresa_nombre : ''}
+                          disabled={config.visibilidad_secciones?.mostrar_empresa_nombre === false}
                         />
                       </CCol>
                       <CCol md={12} className="mb-3">
-                        <CFormLabel>Mensaje de la Empresa</CFormLabel>
+                        <div className="d-flex justify-content-between align-items-center mb-1">
+                          <CFormLabel className="mb-0">Mensaje de la Empresa (Eslogan)</CFormLabel>
+                          <CFormSwitch
+                            id="switch-mostrar-mensaje-empresa"
+                            label={config.visibilidad_secciones?.mostrar_mensaje_empresa !== false ? 'Visible' : 'Oculto'}
+                            checked={config.visibilidad_secciones?.mostrar_mensaje_empresa !== false}
+                            onChange={() => handleToggleVisibilidad('mostrar_mensaje_empresa')}
+                          />
+                        </div>
                         <CFormInput 
                           name="empresa_mensaje" 
                           value={config.empresa_mensaje || ''} 
                           onChange={handleInputChange}
                           placeholder={!isGlobal ? globalConfig?.empresa_mensaje : ''}
+                          disabled={config.visibilidad_secciones?.mostrar_mensaje_empresa === false}
                         />
                       </CCol>
                       <CCol md={12}>
-                        <CFormLabel>Información de Agencia (Telf/Dir)</CFormLabel>
+                        <div className="d-flex justify-content-between align-items-center mb-1">
+                          <CFormLabel className="mb-0">Información de Agencia (Telf/Dir y Caja)</CFormLabel>
+                          <CFormSwitch
+                            id="switch-mostrar-agencia-info"
+                            label={config.visibilidad_secciones?.mostrar_agencia_info !== false ? 'Visible' : 'Oculto'}
+                            checked={config.visibilidad_secciones?.mostrar_agencia_info !== false}
+                            onChange={() => handleToggleVisibilidad('mostrar_agencia_info')}
+                          />
+                        </div>
                         <CFormTextarea 
                           name="agencia_info" 
                           value={config.agencia_info || ''} 
                           onChange={handleInputChange} 
                           rows={4}
                           placeholder={!isGlobal ? globalConfig?.agencia_info : "AGENCIA MULTIBANCARIA\nTelf: ...\nDir: ..."}
+                          disabled={config.visibilidad_secciones?.mostrar_agencia_info === false}
                         />
                       </CCol>
                     </CRow>
 
+                    {/* SECCIÓN 7 Y 8: MENSAJES FINALES */}
                     <h5 className="mb-3 border-bottom pb-2">Sección 7 y 8: Mensajes Finales</h5>
                     <CRow className="mb-4">
                       <CCol md={12} className="mb-3">
-                        <CFormLabel>Mensaje Principal (Max 500 caracteres)</CFormLabel>
+                        <div className="d-flex justify-content-between align-items-center mb-1">
+                          <CFormLabel className="mb-0">Mensaje Principal (Pie de Ticket)</CFormLabel>
+                          <CFormSwitch
+                            id="switch-mostrar-msj-sec-7"
+                            label={config.visibilidad_secciones?.mostrar_msj_sec_7 !== false ? 'Visible' : 'Oculto'}
+                            checked={config.visibilidad_secciones?.mostrar_msj_sec_7 !== false}
+                            onChange={() => handleToggleVisibilidad('mostrar_msj_sec_7')}
+                          />
+                        </div>
                         <CFormTextarea 
                           name="msj_sec_7" 
                           value={config.msj_sec_7 || ''} 
                           onChange={handleInputChange} 
                           maxLength={500} 
-                          rows={3}
+                          rows={3} 
                           placeholder={!isGlobal ? globalConfig?.msj_sec_7 : ''}
+                          disabled={config.visibilidad_secciones?.mostrar_msj_sec_7 === false}
                         />
                         <div className="text-end text-muted small">{config.msj_sec_7?.length || 0}/500</div>
                       </CCol>
                       <CCol md={12}>
-                        <CFormLabel>Mensaje Secundario / Horarios (Max 300 caracteres)</CFormLabel>
+                        <div className="d-flex justify-content-between align-items-center mb-1">
+                          <CFormLabel className="mb-0">Mensaje Secundario / Horarios</CFormLabel>
+                          <CFormSwitch
+                            id="switch-mostrar-msj-sec-8"
+                            label={config.visibilidad_secciones?.mostrar_msj_sec_8 !== false ? 'Visible' : 'Oculto'}
+                            checked={config.visibilidad_secciones?.mostrar_msj_sec_8 !== false}
+                            onChange={() => handleToggleVisibilidad('mostrar_msj_sec_8')}
+                          />
+                        </div>
                         <CFormTextarea 
                           name="msj_sec_8" 
                           value={config.msj_sec_8 || ''} 
@@ -415,8 +503,40 @@ const TicketConfig = () => {
                           maxLength={300} 
                           rows={2} 
                           placeholder={!isGlobal ? globalConfig?.msj_sec_8 : ''}
+                          disabled={config.visibilidad_secciones?.mostrar_msj_sec_8 === false}
                         />
                         <div className="text-end text-muted small">{config.msj_sec_8?.length || 0}/300</div>
+                      </CCol>
+                    </CRow>
+
+                    {/* SECCIÓN AUDITORÍA Y CONFORMIDAD */}
+                    <h5 className="mb-3 border-bottom pb-2">Auditoría y Conformidad</h5>
+                    <CRow className="mb-4">
+                      <CCol md={6} className="mb-2">
+                        <div className="p-3 border rounded bg-body-tertiary d-flex justify-content-between align-items-center">
+                          <div>
+                            <div className="fw-semibold">Atendido por y Fecha</div>
+                            <small className="text-muted">Pie de auditoría del cajero</small>
+                          </div>
+                          <CFormSwitch
+                            id="switch-mostrar-auditoria"
+                            checked={config.visibilidad_secciones?.mostrar_auditoria !== false}
+                            onChange={() => handleToggleVisibilidad('mostrar_auditoria')}
+                          />
+                        </div>
+                      </CCol>
+                      <CCol md={6} className="mb-2">
+                        <div className="p-3 border rounded bg-body-tertiary d-flex justify-content-between align-items-center">
+                          <div>
+                            <div className="fw-semibold">Firma y Huella Digital</div>
+                            <small className="text-muted">Recuadro de entrega de dinero</small>
+                          </div>
+                          <CFormSwitch
+                            id="switch-mostrar-firma-huella"
+                            checked={config.visibilidad_secciones?.mostrar_firma_huella !== false}
+                            onChange={() => handleToggleVisibilidad('mostrar_firma_huella')}
+                          />
+                        </div>
                       </CCol>
                     </CRow>
 
@@ -438,7 +558,12 @@ const TicketConfig = () => {
                   <div style={{ width: '100%', height: '600px', backgroundColor: '#f0f0f0', borderRadius: '8px', overflow: 'hidden' }}>
                     {previewConfig && (
                       <PDFViewer width="100%" height="100%" showToolbar={false}>
-                        <TicketPDF config={previewConfig} remesa={mockRemesa} modoVista="preview" />
+                        <TicketPDF 
+                          config={previewConfig} 
+                          remesa={mockRemesa} 
+                          tipoComprobante={tipoNombre} 
+                          modoVista="preview" 
+                        />
                       </PDFViewer>
                     )}
                   </div>

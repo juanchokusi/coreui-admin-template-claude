@@ -14,6 +14,14 @@ Si el PIN no es '1234', Supabase cancela la transacción entera y devuelve un er
 ### los ticket se debe crear varias versiones
 
 Recepcion, entrega, caja
-al pagar con "Desde Asociado"
-usaurio : operador
-manda mensaje: no tiene permisos para pagar con esta cuenta corporativa
+al pagar con "Desde Asociado":
+- [x] Resuelto: se quitó la restricción exclusiva de asignación individual en `sp_pagar_remesa_asociado` y `sp_pagar_remesa_asociado_fraccion` para permitir que el rol OPERADOR pague remesas con las cuentas corporativas de su empresa.
+- [x] Resuelto: Módulo de Configuración de Tickets (`TicketConfig.jsx`) con soporte multisucursal, por tipo de comprobante y supresión dinámica de bloques (`visibilidad_secciones`).
+- [x] Resuelto: Arquitectura Modular 1 a 1 de Comprobantes (`src/components/common/tickets/`):
+  - Cada tipo de comprobante posee su propio archivo independiente para mantenimiento limpio:
+    - `Entrega_TicketPDF.jsx` (Exclusivo Ticket Entrega - Cliente)
+    - `ControlInternoEntrega_TicketPDF.jsx` (Exclusivo Ticket Control Interno - Operador con Firma/Huella)
+    - `Fraccion_TicketPDF.jsx` (Exclusivo Pago Parcial Fracción - Cliente)
+    - `ControlInternoFraccion_TicketPDF.jsx` (Exclusivo Pago Parcial Fracción - Operador)
+    - `Recepcion_TicketPDF.jsx`, `Boleta_TicketPDF.jsx`, `Factura_TicketPDF.jsx`, `NotaCredito_TicketPDF.jsx`
+  - Despachador `TicketPDF.jsx`: Enruta 1 a 1 para vistas individuales y en `TicketConfig`, y ensambla las páginas en un solo documento continuo cuando se solicita imprimir `ambos`.

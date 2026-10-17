@@ -402,7 +402,10 @@ BEGIN
             r.monto,
             r.comision,
             r.moneda,
+            r.id_empresa,
             r.id_sucursal_origen,
+            r.id_sucursal_destino,
+            r.id_sucursal_entrega,
             cc.numero_cuenta,
             bd.numero_telefono AS numero_billetera,
             json_build_object(
@@ -996,16 +999,9 @@ BEGIN
         RETURN json_build_object('exito', false, 'mensaje', 'Cuenta de empresa no encontrada.');
     END IF;
 
-    -- Regla 4: Validar autorización de cuenta para operadores no administradores
-    IF v_rol NOT IN ('ADMIN', 'SUPERVISOR') AND v_sucursal != 0 THEN
-        IF NOT EXISTS (
-            SELECT 1 FROM asignacion_cuenta_empleado
-            WHERE id_cuenta_empresa = p_id_cuenta_empresa
-              AND id_empleado = v_empleado
-              AND estado = 'ACTIVO'
-        ) THEN
-            RETURN json_build_object('exito', false, 'mensaje', 'No tiene permisos para operar con esta cuenta corporativa.');
-        END IF;
+    -- Regla 4: Validar pertenencia a la empresa (Se permite operar a OPERADOR, SUPERVISOR y ADMIN)
+    IF v_cuenta_empresa.id_empresa != v_empresa THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'La cuenta corporativa no pertenece a su empresa.');
     END IF;
 
     -- Regla 6: Control anti-duplicados de Nro Operación
@@ -1186,16 +1182,9 @@ BEGIN
         RETURN json_build_object('exito', false, 'mensaje', 'Cuenta de empresa no encontrada.');
     END IF;
 
-    -- Regla 4: Validar autorización de cuenta para operadores no administradores
-    IF v_rol NOT IN ('ADMIN', 'SUPERVISOR') AND v_sucursal != 0 THEN
-        IF NOT EXISTS (
-            SELECT 1 FROM asignacion_cuenta_empleado
-            WHERE id_cuenta_empresa = p_id_cuenta_empresa
-              AND id_empleado = v_empleado
-              AND estado = 'ACTIVO'
-        ) THEN
-            RETURN json_build_object('exito', false, 'mensaje', 'No tiene permisos para operar con esta cuenta corporativa.');
-        END IF;
+    -- Regla 4: Validar pertenencia a la empresa (Se permite operar a OPERADOR, SUPERVISOR y ADMIN)
+    IF v_cuenta_empresa.id_empresa != v_empresa THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'La cuenta corporativa no pertenece a su empresa.');
     END IF;
 
     -- Regla 6: Control anti-duplicados de Nro Operación

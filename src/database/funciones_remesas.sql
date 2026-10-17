@@ -2235,17 +2235,20 @@ END $$;
 -- MÓDULO DE FACTURACIÓN Y TICKETS: CRUD TIPO COMPROBANTE
 -- ============================================================================
 
--- Listar Tipos de Comprobante
-CREATE OR REPLACE FUNCTION sp_obtener_tipos_comprobante()
+-- Listar Tipos de Comprobante (opcionalmente filtrado por empresa)
+CREATE OR REPLACE FUNCTION sp_obtener_tipos_comprobante(
+    p_id_empresa BIGINT DEFAULT NULL
+)
 RETURNS JSON AS $function$
 DECLARE
     v_resultado JSON;
 BEGIN
     SELECT COALESCE(json_agg(t), '[]'::json) INTO v_resultado
     FROM (
-        SELECT id_tipo_comprobante, nombre, es_fiscal, genera_correlativo, activo 
+        SELECT id_tipo_comprobante, id_empresa, nombre, es_fiscal, genera_correlativo, activo 
         FROM tipo_comprobante 
         WHERE activo = true
+          AND (p_id_empresa IS NULL OR id_empresa = p_id_empresa)
         ORDER BY id_tipo_comprobante
     ) t;
     
@@ -2255,10 +2258,35 @@ EXCEPTION WHEN OTHERS THEN
 END;
 $function$ LANGUAGE plpgsql SECURITY DEFINER;
 
+GRANT EXECUTE ON FUNCTION sp_obtener_tipos_comprobante(BIGINT) TO authenticated;
+GRANT EXECUTE ON FUNCTION sp_obtener_tipos_comprobante(BIGINT) TO anon;
+
+-- Asegurar tipos de comprobante base (Recepción, Entrega y Control Interno Entrega) para todas las empresas
+DO $$
+DECLARE
+    r RECORD;
+BEGIN
+    FOR r IN SELECT id_empresa FROM empresas LOOP
+        INSERT INTO tipo_comprobante (id_empresa, nombre, es_fiscal, genera_correlativo, activo)
+        VALUES (r.id_empresa, 'Ticket Recepcion', false, true, true)
+        ON CONFLICT (id_empresa, nombre) DO NOTHING;
+
+        INSERT INTO tipo_comprobante (id_empresa, nombre, es_fiscal, genera_correlativo, activo)
+        VALUES (r.id_empresa, 'Ticket Entrega', false, true, true)
+        ON CONFLICT (id_empresa, nombre) DO NOTHING;
+
+        INSERT INTO tipo_comprobante (id_empresa, nombre, es_fiscal, genera_correlativo, activo)
+        VALUES (r.id_empresa, 'Ticket Control Interno Entrega', false, true, true)
+        ON CONFLICT (id_empresa, nombre) DO NOTHING;
+    END LOOP;
+END $$;
 
 -- ============================================================================
 -- MÓDULO DE FACTURACIÓN Y TICKETS: CRUD CONFIGURACION TICKET
 -- ============================================================================
+
+-- Asegurar columna visibilidad_secciones si no existe
+ALTER TABLE configuracion_ticket ADD COLUMN IF NOT EXISTS visibilidad_secciones JSONB NULL DEFAULT '{"mostrar_logo": true, "mostrar_empresa_nombre": true, "mostrar_mensaje_empresa": true, "mostrar_agencia_info": true, "mostrar_msj_sec_7": true, "mostrar_msj_sec_8": true, "mostrar_firma_huella": true, "mostrar_auditoria": true}'::jsonb;
 
 -- Guardar/Actualizar Configuración de Ticket (UPSERT)
 CREATE OR REPLACE FUNCTION sp_guardar_configuracion_ticket(
@@ -2271,7 +2299,8 @@ CREATE OR REPLACE FUNCTION sp_guardar_configuracion_ticket(
     p_empresa_mensaje TEXT,
     p_agencia_info TEXT,
     p_msj_sec_7 TEXT,
-    p_msj_sec_8 TEXT
+    p_msj_sec_8 TEXT,
+    p_visibilidad_secciones JSONB DEFAULT NULL
 ) RETURNS JSON AS $function$
 DECLARE
     v_empleado BIGINT;
@@ -2283,12 +2312,12 @@ BEGIN
     INSERT INTO configuracion_ticket (
         id_empresa, id_sucursal, id_tipo_comprobante, 
         logo_1_url, empresa_nombre, empresa_mensaje, 
-        agencia_info, msj_sec_7, msj_sec_8
+        agencia_info, msj_sec_7, msj_sec_8, visibilidad_secciones
     ) 
     VALUES (
         p_id_empresa, p_id_sucursal, p_id_tipo_comprobante,
         p_logo_1_url, p_empresa_nombre, p_empresa_mensaje,
-        p_agencia_info, p_msj_sec_7, p_msj_sec_8
+        p_agencia_info, p_msj_sec_7, p_msj_sec_8, p_visibilidad_secciones
     )
     ON CONFLICT (id_empresa, COALESCE(id_sucursal, 0), id_tipo_comprobante)
     DO UPDATE SET 
@@ -2298,6 +2327,7 @@ BEGIN
         agencia_info = EXCLUDED.agencia_info,
         msj_sec_7 = EXCLUDED.msj_sec_7,
         msj_sec_8 = EXCLUDED.msj_sec_8,
+        visibilidad_secciones = COALESCE(EXCLUDED.visibilidad_secciones, configuracion_ticket.visibilidad_secciones),
         updated_at = NOW()
     RETURNING id INTO v_id_config;
 
@@ -2307,35 +2337,138 @@ EXCEPTION WHEN OTHERS THEN
 END;
 $function$ LANGUAGE plpgsql SECURITY DEFINER;
 
+GRANT EXECUTE ON FUNCTION sp_guardar_configuracion_ticket(UUID, BIGINT, BIGINT, BIGINT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, JSONB) TO authenticated;
+GRANT EXECUTE ON FUNCTION sp_guardar_configuracion_ticket(UUID, BIGINT, BIGINT, BIGINT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, JSONB) TO anon;
+
 -- Obtener la Configuración del Ticket (Global y Sucursal para edición)
 CREATE OR REPLACE FUNCTION sp_obtener_configuracion_ticket(
-    p_token UUID,
-    p_id_empresa BIGINT,
-    p_id_sucursal BIGINT, -- NULL si se consulta solo la global
-    p_id_tipo_comprobante BIGINT
+    p_token UUID DEFAULT NULL,
+    p_id_empresa BIGINT DEFAULT NULL,
+    p_id_sucursal BIGINT DEFAULT NULL, -- NULL o 0 si se consulta solo la global
+    p_id_tipo_comprobante BIGINT DEFAULT NULL
 ) RETURNS JSON AS $function$
 DECLARE
     v_empleado BIGINT;
+    v_sucursal_token BIGINT;
+    v_empresa BIGINT;
+    v_empresa_nombre TEXT;
+    v_empresa_direccion TEXT;
+    v_empresa_telefono TEXT;
+    v_sucursal_efectiva BIGINT;
     v_global JSON;
     v_branch JSON;
 BEGIN
-    -- Validar autenticación
-    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    -- 1. Validar autenticación si se envía token
+    IF p_token IS NOT NULL THEN
+        BEGIN
+            SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal_token 
+            FROM fn_validar_token(p_token) f;
 
-    -- 1. Obtener la configuración Global (id_sucursal IS NULL)
-    SELECT row_to_json(c) INTO v_global
-    FROM configuracion_ticket c
-    WHERE c.id_empresa = p_id_empresa 
-      AND c.id_sucursal IS NULL 
-      AND c.id_tipo_comprobante = p_id_tipo_comprobante;
+            -- Obtener empresa del empleado autenticado como fallback principal
+            SELECT e.id_empresa INTO v_empresa 
+            FROM empleados e 
+            WHERE e.id_empleado = v_empleado;
+        EXCEPTION WHEN OTHERS THEN
+            -- Si el token expiró o falló pero se envió p_id_empresa explícito, no frenar la lectura del template
+            IF p_id_empresa IS NULL THEN
+                RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
+            END IF;
+        END;
+    END IF;
 
-    -- 2. Si se solicitó una sucursal específica, obtener la configuración de dicha sucursal
-    IF p_id_sucursal IS NOT NULL THEN
-        SELECT row_to_json(c) INTO v_branch
+    -- Resolver empresa efectiva si se envió explícitamente p_id_empresa
+    IF p_id_empresa IS NOT NULL THEN
+        IF EXISTS (SELECT 1 FROM empresas WHERE id_empresa = p_id_empresa) THEN
+            v_empresa := p_id_empresa;
+        ELSIF EXISTS (SELECT 1 FROM sucursales WHERE id_sucursal = p_id_empresa) THEN
+            SELECT s.id_empresa INTO v_empresa FROM sucursales s WHERE s.id_sucursal = p_id_empresa;
+            IF p_id_sucursal IS NULL THEN
+                v_sucursal_efectiva := p_id_empresa;
+            END IF;
+        END IF;
+    END IF;
+
+    -- Si no se pudo determinar la empresa
+    IF v_empresa IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Empresa no identificada.');
+    END IF;
+
+    -- Resolver sucursal efectiva (descartando 0 o nulos)
+    IF v_sucursal_efectiva IS NULL AND p_id_sucursal IS NOT NULL AND p_id_sucursal != 0 THEN
+        v_sucursal_efectiva := p_id_sucursal;
+    END IF;
+
+    -- Obtener datos base de la empresa para fallback de nombre
+    SELECT razon_social, direccion, telefono 
+    INTO v_empresa_nombre, v_empresa_direccion, v_empresa_telefono
+    FROM empresas 
+    WHERE id_empresa = v_empresa;
+
+    -- 2. Obtener la configuración Global (id_sucursal IS NULL o id_sucursal = 0)
+    -- Si p_id_tipo_comprobante viene definido, se filtra ESTRICTAMENTE por ese tipo de comprobante.
+    -- Si p_id_tipo_comprobante es NULL, se toma la configuración global disponible más reciente.
+    IF p_id_tipo_comprobante IS NOT NULL THEN
+        SELECT row_to_json(c) INTO v_global
         FROM configuracion_ticket c
-        WHERE c.id_empresa = p_id_empresa 
-          AND c.id_sucursal = p_id_sucursal 
-          AND c.id_tipo_comprobante = p_id_tipo_comprobante;
+        WHERE c.id_empresa = v_empresa 
+          AND (c.id_sucursal IS NULL OR c.id_sucursal = 0)
+          AND c.id_tipo_comprobante = p_id_tipo_comprobante
+        ORDER BY c.id DESC
+        LIMIT 1;
+    ELSE
+        SELECT row_to_json(c) INTO v_global
+        FROM configuracion_ticket c
+        WHERE c.id_empresa = v_empresa 
+          AND (c.id_sucursal IS NULL OR c.id_sucursal = 0)
+        ORDER BY c.id DESC
+        LIMIT 1;
+
+        -- Fallback solo si p_id_tipo_comprobante era NULL y no había global
+        IF v_global IS NULL THEN
+            SELECT row_to_json(c) INTO v_global
+            FROM configuracion_ticket c
+            WHERE c.id_empresa = v_empresa
+            ORDER BY c.id DESC
+            LIMIT 1;
+        END IF;
+    END IF;
+
+    -- 3. Si se solicitó una sucursal específica, obtener la configuración de dicha sucursal
+    IF v_sucursal_efectiva IS NOT NULL AND v_sucursal_efectiva != 0 THEN
+        IF p_id_tipo_comprobante IS NOT NULL THEN
+            SELECT row_to_json(c) INTO v_branch
+            FROM configuracion_ticket c
+            WHERE c.id_empresa = v_empresa 
+              AND c.id_sucursal = v_sucursal_efectiva 
+              AND c.id_tipo_comprobante = p_id_tipo_comprobante
+            ORDER BY c.id DESC
+            LIMIT 1;
+        ELSE
+            SELECT row_to_json(c) INTO v_branch
+            FROM configuracion_ticket c
+            WHERE c.id_empresa = v_empresa 
+              AND c.id_sucursal = v_sucursal_efectiva 
+            ORDER BY c.id DESC
+            LIMIT 1;
+        END IF;
+    END IF;
+
+    -- 4. Si v_global no existe aún para este comprobante específico, proporcionar un template base de empresa
+    IF v_global IS NULL AND p_id_tipo_comprobante IS NOT NULL THEN
+        -- Si existe logo en alguna otra plantilla global de la misma empresa, reutilizarlo para comodidad
+        v_global := json_build_object(
+            'id', NULL,
+            'id_empresa', v_empresa,
+            'id_sucursal', NULL,
+            'id_tipo_comprobante', p_id_tipo_comprobante,
+            'logo_1_url', (SELECT logo_1_url FROM configuracion_ticket WHERE id_empresa = v_empresa AND logo_1_url IS NOT NULL ORDER BY id DESC LIMIT 1),
+            'empresa_nombre', COALESCE(v_empresa_nombre, ''),
+            'empresa_mensaje', '',
+            'agencia_info', COALESCE('Dir: ' || NULLIF(v_empresa_direccion, '') || E'\n' || 'Telf: ' || NULLIF(v_empresa_telefono, ''), ''),
+            'msj_sec_7', '',
+            'msj_sec_8', '',
+            'visibilidad_secciones', '{"mostrar_logo": true, "mostrar_empresa_nombre": true, "mostrar_mensaje_empresa": true, "mostrar_agencia_info": true, "mostrar_msj_sec_7": true, "mostrar_msj_sec_8": true, "mostrar_firma_huella": true, "mostrar_auditoria": true}'::jsonb
+        );
     END IF;
 
     RETURN json_build_object(
@@ -2347,6 +2480,9 @@ EXCEPTION WHEN OTHERS THEN
     RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
 END;
 $function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION sp_obtener_configuracion_ticket(UUID, BIGINT, BIGINT, BIGINT) TO authenticated;
+GRANT EXECUTE ON FUNCTION sp_obtener_configuracion_ticket(UUID, BIGINT, BIGINT, BIGINT) TO anon;
 
 -- ============================================================================
 -- MÓDULO DE FACTURACIÓN: ADMINISTRACIÓN DE TIPOS DE COMPROBANTE Y NUMERACIÓN

@@ -1,0 +1,94 @@
+# Reglas de Negocio Generales y Transversales
+
+Este documento compila las directrices, restricciones lógicas y reglas financieras aplicables a todo el sistema. Su cumplimiento es obligatorio en cualquier desarrollo o modificación tanto en el frontend como en el backend.
+
+---
+
+## 1. Reglas Financieras y Monetarias
+
+### RN-FIN-01: Precisión Monetaria Estricta
+- **Prohibido** el uso de operaciones nativas desprotegidas de punto flotante en JavaScript (ej. `0.1 + 0.2`).
+- Todos los cálculos monetarios deben preservar **2 decimales exactos**.
+- Toda columna monetaria en la base de datos se tipifica como `numeric(12,2)`.
+- El frontend debe utilizar coerción numérica explícita y formateadores centralizados antes de enviar valores a los procedimientos almacenados.
+
+### RN-FIN-02: Soporte Multi-Divisa (PEN / USD)
+- El sistema soporta operaciones en **Soles (PEN)** y **Dólares Americanos (USD)**.
+- En cualquier operación cruzada (ej. cobro en Soles de una remesa pactada en Dólares), es obligatorio registrar el **tipo de cambio pactado** en el instante exacto de la transacción.
+- Se preserva el valor de la divisa original y la tasa de conversión en la cabecera de la remesa (`moneda_pago`, `tipo_cambio`).
+
+### RN-FIN-03: Tarifas, Comisiones y Otros Gastos
+- Toda remesa registra un monto neto (`monto`), una comisión del servicio (`comision`) y cargos bancarios/plazas opcionales (`otros_gastos`).
+- El cobro al remitente en sucursal origen es la suma: `Monto Total = monto + comision + otros_gastos`.
+
+---
+
+## 2. Inmutabilidad, Trazabilidad y Auditoría
+
+### RN-AUD-01: Prohibición de Borrado Físico (NO DELETE)
+- Ninguna tabla transaccional o financiera (`remesas`, `movimientos_caja`, `transacciones_cuenta_empresa`, `transacciones_agente`, `comprobantes`) permite borrado físico (`DELETE`).
+- Cualquier rectificación debe realizarse mediante **cambio de estado lógico** (ej. `'ANULADO'`) o mediante la emisión de un **contra-asiento contable**.
+
+### RN-AUD-02: Campos de Auditoría Obligatorios
+- Toda tabla transaccional incorpora los campos:
+  - `created_by` (ID de empleado que crea el registro).
+  - `created_at` (Timestamp automático de creación).
+  - `updated_by` (ID de empleado que modifica el registro).
+  - `updated_at` (Timestamp automático actualizado vía trigger `fn_set_updated_at()`).
+- Las anulaciones exigen registrar: usuario responsable, motivo de anulación, timestamp y número de operación afectado.
+
+---
+
+## 3. Canales de Operación y Aislamiento de Saldos
+
+### RN-AIS-01: Aislamiento de Caja Física
+- La caja física del cajero/operador solo registra transacciones en **efectivo físico**.
+- Las operaciones liquidadas a través de cuentas bancarias de la empresa o billeteras digitales **no deben impactar la caja física** ni generar filas en `movimientos_caja`.
+
+### RN-AIS-02: Cuentas Corporativas ("Desde Asociado") y Operatividad 24/7
+- Las cuentas bancarias de la empresa (`cuentas_empresa`) operan de forma continua 24/7 y no dependen de la apertura o cierre de la caja física diaria.
+- **Permisividad de Sobregiro:** Las cuentas de empresa permiten operar con saldo negativo (sobregiro comercial). El sistema no bloquea un egreso si el monto supera el saldo disponible.
+- **Detección Automática de Saldo Inicial:** Al registrar la primera transacción del día para una cuenta de empresa, el sistema genera automáticamente el registro en `saldos_cuenta_empresa` fijando el `saldo_inicial = saldo_actual` antes del movimiento.
+
+### RN-AIS-03: Restricción de Cuentas por Operador
+- Un empleado regular solo puede visualizar y operar aquellas cuentas bancarias corporativas que tenga formalmente asignadas en `asignacion_cuenta_empleado` en estado `'ACTIVO'`.
+- Los usuarios con rol `ADMIN`, `SUPERVISOR` o con `id_sucursal = 0` tienen acceso global a todas las cuentas de la empresa.
+
+### RN-AIS-04: Control Anti-Duplicados Bancario
+- En pagos o cobros mediante cuentas bancarias corporativas, es obligatorio capturar el `nro_operacion` emitido por el banco.
+- El sistema valida de manera estricta que dicho `nro_operacion` no se encuentre registrado previamente en la misma cuenta de empresa en estado activo.
+
+---
+
+## 4. Control de Caja y Arqueos
+
+### RN-CAJ-01: Unicidad de Caja por Turno
+- Cada empleado debe abrir **una caja por turno y día** asociada a su sucursal de trabajo antes de poder operar en ventanilla en efectivo.
+- Una vez cerrada la caja, queda bloqueada para nuevos movimientos.
+
+### RN-CAJ-02: Arqueo por Denominaciones
+- La apertura de caja exige el conteo físico (arqueo) detallado de billetes (200, 100, 50, 20, 10) y monedas (5, 2, 1, 0.50, 0.20, 0.10).
+- El sistema compara el total arqueado contra el saldo final del turno anterior.
+
+### RN-CAJ-03: Autorización de Descuadre por Supervisor
+- Si en la apertura o cierre existe una discrepancia (`diferencia != 0.00`), la operación queda registrada para auditoría.
+- Para proceder con un arqueo que presente diferencia, el sistema requiere la introducción de un **Código o PIN de Supervisor** (parámetro `p_codigo_supervisor`), impidiendo la apertura no autorizada.
+
+---
+
+## 5. Ciclo de Vida de Remesas
+
+### RN-REM-01: Estados de la Remesa
+- `REGISTRADA`: Remesa creada en sucursal origen con fondos recaudados, pendiente de cobro.
+- `COBRADA_PARCIALMENTE`: Remesa configurada en fracciones donde al menos una fracción ha sido pagada y restan otras por liquidar.
+- `COBRADA`: Remesa liquidada en su totalidad al beneficiario.
+- `ANULADA`: Remesa cancelada por solicitud justificada del remitente o rechazo de operación (genera contra-asiento).
+
+### RN-REM-02: Pagos Fraccionados
+- Una remesa puede dividirse en múltiples fracciones (`remesas_fracciones`) a solicitud del remitente.
+- Cada fracción puede pagarse en momentos distintos, por diferentes medios (efectivo, asociado o agente) y en diferentes sucursales si aplica.
+
+### RN-REM-03: Emisión de Doble Ticket
+- Al liquidar/entregar una remesa se dispara la emisión de dos comprobantes térmicos:
+  1. **Ticket de Entrega (Cliente):** Constancia para el beneficiario con detalle de montos y códigos.
+  2. **Ticket Control Interno (Operador):** Copia para archivo de la sucursal que incluye casillero para firma y huella digital del perceptor.

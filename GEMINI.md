@@ -12,8 +12,6 @@
   - **Trazabilidad e Inmutabilidad:** Prohibido el borrado físico (`DELETE`) de transacciones. Toda anulación genera una transacción de contra-asiento o cambio de estado con auditoría obligatoria (usuario, caja, timestamp, número de operación y log de motivo).
   - **Multi-divisa:** Soporte estricto para Soles (PEN) y Dólares (USD), registrando el tipo de cambio pactado en el instante exacto de la operación.
 
----
-
 ## 2. Tech Stack & Architecture Standards
 
 - **Core:** React 19 (Componentes funcionales, Hooks estrictos).
@@ -68,3 +66,66 @@ El panel implementa un diseño adaptativo basado en la estructura de Sidebar (na
 - **Input Pattern:** Inputs numéricos deben usar `type="number"` con atributos de precisión (step/min) y validación de formato en backend.
 
 ---
+
+# Reglas de trabajo del proyecto
+
+## 1. Forma de trabajar
+
+- Trabaja conmigo de forma incremental, módulo por módulo.
+- Antes de implementar una funcionalidad, revisa el código existente y la documentación relacionada.
+- No reescribas ni reorganices código que no sea necesario modificar.
+- Hazme preguntas sobre reglas de negocio, permisos, validaciones y flujos que no estén definidos.
+- Formula preguntas de una en una cuando la respuesta pueda cambiar el diseño o funcionamiento del sistema.
+
+## 2. Documentación funcional
+
+- Utiliza archivos Markdown dentro de `docs/`.
+- Mantén actualizado `ESTADO_PROYECTO.md` con el avance real.
+- Mantén actualizado `MODULOS.md` con los módulos y su estado.
+- Registra las reglas generales en `REGLAS_NEGOCIO.md`.
+- Crea o actualiza `docs/modulos/nombre-del-modulo.md` para cada módulo trabajado.
+- No inventes requisitos ni presentes decisiones pendientes como definitivas.
+
+## 3. Antes de programar
+
+- Identifica el objetivo y el alcance del módulo.
+- Analiza las reglas de negocio y el flujo de trabajo.
+- Identifica los cambios necesarios en frontend, backend y base de datos.
+- Comprueba las dependencias con otros módulos.
+- Presenta una propuesta y espera mi aprobación antes de implementar.
+
+## 4. Durante la implementación
+
+- Respeta la arquitectura y las convenciones existentes.
+- Implementa únicamente lo aprobado.
+- Actualiza la documentación cuando se confirme un cambio funcional.
+- No marques una funcionalidad como terminada sin comprobarla.
+
+## 5. Al finalizar cada tarea
+
+- Ejecuta las pruebas que sean posibles.
+- Indica qué se implementó y qué falta verificar.
+- Actualiza los archivos Markdown afectados.
+- Enumera los archivos de código y documentación modificados.
+- Registra errores, dudas y tareas pendientes.
+
+## 6. Continuidad del proyecto
+
+- Al comenzar una sesión, consulta el estado del proyecto y la documentación del módulo.
+- Distingue entre lo planificado, lo implementado y lo probado.
+- Si el código contradice la documentación, identifica la diferencia y consúltame antes de asumir cuál es la correcta.
+
+## Al finalizar cada módulo o funcionalidad, documenta la solución real implementada.
+
+1. Resume el objetivo y el alcance del módulo.
+2. Registra las reglas de negocio acordadas.
+3. Documenta las casuísticas identificadas, incluidas las excepciones y los casos límite.
+4. Explica cómo se resolvió cada casuística y qué validaciones aplica el sistema.
+5. Identifica los cambios relevantes en frontend, backend y base de datos.
+6. Registra las decisiones técnicas o funcionales importantes y por qué se eligieron.
+7. Compara el plan de implementación con lo que realmente se desarrolló e indica las diferencias relevantes.
+8. Incluye las pruebas realizadas y sus resultados; no afirmes que una prueba pasó si no se ejecutó.
+9. Identifica las limitaciones, dudas y tareas pendientes.
+10. Actualiza el documento Markdown del módulo y los índices relacionados, evitando duplicar información.
+
+No inventes decisiones ni casuísticas. Si una regla no está definida, consúltamela. Prioriza explicar cómo funciona el módulo y por qué se resolvió de esa manera, para que podamos mantenerlo o ampliarlo en el futuro.

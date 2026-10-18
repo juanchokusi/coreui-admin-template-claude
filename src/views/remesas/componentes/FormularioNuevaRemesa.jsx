@@ -330,7 +330,7 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
       setObservaciones('')
 
       if (onGuardadoExitoso) {
-        onGuardadoExitoso()
+        onGuardadoExitoso(idRemesa, codigoRemesa)
       }
 
       setRemitente(null)

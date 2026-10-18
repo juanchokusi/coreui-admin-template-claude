@@ -1,0 +1,73 @@
+-- ============================================================================
+-- SCRIPT DE CARGA PARA TABLA: agentes_bancarios
+-- Generado a partir de agentes.csv (59 registros)
+-- Formato similar a insert_empleados.sql (INSERT ... VALUES (...))
+-- Configuración: id_empresa = 1 | id_banco = 1 | activo = true
+-- Motor: PostgreSQL 15+ (Supabase)
+-- ============================================================================
+
+INSERT INTO agentes_bancarios (
+    id_empresa, 
+    id_banco, 
+    nombre_agente, 
+    numero_cuenta, 
+    activo
+) VALUES 
+(2, 1, 'KASNET MSM 21829203 / PANTERA COM', '000-218292', true),
+(1, 1, 'CAJA AQP MFC LUIS', '00066066102100002001', true),
+(1, 1, 'BBVA YANET Y', '00110220010014026411', true),
+(1, 1, 'AGENTE KASNET P30', '001107780100001846', true),
+(1, 1, 'AGENTE BN P30', '04-101-590920', true),
+(1, 1, 'BN MFS', '04-102-034029', true),
+(1, 1, 'BN MFM', '04-102-034037', true),
+(1, 1, 'AGENTE BN MULTIENVIOS MFS', '04-102034010', true),
+(1, 1, 'BN MSJ PAVEL IBARRA MFC', '04-109-151845', true),
+(1, 1, 'BN MFT COLQ', '04-223-240513', true),
+(1, 1, 'BN P06 YURY IBARRA MAM', '04101097574', true),
+(1, 1, 'BN MFC LUIS SILLO MAA', '04102015121', true),
+(1, 1, 'MOVISTAR MAM', '04223337425', true),
+(1, 1, 'KASNET MFC 93470103 / LM INVERSIONES', '05123698752682544', true),
+(1, 1, 'BCP AQP MEIBARRA', '215-8603067-0-82', true),
+(1, 1, 'AGENTE BCP MALENO', '2152602685063', true),
+(2, 1, 'KASNET MFS PANTERA COM', '218291-03', true),
+(1, 1, 'KASNET TERE', '21829203-', true),
+(1, 1, 'BCP MFC TERESA', '250-2393225-0-40', true),
+(1, 1, 'BCP MFC/TERESA LOAYZA', '250-3940333-0-94', true),
+(2, 1, 'INTERBANK MSJ MULTIENVIOS', '300-3001372896', true)
+(2, 1, 'AGENTE INTERBAK P30 ', '325-3001212338', true),
+(1, 1, 'BN TERE', '3253001212338', true),
+(1, 1, 'INTERBANK MAM', '392753001', true),
+(1, 1, 'INTERBANK COLQ', '397786001', true),
+(1, 1, 'BCP AQP MEIBARRA', '45435656552656', true),
+(1, 1, 'BCP AREQUIPA', '4557880721382269', true),
+(1, 1, 'INTERBANK', '486993001', true),
+(1, 1, 'INTERBANK MFS', '487355001', true),
+(1, 1, 'INTERBANK MFT', '487371001', true),
+(1, 1, 'INTERBANK MFC / MONEY FLASH', '550-3001378709', true),
+(1, 1, 'KASNET MF6 49480102 / MONEY FLASH', '700-7942134', true),
+(1, 1, 'VISA', '700-7942134', true),
+(1, 1, 'BODEGA PRINCIPAL CLARO', '940113333', true),
+(1, 1, 'AGENTE MOVISTAR MFM', '', true),
+(1, 1, 'AGENTE MOVISTAR MMI', '', true),
+(1, 1, 'AGENTE MOVISTAR MMO MULTI', '', true),
+(1, 1, 'CAJA CUSCO KOLQUE 48510624', '445222111', true),
+(1, 1, 'KASNET MFQ 21829403/ COLQUEMARCA', '21829403', true),
+(1, 1, 'BN BOLOGNESI', '4214100276096940', true),
+(1, 1, 'KASNET MAM 21829503', '', true),
+(1, 1, 'KASNET MFT 21829303 SANTO TOMAS', '', true),
+(1, 1, 'KASNET PFB', '', true),
+(1, 1, 'CAJA CUSCO STO TO DNI 29706863', '04-223-337-452', true),
+(1, 1, 'BBVV 0011-0778-0100-026911 / STO TO', '0011-0778-0100026911', true),
+(1, 1, 'INTERBANK DIGNA MOLLEHUACA', '', true),
+(2, 1, 'BCP PANTERA - 2158022983047', '', true),
+(1, 1, 'AGENTE PAGAYA ALTOMOLINO', '', true),
+(1, 1, 'AGENTE PAGAYA MOLLEHUACA', '', true),
+(1, 1, 'AGENTE PAGAYA SECOCHA', '', true),
+(1, 1, 'AGENTE PAGAYA FILOMENA', '', true),
+(1, 1, 'INTERBANK BOLOGNESI', '315-3006337971', true),
+(2, 1, 'YAPE PANTERA 7 CAYMA', '106E12321000010235', true),
+(1, 1, 'BIM MAA', '944342700', true),
+(1, 1, 'BIM MFS', '928284273', true),
+(1, 1, 'BIM MAM', '986753352', true),
+(1, 1, 'BIM-P04', '93827448', true),
+(1, 1, 'COMPARTAMOS', '944123633', true);

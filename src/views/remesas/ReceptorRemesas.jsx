@@ -3,6 +3,7 @@ import { CCard, CCardBody, CCardHeader, CCol, CRow, CButton } from '@coreui/reac
 import PanelNuevaRemesa from './PanelNuevaRemesa'
 import TablaRemesasDia from './componentes/TablaRemesasDia'
 import ModalAdvertenciaSucursal from '../../components/common/ModalAdvertenciaSucursal'
+import ModalImprimirTicket from '../../components/common/ModalImprimirTicket'
 import { useSession } from '../../hooks/useSession'
 import { tienePermiso, getFechaActualLima } from '../../utils/validaciones'
 
@@ -12,6 +13,8 @@ const ReceptorRemesas = () => {
   const [visible, setVisible] = useState(false)
   const [refreshKey, setRefreshKey] = useState(0)
   const [modalSucursalVisible, setModalSucursalVisible] = useState(false)
+  const [modalImprimirVisible, setModalImprimirVisible] = useState(false)
+  const [remesaAImprimirId, setRemesaAImprimirId] = useState(null)
   const [fechaSeleccionada, setFechaSeleccionada] = useState(limaHoy)
   const { rol, id_sucursal: sessionBranchId, setSucursalSession } = useSession()
   
@@ -32,9 +35,13 @@ const ReceptorRemesas = () => {
     }
   }
 
-  const handleRemesaGuardada = () => {
+  const handleRemesaGuardada = (idRemesa) => {
     setRefreshKey((prev) => prev + 1)
     setVisible(false)
+    if (idRemesa) {
+      setRemesaAImprimirId(idRemesa)
+      setModalImprimirVisible(true)
+    }
   }
 
 
@@ -91,6 +98,19 @@ const ReceptorRemesas = () => {
         visible={modalSucursalVisible}
         setVisible={setModalSucursalVisible}
       />
+
+      {/* Modal Imprimir Ticket para Giros recién registrados */}
+      {modalImprimirVisible && (
+        <ModalImprimirTicket
+          visible={modalImprimirVisible}
+          idRemesa={remesaAImprimirId}
+          tipoTicket="recepcion"
+          onClose={() => {
+            setModalImprimirVisible(false)
+            setRemesaAImprimirId(null)
+          }}
+        />
+      )}
     </>
   )
 }

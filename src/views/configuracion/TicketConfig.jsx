@@ -269,7 +269,15 @@ const TicketConfig = () => {
 
   const mockRemesa = {
     codigo_remesa: 'MFT9999999',
-    serie: tipoNombre.toLowerCase().includes('factura') ? 'F001' : tipoNombre.toLowerCase().includes('boleta') ? 'B001' : tipoNombre.toLowerCase().includes('nota') ? 'FC01' : 'T001',
+    serie: tipoNombre.toLowerCase().includes('factura') 
+      ? 'F001' 
+      : tipoNombre.toLowerCase().includes('boleta') 
+      ? 'B001' 
+      : (tipoNombre.toLowerCase().includes('debito') || tipoNombre.toLowerCase().includes('débito'))
+      ? 'FD01'
+      : tipoNombre.toLowerCase().includes('nota') 
+      ? 'FC01' 
+      : 'T001',
     correlativo: '00000123',
     created_at: new Date().toISOString(),
     remitente: { 
@@ -295,6 +303,8 @@ const TicketConfig = () => {
     hash_cpe: 'vO5K9P/4bL+Qe7H1kRt=',
     comprobante_modifica: 'B001-00000120',
     motivo_anulacion: 'ANULACIÓN DE LA OPERACIÓN',
+    motivo_debito: 'AUMENTO EN EL VALOR DE LA OPERACIÓN',
+    descripcion_item: 'Cobro complementario por servicio de giro',
     fracciones: [
       { id_fraccion: 1, numero_parte: 1, monto: 75.00, estado: 'PAGADA' },
       { id_fraccion: 2, numero_parte: 2, monto: 75.00, estado: 'PENDIENTE' }

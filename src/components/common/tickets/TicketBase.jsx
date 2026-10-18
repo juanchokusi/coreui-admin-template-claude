@@ -66,6 +66,12 @@ export const TicketFooter = ({ config, usuario, fecha }) => {
   const mostrarSec7 = vis.mostrar_msj_sec_7 !== false;
   const mostrarSec8 = vis.mostrar_msj_sec_8 !== false;
 
+  const cajeroNombre = typeof usuario === 'string'
+    ? usuario
+    : usuario?.nombres
+    ? `${usuario.nombres} ${usuario.apellidos || ''}`.trim()
+    : 'SISTEMA';
+
   return (
     <>
       {mostrarAuditoria && (
@@ -73,7 +79,7 @@ export const TicketFooter = ({ config, usuario, fecha }) => {
           <View style={ticketStyles.rowAuditoria}>
             <Text style={ticketStyles.labelAuditoria}>Ud. fue atendido por:</Text>
             <Text style={ticketStyles.valorAuditoria}>
-              {usuario?.nombres ? `${usuario.nombres} ${usuario.apellidos || ''}`.trim() : 'SISTEMA'}
+              {cajeroNombre}
             </Text>
           </View>
           <View style={ticketStyles.rowAuditoria}>

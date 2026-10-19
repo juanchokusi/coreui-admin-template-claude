@@ -299,68 +299,82 @@ comment on table asignacion_cuenta_empleado is 'Asignación de cuentas empresa a
 -- 6) MÓDULO DE AGENCIA MULTIBANCARIA
 -- ----------------------------------------------------------------------------
 create table agentes_bancarios (
-    id_agente       bigint generated always as identity primary key,
-    nombre_agente   varchar(100) not null,
-    id_empresa bigint not null references empresas(id_empresa),
-    id_banco bigint not null references bancos(id_banco),
-    numero_cuenta   varchar(50) not null,
-    activo          boolean not null default true,
-    created_by bigint references empleados(id_empleado),
-    updated_by bigint references empleados(id_empleado),
-    created_at      timestamp not null default now(),
-    updated_at      timestamp not null default now()
+    id_agente               bigint generated always as identity primary key,
+    nombre_agente           varchar(100) not null,
+    id_empresa              bigint not null references empresas(id_empresa),
+    id_banco                bigint not null references bancos(id_banco),
+    numero_cuenta           varchar(50) not null,
+    cci_cuenta              varchar(50) not null,
+    tipo_cuenta             tipo_cuenta_bancaria not null default 'AHORROS',
+    moneda                  tipo_moneda not null default 'PEN',
+    saldo_cuenta_actual     numeric(12,2) not null default 0,
+    saldo_efectivo_actual   numeric(12,2) not null default 0,
+    activo                  boolean not null default true,
+    created_by              bigint references empleados(id_empleado),
+    updated_by              bigint references empleados(id_empleado),
+    created_at              timestamp not null default now(),
+    updated_at              timestamp not null default now()
 );
 comment on table agentes_bancarios is 'Cuentas operativas asignadas como cajeros corresponsales (agentes) en las sucursales.';
 
 create table turnos_agente (
-    id_turno_agente bigint generated always as identity primary key,
-    id_agente bigint not null references agentes_bancarios(id_agente),
-    id_empleado bigint not null references empleados(id_empleado),
-    fecha_apertura  timestamp not null default now(),
-    fecha_cierre    timestamp,
-    saldo_inicial   numeric(12,2) not null default 0,
-    saldo_final     numeric(12,2),
-    estado          estado_caja not null default 'ABIERTA',
-    created_by bigint references empleados(id_empleado),
-    updated_by bigint references empleados(id_empleado),
-    created_at      timestamp not null default now(),
-    updated_at      timestamp not null default now()
+    id_turno_agente         bigint generated always as identity primary key,
+    id_agente               bigint not null references agentes_bancarios(id_agente),
+    id_empleado             bigint not null references empleados(id_empleado),
+    fecha_apertura          timestamp not null default now(),
+    fecha_cierre            timestamp,
+    saldo_cuenta_inicial    numeric(12,2) not null default 0,
+    saldo_cuenta_final      numeric(12,2),
+    saldo_efectivo_inicial  numeric(12,2) not null default 0,
+    saldo_efectivo_final    numeric(12,2),
+    saldo_cuenta_actual     numeric(12,2) not null default 0,
+    saldo_efectivo_actual   numeric(12,2) not null default 0,
+    estado                  estado_caja not null default 'ABIERTA',
+    created_by              bigint references empleados(id_empleado),
+    updated_by              bigint references empleados(id_empleado),
+    created_at              timestamp not null default now(),
+    updated_at              timestamp not null default now()
 );
 comment on table turnos_agente is 'Historial de aperturas y cierres de saldo de un agente bancario operado por un empleado.';
 
 create table transacciones_agente (
-    id_transaccion_agente bigint generated always as identity primary key,
-    id_turno_agente bigint not null references turnos_agente(id_turno_agente),
-    id_tipo_transaccion bigint not null references tipos_transaccion(id_tipo_transaccion),
-    id_remesa       bigint references remesas(id_remesa),
-    fecha_tran      timestamp not null default now(),
-    nro_cuenta      varchar(50),
-    nro_cuenta_dest varchar(50),
-    nro_operacion   varchar(50),
-    naturaleza      naturaleza_movimiento not null,
-    monto_ing       numeric(12,2),
-    monto_sal       numeric(12,2),
-    nro_movs        smallint,
-    observacion     varchar(100),
-    created_by      bigint references empleados(id_empleado),
-    created_at      timestamp not null default now(),
-    updated_by      bigint references empleados(id_empleado),
-    updated_at      timestamp not null default now(),
-    id_empresa      bigint not null references empresas(id_empresa),
-    estado          estado_transaccion not null default 'ACTIVO'
+    id_transaccion_agente   bigint generated always as identity primary key,
+    id_turno_agente         bigint not null references turnos_agente(id_turno_agente),
+    id_agente               bigint references agentes_bancarios(id_agente),
+    id_tipo_transaccion     bigint not null references tipos_transaccion(id_tipo_transaccion),
+    id_remesa               bigint references remesas(id_remesa),
+    fecha_tran              timestamp not null default now(),
+    nro_cuenta              varchar(50),
+    nro_cuenta_dest         varchar(50),
+    nro_operacion           varchar(50),
+    naturaleza              naturaleza_movimiento not null,
+    monto_ing               numeric(12,2),
+    monto_sal               numeric(12,2),
+    monto_cuenta_ing        numeric(12,2) not null default 0,
+    monto_cuenta_sal        numeric(12,2) not null default 0,
+    monto_efectivo_ing      numeric(12,2) not null default 0,
+    monto_efectivo_sal      numeric(12,2) not null default 0,
+    nro_movs                smallint,
+    observacion             varchar(100),
+    created_by              bigint references empleados(id_empleado),
+    created_at              timestamp not null default now(),
+    updated_by              bigint references empleados(id_empleado),
+    updated_at              timestamp not null default now(),
+    id_empresa              bigint not null references empresas(id_empresa),
+    estado                  estado_transaccion not null default 'ACTIVO'
 );
 comment on table transacciones_agente is 'Registro de operaciones realizadas a través del agente bancario (retiros, depósitos, pagos de servicio).';
 
 /* sirve para registrar la asignacion de un agente a una sucursal*/
 create table asignacion_agentes_sucursales (
-    id_asignacion_agente bigint generated always as identity primary key,
-    id_agente bigint not null references agentes_bancarios(id_agente),
-    id_sucursal bigint not null references sucursales(id_sucursal),
-    estado      estado_asignacion not null default 'ACTIVO',
-    created_by bigint references empleados(id_empleado),
-    updated_by bigint references empleados(id_empleado),
-    created_at      timestamp not null default now(),
-    updated_at      timestamp not null default now()
+    id_asignacion_agente    bigint generated always as identity primary key,
+    id_agente               bigint not null references agentes_bancarios(id_agente),
+    id_sucursal             bigint not null references sucursales(id_sucursal),
+    estado                  estado_asignacion not null default 'ACTIVO',
+    created_by              bigint references empleados(id_empleado),
+    updated_by              bigint references empleados(id_empleado),
+    created_at              timestamp not null default now(),
+    updated_at              timestamp not null default now()
 );
 comment on table asignacion_agentes_sucursales is 'Asignación de agentes a sucursales.';
 

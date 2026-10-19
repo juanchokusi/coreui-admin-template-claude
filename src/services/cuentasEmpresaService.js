@@ -108,5 +108,82 @@ export const cuentasEmpresaService = {
     }
 
     return data
+  },
+
+  listarTiposTransaccionEmpresa: async (token) => {
+    const { data, error } = await supabase.rpc('sp_listar_tipos_transaccion_modocuenta', {
+      p_token: token,
+      p_modo_cuenta: 'EMPRESA'
+    })
+
+    if (error) {
+      // Fallback en caso de que esté creada como sp_listar_tipos_transaccion_empresa
+      const fallback = await supabase.rpc('sp_listar_tipos_transaccion_empresa', {
+        p_token: token
+      })
+      if (fallback.error) {
+        throw new Error(error.message || 'Error al listar los tipos de transacción para cuentas empresa.')
+      }
+      return fallback.data || []
+    }
+
+    return data || []
+  },
+
+  registrarMovimientoCuenta: async (token, movimiento) => {
+    const idCuenta = Number(movimiento.id_cuenta_empresa)
+    const idTipo = Number(movimiento.id_tipo_transaccion)
+
+    if (!idCuenta || isNaN(idCuenta)) {
+      throw new Error('ID de cuenta empresa inválido o no especificado.')
+    }
+
+    if (!idTipo || isNaN(idTipo)) {
+      throw new Error('El tipo de transacción es inválido o no fue seleccionado.')
+    }
+
+    const { data, error } = await supabase.rpc('sp_registrar_movimiento_cuenta_empresa', {
+      p_token: token,
+      p_id_cuenta_empresa: idCuenta,
+      p_id_tipo_transaccion: idTipo,
+      p_monto: Number(movimiento.monto),
+      p_nro_operacion: movimiento.nro_operacion ? String(movimiento.nro_operacion).trim() : null,
+      p_observacion: movimiento.observacion ? String(movimiento.observacion).trim() : null
+    })
+
+    if (error) {
+      throw new Error(error.message || 'Error al registrar el movimiento en la cuenta empresa.')
+    }
+
+    return data
+  },
+
+  listarMovimientosCuenta: async (token, id_cuenta_empresa, fecha = null) => {
+    const { data, error } = await supabase.rpc('sp_listar_movimientos_cuenta_empresa', {
+      p_token: token,
+      p_id_cuenta_empresa: id_cuenta_empresa,
+      p_fecha: fecha || null
+    })
+
+    if (error) {
+      throw new Error(error.message || 'Error al listar los movimientos de la cuenta empresa.')
+    }
+
+    return data || []
+  },
+
+  anularMovimientoCuenta: async (token, id_transaccion_cuenta, motivo) => {
+    const { data, error } = await supabase.rpc('sp_anular_movimiento_cuenta_empresa', {
+      p_token: token,
+      p_id_transaccion_cuenta: id_transaccion_cuenta,
+      p_motivo: motivo ? String(motivo).trim() : null
+    })
+
+    if (error) {
+      throw new Error(error.message || 'Error al anular el movimiento de la cuenta empresa.')
+    }
+
+    return data
   }
 }
+

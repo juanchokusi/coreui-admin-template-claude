@@ -149,6 +149,19 @@ export const isPartialDigitoVerificador = (val) => {
   return regex.test(val)
 }
 
+// Permite evaluar en tiempo real un número de operación bancaria (solo números)
+export const isPartialNumeroOperacion = (val) => {
+  const regex = /^\d*$/
+  return regex.test(val)
+}
+
+// Valida que el número de operación bancaria contenga solo dígitos si se proporciona
+export const isValidNumeroOperacion = (val) => {
+  if (val === null || val === undefined || val === '') return true
+  const regex = /^\d+$/
+  return regex.test(val)
+}
+
 // Permite evaluar nombres de bancos (letras, números, espacios y guiones)
 export const isPartialBankName = (val) => {
   const regex = /^[a-zA-Z0-9áéíóúÁÉÍÓÚñÑ \-]*$/

@@ -770,6 +770,50 @@ BEGIN
     ORDER BY t.nombre ASC;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
+-- ===================================================================
+-- SP_LISTAR_TIPOS_TRANSACCION_POR_MODO_CUENTA
+-- ==================================================================
+CREATE OR REPLACE FUNCTION sp_listar_tipos_transaccion_modocuenta(
+    p_token UUID,
+    p_modo_cuenta VARCHAR DEFAULT NULL
+)
+RETURNS TABLE (
+    id_tipo_transaccion bigint,
+    nombre VARCHAR,
+    modulo_aplica VARCHAR,
+    naturaleza VARCHAR,
+    impacto_saldo VARCHAR,
+    modo_cuenta VARCHAR,
+    activo BOOLEAN
+) AS $$
+DECLARE
+    v_empleado bigint;
+BEGIN
+    -- Validar sesión
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    RETURN QUERY
+    SELECT 
+        t.id_tipo_transaccion, 
+        t.nombre, 
+        t.modulo_aplica::VARCHAR, 
+        t.naturaleza::VARCHAR, 
+        t.impacto_saldo::VARCHAR, 
+        t.modo_cuenta::VARCHAR,
+        t.activo
+    FROM tipos_transaccion t
+    WHERE t.activo = TRUE
+      AND (
+          p_modo_cuenta IS NULL
+          OR UPPER(t.modo_cuenta::VARCHAR) = UPPER(p_modo_cuenta)
+          OR t.modo_cuenta = 'AMBOS'
+      )
+    ORDER BY t.nombre ASC;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION sp_listar_tipos_transaccion_modocuenta(UUID, VARCHAR) TO authenticated;
+GRANT EXECUTE ON FUNCTION sp_listar_tipos_transaccion_modocuenta(UUID, VARCHAR) TO anon;
 
 -- ============================================================================
 -- sp_guardar_tipo_transaccion

@@ -21,6 +21,7 @@ const AsignacionesAdmin = React.lazy(() => import('./views/admin/AsignacionesAdm
 const TicketConfig = React.lazy(() => import('./views/configuracion/TicketConfig'))
 const CuentasAdmin = React.lazy(() => import('./views/configuracion/CuentasAdmin'))
 const OperacionesCuentas = React.lazy(() => import('./views/cuentas/OperacionesCuentas'))
+const OperacionesAgentes = React.lazy(() => import('./views/agentes/OperacionesAgentes'))
 const ConceptosAdmin = React.lazy(() => import('./views/admin/ConceptosAdmin'))
 const AperturaCaja = React.lazy(() => import('./views/caja/AperturaCaja'))
 const GestionCaja = React.lazy(() => import('./views/caja/GestionCaja'))
@@ -45,7 +46,20 @@ export const protectedRoutes = [
   { path: '/empresas', name: 'Administración de Empresas', element: CompanyAdmin },
   { path: '/bancos', name: 'Administración de Bancos', element: BancosAdmin },
   { path: '/cuentas', name: 'Cuentas Empresa', element: CuentasAdmin },
-  { path: '/cuentas/operaciones', name: 'Operaciones Cuentas/Empresa', element: OperacionesCuentas },
+  { path: '/ticket', name: 'Plantilla de Ticket', element: TicketConfig },
+  { path: '/conceptos', name: 'Conceptos Caja', element: ConceptosAdmin },
+  { path: '/comprobantes', name: 'Catálogo de Comprobantes', element: ComprobantesAdmin },
+
+  {
+    path: '/cuentas/operaciones-cuenta',
+    name: 'Operaciones Cuentas/Empresa',
+    element: OperacionesCuentas,
+  },
+  {
+    path: '/cuentas/operaciones-agente',
+    name: 'Operaciones Agentes/Agente',
+    element: OperacionesAgentes,
+  },
   { path: '/ticket', name: 'Plantilla de Ticket', element: TicketConfig },
   { path: '/conceptos', name: 'Conceptos Caja', element: ConceptosAdmin },
   { path: '/comprobantes', name: 'Catálogo de Comprobantes', element: ComprobantesAdmin },
@@ -66,11 +80,9 @@ export const protectedRoutes = [
   { path: '/remesas/recepcion', name: 'Recepción de Remesas', element: ReceptorRemesas },
   { path: '/remesas/entrega', name: 'Entrega de Remesas', element: EntregaRemesas },
   { path: '/remesas/historial', name: 'Historial de Remesas', element: Blank },
-  { path: '/remesas/cuentas-empresa', name: 'Operaciones Cuentas/Empresa', element: OperacionesCuentas },
 
   // Caja y Agencia
   { path: '/caja/cajas', name: 'Gestión de Cajas', element: GestionCaja },
-  { path: '/caja/operaciones-agente', name: 'Operaciones Agente', element: Blank },
   { path: '/caja/apertura', name: 'Apertura de Caja', element: AperturaCaja },
 
   // Clientes

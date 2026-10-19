@@ -58,6 +58,16 @@ Este documento compila las directrices, restricciones lógicas y reglas financie
 - En pagos o cobros mediante cuentas bancarias corporativas, es obligatorio capturar el `nro_operacion` emitido por el banco.
 - El sistema valida de manera estricta que dicho `nro_operacion` no se encuentre registrado previamente en la misma cuenta de empresa en estado activo.
 
+### RN-AIS-05: Cuentas de Agentes Bancarios Corresponsales
+- **Modelo de Turnos con Doble Saldo:** Cada agente opera bajo un turno (`turnos_agente`) que controla simultáneamente dos saldos: `saldo_cuenta` (saldo bancario virtual en el POS) y `saldo_efectivo` (fondo de efectivo físico propio del agente en gaveta).
+- **Fondo de Efectivo Autónomo:** El efectivo del agente es independiente de la caja física general de la sucursal (no genera filas en `movimientos_caja`).
+- **Doble Impacto Transaccional:**
+  - Depósitos y pagos de servicios: ingresa efectivo a la gaveta (`+ Efectivo`) y debita de la cuenta del banco (`- Cuenta`).
+  - Retiros: abona a la cuenta del banco (`+ Cuenta`) y entrega efectivo al cliente (`- Efectivo`).
+  - Ajustes/Comisiones: impactan únicamente el saldo indicado en `impacto_saldo` de `tipos_transaccion`.
+- **Apertura y Cierre Integrados:** La interfaz permite aperturar el turno (ingresando saldos iniciales de cuenta y efectivo) y realizar el arqueo de cierre.
+- **Seguridad y Auditoría:** Admite saldo negativo con advertencia; las anulaciones son exclusivas de `ADMIN`/`SUPERVISOR` y revierten automáticamente ambos saldos.
+
 ---
 
 ## 4. Control de Caja y Arqueos

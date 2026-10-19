@@ -24,7 +24,7 @@ El proyecto es un Panel Administrativo SPA diseñado para operar dos líneas de 
 | **Remesas — Historial** | **Pendiente** | 10% | La vista `/remesas/historial` apunta a marcador de posición (`Blank`). |
 | **Control de Caja Diaria** | **En desarrollo** | 65% | Layout de apertura con arqueo detallado por denominaciones (monedas/billetes) y totalizador dinámico listo. Falta conexión final con el backend y cierre de caja. |
 | **Cuentas Empresa (Asociados)** | **Operativo** | 100% | Catálogo y asignaciones operativos. Submódulo de Operaciones/Movimientos diarios 24/7 (`/cuentas/operaciones`) implementado con visor, offcanvas, ticket térmico y reversión de saldo. |
-| **Agentes Bancarios** | **Parcial** | 40% | Catálogo maestro y asignación a sucursales operativos. Pantalla de transacciones operativas en ventanilla pendiente (`/caja/operaciones-agente`). |
+| **Agentes Bancarios** | **En desarrollo** | 90% | Catálogo maestro y asignaciones operativos. Fases 1, 2 y 3 completadas: scripts DDL, SPs en `sp_operaciones_cuentas_agente.sql`, servicios en `agenteBancarioService.js` y vistas/componentes en `src/views/agentes/` (`OperacionesAgentes.jsx`). Listo para pruebas E2E. |
 | **Administración & Catálogos** | **Operativo** | 95% | Empresas, sucursales, empleados, bancos, billeteras, tipos de transacción, conceptos de caja y plantilla de tickets. |
 | **Comprobantes y Facturación** | **Parcial** | 40% | Catálogo y correlativos configurados en BD y frontend. Emisión manual y reportes de facturación pendientes. |
 | **Recursos Humanos (RH)** | **Pendiente UI**| 25% | Tablas y lógica de marcaciones y pagos existen en `schema_RH.sql`. Las vistas de usuario (`/rh/*`) son marcadores (`Blank`). |

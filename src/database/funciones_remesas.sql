@@ -3,7 +3,13 @@
 -- Procedimientos almacenados para el sistema de remesas
 -- ============================================================================
 
--- Función para buscar clientes por DNI/Documento, Teléfono (Billetera) o Número de Cuenta
+DROP FUNCTION IF EXISTS sp_buscar_cliente(VARCHAR, VARCHAR, UUID);
+DROP FUNCTION IF EXISTS sp_buscar_cliente(VARCHAR, VARCHAR);
+DROP FUNCTION IF EXISTS sp_buscar_clientes_por_nombre(VARCHAR, VARCHAR, UUID);
+DROP FUNCTION IF EXISTS sp_buscar_clientes_por_nombre(VARCHAR, VARCHAR);
+DROP FUNCTION IF EXISTS sp_buscar_cliente_completo(VARCHAR, VARCHAR, VARCHAR, VARCHAR, UUID);
+
+-- Función para buscar clientes por DNI/Documento, Teléfono (Billetera) o Número de Cuenta con estado local por empresa
 CREATE OR REPLACE FUNCTION sp_buscar_cliente(p_termino VARCHAR, p_tipo_busqueda VARCHAR, p_token UUID DEFAULT NULL)
 RETURNS TABLE (
     id_cliente bigint,
@@ -12,30 +18,47 @@ RETURNS TABLE (
     nombres VARCHAR,
     apellidos VARCHAR,
     cuentas JSON,
-    billeteras JSON
+    billeteras JSON,
+    estado_empresa VARCHAR,
+    observaciones_empresa TEXT
 ) AS $$
+#variable_conflict use_column
 DECLARE
     v_id_cliente bigint;
+    v_empleado bigint;
+    v_empresa bigint;
 BEGIN
-    -- 1. Identificar el cliente según el criterio de búsqueda para aprovechar índices
-    IF p_tipo_busqueda = 'DNI' THEN
+    SET search_path = public, extensions;
+
+    -- Determinar la empresa según el token del empleado si está presente
+    IF p_token IS NOT NULL THEN
+        BEGIN
+            SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+            SELECT emp.id_empresa INTO v_empresa FROM empleados emp WHERE emp.id_empleado = v_empleado;
+        EXCEPTION WHEN OTHERS THEN
+            v_empresa := NULL;
+        END;
+    END IF;
+
+    -- 1. Identificar el cliente según el criterio de búsqueda
+    IF p_tipo_busqueda = 'DNI' OR p_tipo_busqueda = 'DOCUMENTO' THEN
         SELECT c.id_cliente INTO v_id_cliente
         FROM clientes c
         WHERE c.numero_documento = p_termino
         LIMIT 1;
-    ELSIF p_tipo_busqueda = 'TELEFONO' THEN
+    ELSIF p_tipo_busqueda = 'TELEFONO' OR p_tipo_busqueda = 'BILLETERA' THEN
         SELECT bd.id_cliente INTO v_id_cliente
         FROM billeteras_digitales bd
         WHERE bd.numero_telefono = p_termino
         LIMIT 1;
-    ELSIF p_tipo_busqueda = 'CUENTA' THEN
+    ELSIF p_tipo_busqueda = 'CUENTA' OR p_tipo_busqueda = 'NRO_CUENTA' THEN
         SELECT cc.id_cliente INTO v_id_cliente
         FROM cuentas_cliente cc
         WHERE cc.numero_cuenta = p_termino
         LIMIT 1;
     END IF;
 
-    -- 2. Si encontramos el cliente, retornamos su información estructurada
+    -- 2. Si encontramos el cliente, retornamos su información estructurada y su estado local en la empresa
     IF v_id_cliente IS NOT NULL THEN
         RETURN QUERY
         SELECT 
@@ -59,8 +82,11 @@ BEGIN
                 FROM billeteras_digitales bd 
                 JOIN billeteras b ON bd.id_billetera = b.id_billetera
                 WHERE bd.id_cliente = c.id_cliente
-            ) AS billeteras
+            ) AS billeteras,
+            COALESCE(ec.estado, 'ACTIVO')::VARCHAR AS estado_empresa,
+            ec.observaciones AS observaciones_empresa
         FROM clientes c
+        LEFT JOIN empresa_cliente ec ON ec.id_cliente = c.id_cliente AND ec.id_empresa = v_empresa
         WHERE c.id_cliente = v_id_cliente;
     END IF;
 END;
@@ -68,7 +94,7 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 
 -- ============================================================================
 -- Función para buscar clientes por Nombres y Apellidos
--- Retorna múltiples resultados
+-- Retorna múltiples resultados con estado local por empresa
 -- ============================================================================
 CREATE OR REPLACE FUNCTION sp_buscar_clientes_por_nombre(p_nombres VARCHAR, p_apellidos VARCHAR, p_token UUID DEFAULT NULL)
 RETURNS TABLE (
@@ -78,9 +104,26 @@ RETURNS TABLE (
     nombres VARCHAR,
     apellidos VARCHAR,
     cuentas JSON,
-    billeteras JSON
+    billeteras JSON,
+    estado_empresa VARCHAR,
+    observaciones_empresa TEXT
 ) AS $$
+#variable_conflict use_column
+DECLARE
+    v_empleado bigint;
+    v_empresa bigint;
 BEGIN
+    SET search_path = public, extensions;
+
+    IF p_token IS NOT NULL THEN
+        BEGIN
+            SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+            SELECT emp.id_empresa INTO v_empresa FROM empleados emp WHERE emp.id_empleado = v_empleado;
+        EXCEPTION WHEN OTHERS THEN
+            v_empresa := NULL;
+        END;
+    END IF;
+
     RETURN QUERY
     SELECT 
         c.id_cliente, 
@@ -103,8 +146,11 @@ BEGIN
             FROM billeteras_digitales bd 
             JOIN billeteras b ON bd.id_billetera = b.id_billetera
             WHERE bd.id_cliente = c.id_cliente
-        ) AS billeteras
+        ) AS billeteras,
+        COALESCE(ec.estado, 'ACTIVO')::VARCHAR AS estado_empresa,
+        ec.observaciones AS observaciones_empresa
     FROM clientes c
+    LEFT JOIN empresa_cliente ec ON ec.id_cliente = c.id_cliente AND ec.id_empresa = v_empresa
     WHERE c.nombres ILIKE '%' || REPLACE(p_nombres, ' ', '%') || '%' 
       AND c.apellidos ILIKE '%' || REPLACE(p_apellidos, ' ', '%') || '%';
 END;
@@ -114,7 +160,13 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 -- Función para buscar clientes COMPLETA (Para el Admin de Clientes)
 -- Retorna todos los campos y permite buscar por múltiples tipos de datos
 -- ============================================================================
-CREATE OR REPLACE FUNCTION sp_buscar_cliente_completo(p_termino VARCHAR, p_tipo_busqueda VARCHAR, p_nombres VARCHAR DEFAULT '', p_apellidos VARCHAR DEFAULT '', p_token UUID DEFAULT NULL)
+CREATE OR REPLACE FUNCTION sp_buscar_cliente_completo(
+    p_termino VARCHAR, 
+    p_tipo_busqueda VARCHAR, 
+    p_nombres VARCHAR DEFAULT '', 
+    p_apellidos VARCHAR DEFAULT '', 
+    p_token UUID DEFAULT NULL
+)
 RETURNS TABLE (
     id_cliente bigint,
     tipo_cliente tipo_cliente_enum,
@@ -129,9 +181,26 @@ RETURNS TABLE (
     telefono_fijo VARCHAR,
     digito_verificador VARCHAR,
     cuentas JSON,
-    billeteras JSON
+    billeteras JSON,
+    estado_empresa VARCHAR,
+    observaciones_empresa TEXT
 ) AS $$
+#variable_conflict use_column
+DECLARE
+    v_empleado bigint;
+    v_empresa bigint;
 BEGIN
+    SET search_path = public, extensions;
+
+    IF p_token IS NOT NULL THEN
+        BEGIN
+            SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+            SELECT emp.id_empresa INTO v_empresa FROM empleados emp WHERE emp.id_empleado = v_empleado;
+        EXCEPTION WHEN OTHERS THEN
+            v_empresa := NULL;
+        END;
+    END IF;
+
     IF p_tipo_busqueda = 'NOMBRES_APELLIDOS' THEN
         RETURN QUERY
         SELECT 
@@ -139,8 +208,11 @@ BEGIN
             c.nombres, c.apellidos, c.razon_social, c.nombre_comercial,
             c.direccion_fiscal, c.correo, c.telefono_fijo, c.digito_verificador,
             (SELECT COALESCE(json_agg(json_build_object('id_cuenta_cliente', cc.id_cuenta_cliente, 'numero_cuenta', cc.numero_cuenta, 'id_banco', cc.id_banco, 'abreviatura_banco', b.abreviatura)), '[]'::json) FROM cuentas_cliente cc JOIN bancos b ON cc.id_banco = b.id_banco WHERE cc.id_cliente = c.id_cliente) AS cuentas,
-            (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras
+            (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras,
+            COALESCE(ec.estado, 'ACTIVO')::VARCHAR AS estado_empresa,
+            ec.observaciones AS observaciones_empresa
         FROM clientes c
+        LEFT JOIN empresa_cliente ec ON ec.id_cliente = c.id_cliente AND ec.id_empresa = v_empresa
         WHERE c.nombres ILIKE '%' || REPLACE(p_nombres, ' ', '%') || '%' 
           AND c.apellidos ILIKE '%' || REPLACE(p_apellidos, ' ', '%') || '%';
     ELSIF p_tipo_busqueda IN ('DNI', 'RUC', 'DOCUMENTO') THEN
@@ -150,8 +222,11 @@ BEGIN
             c.nombres, c.apellidos, c.razon_social, c.nombre_comercial,
             c.direccion_fiscal, c.correo, c.telefono_fijo, c.digito_verificador,
             (SELECT COALESCE(json_agg(json_build_object('id_cuenta_cliente', cc.id_cuenta_cliente, 'numero_cuenta', cc.numero_cuenta, 'id_banco', cc.id_banco, 'abreviatura_banco', b.abreviatura)), '[]'::json) FROM cuentas_cliente cc JOIN bancos b ON cc.id_banco = b.id_banco WHERE cc.id_cliente = c.id_cliente) AS cuentas,
-            (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras
+            (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras,
+            COALESCE(ec.estado, 'ACTIVO')::VARCHAR AS estado_empresa,
+            ec.observaciones AS observaciones_empresa
         FROM clientes c
+        LEFT JOIN empresa_cliente ec ON ec.id_cliente = c.id_cliente AND ec.id_empresa = v_empresa
         WHERE c.numero_documento = p_termino;
     ELSIF p_tipo_busqueda IN ('TELEFONO', 'BILLETERA') THEN
         RETURN QUERY
@@ -160,8 +235,11 @@ BEGIN
             c.nombres, c.apellidos, c.razon_social, c.nombre_comercial,
             c.direccion_fiscal, c.correo, c.telefono_fijo, c.digito_verificador,
             (SELECT COALESCE(json_agg(json_build_object('id_cuenta_cliente', cc.id_cuenta_cliente, 'numero_cuenta', cc.numero_cuenta, 'id_banco', cc.id_banco, 'abreviatura_banco', b.abreviatura)), '[]'::json) FROM cuentas_cliente cc JOIN bancos b ON cc.id_banco = b.id_banco WHERE cc.id_cliente = c.id_cliente) AS cuentas,
-            (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras
+            (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras,
+            COALESCE(ec.estado, 'ACTIVO')::VARCHAR AS estado_empresa,
+            ec.observaciones AS observaciones_empresa
         FROM clientes c
+        LEFT JOIN empresa_cliente ec ON ec.id_cliente = c.id_cliente AND ec.id_empresa = v_empresa
         JOIN billeteras_digitales bd_sub ON bd_sub.id_cliente = c.id_cliente
         WHERE bd_sub.numero_telefono = p_termino;
     ELSIF p_tipo_busqueda IN ('CUENTA', 'NRO_CUENTA') THEN
@@ -171,8 +249,11 @@ BEGIN
             c.nombres, c.apellidos, c.razon_social, c.nombre_comercial,
             c.direccion_fiscal, c.correo, c.telefono_fijo, c.digito_verificador,
             (SELECT COALESCE(json_agg(json_build_object('id_cuenta_cliente', cc.id_cuenta_cliente, 'numero_cuenta', cc.numero_cuenta, 'id_banco', cc.id_banco, 'abreviatura_banco', b.abreviatura)), '[]'::json) FROM cuentas_cliente cc JOIN bancos b ON cc.id_banco = b.id_banco WHERE cc.id_cliente = c.id_cliente) AS cuentas,
-            (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras
+            (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras,
+            COALESCE(ec.estado, 'ACTIVO')::VARCHAR AS estado_empresa,
+            ec.observaciones AS observaciones_empresa
         FROM clientes c
+        LEFT JOIN empresa_cliente ec ON ec.id_cliente = c.id_cliente AND ec.id_empresa = v_empresa
         JOIN cuentas_cliente cc_sub ON cc_sub.id_cliente = c.id_cliente
         WHERE cc_sub.numero_cuenta = p_termino;
     ELSIF p_tipo_busqueda = 'NOMBRES' THEN
@@ -182,8 +263,11 @@ BEGIN
             c.nombres, c.apellidos, c.razon_social, c.nombre_comercial,
             c.direccion_fiscal, c.correo, c.telefono_fijo, c.digito_verificador,
             (SELECT COALESCE(json_agg(json_build_object('id_cuenta_cliente', cc.id_cuenta_cliente, 'numero_cuenta', cc.numero_cuenta, 'id_banco', cc.id_banco, 'abreviatura_banco', b.abreviatura)), '[]'::json) FROM cuentas_cliente cc JOIN bancos b ON cc.id_banco = b.id_banco WHERE cc.id_cliente = c.id_cliente) AS cuentas,
-            (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras
+            (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras,
+            COALESCE(ec.estado, 'ACTIVO')::VARCHAR AS estado_empresa,
+            ec.observaciones AS observaciones_empresa
         FROM clientes c
+        LEFT JOIN empresa_cliente ec ON ec.id_cliente = c.id_cliente AND ec.id_empresa = v_empresa
         WHERE c.nombres ILIKE '%' || REPLACE(p_termino, ' ', '%') || '%';
     ELSIF p_tipo_busqueda = 'APELLIDOS' THEN
         RETURN QUERY
@@ -192,8 +276,11 @@ BEGIN
             c.nombres, c.apellidos, c.razon_social, c.nombre_comercial,
             c.direccion_fiscal, c.correo, c.telefono_fijo, c.digito_verificador,
             (SELECT COALESCE(json_agg(json_build_object('id_cuenta_cliente', cc.id_cuenta_cliente, 'numero_cuenta', cc.numero_cuenta, 'id_banco', cc.id_banco, 'abreviatura_banco', b.abreviatura)), '[]'::json) FROM cuentas_cliente cc JOIN bancos b ON cc.id_banco = b.id_banco WHERE cc.id_cliente = c.id_cliente) AS cuentas,
-            (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras
+            (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras,
+            COALESCE(ec.estado, 'ACTIVO')::VARCHAR AS estado_empresa,
+            ec.observaciones AS observaciones_empresa
         FROM clientes c
+        LEFT JOIN empresa_cliente ec ON ec.id_cliente = c.id_cliente AND ec.id_empresa = v_empresa
         WHERE c.apellidos ILIKE '%' || REPLACE(p_termino, ' ', '%') || '%';
     END IF;
 END;
@@ -239,9 +326,74 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
 -- ============================================================================
--- sp_listar_clientes
--- Lista todos los clientes con sus billeteras y cuentas en formato JSON (Ignora RLS temporalmente para lectura)
+-- sp_cambiar_estado_cliente_empresa
+-- Cambia el estado de admisión/bloqueo de un cliente para la empresa activa
 -- ============================================================================
+CREATE OR REPLACE FUNCTION sp_cambiar_estado_cliente_empresa(
+    p_token UUID,
+    p_id_cliente BIGINT,
+    p_estado VARCHAR,
+    p_observaciones TEXT DEFAULT NULL
+) RETURNS JSON AS $$
+#variable_conflict use_column
+DECLARE
+    v_empleado BIGINT;
+    v_empresa  BIGINT;
+    v_rol      VARCHAR;
+    v_res_estado VARCHAR;
+BEGIN
+    SET search_path = public, extensions;
+
+    -- 1. Validar sesión
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    SELECT emp.id_empresa, emp.rol INTO v_empresa, v_rol FROM empleados emp WHERE emp.id_empleado = v_empleado;
+
+    IF v_empresa IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Sesión no vinculada a una empresa válida.');
+    END IF;
+
+    -- 2. Validar estado permitido
+    p_estado := UPPER(TRIM(p_estado));
+    IF p_estado NOT IN ('ACTIVO', 'BLOQUEADO', 'OBSERVADO') THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Estado no válido. Valores permitidos: ACTIVO, BLOQUEADO, OBSERVADO.');
+    END IF;
+
+    -- 3. Validar existencia del cliente
+    IF NOT EXISTS (SELECT 1 FROM clientes WHERE id_cliente = p_id_cliente) THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'El cliente especificado no existe.');
+    END IF;
+
+    -- 4. Registrar o actualizar estado en empresa_cliente
+    INSERT INTO empresa_cliente (
+        id_empresa, id_cliente, estado, observaciones, updated_by, updated_at
+    ) VALUES (
+        v_empresa, p_id_cliente, p_estado, p_observaciones, v_empleado, now()
+    )
+    ON CONFLICT (id_empresa, id_cliente)
+    DO UPDATE SET
+        estado = EXCLUDED.estado,
+        observaciones = EXCLUDED.observaciones,
+        updated_by = EXCLUDED.updated_by,
+        updated_at = now()
+    RETURNING estado INTO v_res_estado;
+
+    RETURN json_build_object(
+        'exito', true,
+        'mensaje', 'Estado del cliente actualizado correctamente para esta empresa.',
+        'id_cliente', p_id_cliente,
+        'id_empresa', v_empresa,
+        'estado', v_res_estado,
+        'observaciones', p_observaciones
+    );
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- sp_listar_clientes
+-- Lista clientes recientes con su estado local en la empresa que ejecuta la consulta
+-- ============================================================================
+DROP FUNCTION IF EXISTS sp_listar_clientes(UUID);
+
 CREATE OR REPLACE FUNCTION sp_listar_clientes(p_token UUID)
 RETURNS TABLE (
     id_cliente bigint,
@@ -257,13 +409,20 @@ RETURNS TABLE (
     digito_verificador varchar,
     telefono_fijo varchar,
     billeteras json,
-    cuentas json
+    cuentas json,
+    estado_empresa varchar,
+    observaciones_empresa text
 ) AS $$
+#variable_conflict use_column
 DECLARE
     v_empleado bigint;
+    v_empresa bigint;
 BEGIN
+    SET search_path = public, extensions;
+
     -- Validar sesión antes de permitir la consulta
     SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    SELECT emp.id_empresa INTO v_empresa FROM empleados emp WHERE emp.id_empleado = v_empleado;
 
     RETURN QUERY
     SELECT 
@@ -300,8 +459,11 @@ BEGIN
             FROM cuentas_cliente cc
             LEFT JOIN bancos b ON b.id_banco = cc.id_banco
             WHERE cc.id_cliente = c.id_cliente
-        ) AS cuentas
+        ) AS cuentas,
+        COALESCE(ec.estado, 'ACTIVO')::VARCHAR AS estado_empresa,
+        ec.observaciones AS observaciones_empresa
     FROM clientes c
+    LEFT JOIN empresa_cliente ec ON ec.id_cliente = c.id_cliente AND ec.id_empresa = v_empresa
     ORDER BY c.created_at DESC
     LIMIT 100;
 END;

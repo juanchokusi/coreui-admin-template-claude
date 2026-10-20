@@ -102,3 +102,79 @@ Este documento compila las directrices, restricciones lógicas y reglas financie
 - Al liquidar/entregar una remesa se dispara la emisión de dos comprobantes térmicos:
   1. **Ticket de Entrega (Cliente):** Constancia para el beneficiario con detalle de montos y códigos.
   2. **Ticket Control Interno (Operador):** Copia para archivo de la sucursal que incluye casillero para firma y huella digital del perceptor.
+
+---
+
+## 6. Autenticación, Multi-Tenant y Control de Sesión
+
+### RN-LOG-01: Selección Previa Obligatoria de Empresa (Pre-Login)
+- Antes de ingresar cualquier credencial de acceso (DNI o Código de Empleado y contraseña), el operador debe seleccionar obligatoriamente la empresa a la que pertenece en un selector interactivo.
+- Las credenciales son validadas de forma estricta y exclusiva bajo el ámbito (`id_empresa`) de la empresa seleccionada.
+
+### RN-LOG-02: Aislamiento Total Extremo (Multi-Tenant Puro)
+- Todas las entidades operativas (empleados, sucursales, cajas, cuentas bancarias, clientes y transacciones) están 100% segregadas por empresa.
+- Un mismo número de documento o código de empleado puede existir en dos empresas distintas sin colisión, garantizado a nivel de base de datos por restricciones compuestas `UNIQUE (id_empresa, numero_documento)` y `UNIQUE (id_empresa, codigo_empleado)` en la tabla `empleados`.
+
+### RN-LOG-03: Persistencia de Empresa en Estación de Trabajo
+- La última empresa seleccionada con éxito se guarda en el almacenamiento local del equipo (`localStorage` bajo la clave `last_selected_empresa`).
+- Al cargar la pantalla de login, el sistema preselecciona automáticamente dicha empresa para agilizar el flujo diario del operador, con fallback a la primera empresa activa disponible.
+
+### RN-LOG-04: Bloqueo Temporal Inteligente por Intentos Fallidos
+- Tras 3 intentos fallidos consecutivos de ingreso de contraseña para un empleado dentro de la misma empresa, la cuenta queda bloqueada automáticamente por **15 minutos** (`bloqueado_hasta`).
+- Los intentos exitosos de login restablecen inmediatamente el contador `intentos_fallidos` a cero y limpian `bloqueado_hasta`.
+
+### RN-LOG-05: Reingreso Transparente de Sesiones Huérfanas y Auditoría
+- Si un operador cierra la pestaña del navegador o sufre un corte de energía/red sin haber ejecutado logout, el sistema permite el reingreso autenticando las credenciales, marcando la sesión anterior como `'LIBERADA_POR_NUEVO_LOGIN'` y creando la nueva sesión activa.
+- Todos los eventos de inicio de sesión, intentos fallidos, bloqueos y liberaciones se registran de forma inmutable en `auditoria_sesiones`.
+
+### RN-LOG-06: Aislamiento de Sucursales por Empresa y Token
+- En la etapa de selección de sede (`/select-branch`), la función `fn_sucursales_por_token` devuelve únicamente aquellas sucursales asignadas al empleado que pertenecen estrictamente a la empresa con la que se inició sesión (`s.id_empresa = v_sesion.id_empresa`).
+
+### RN-LOG-07: Inmutabilidad de Contexto y Logout Obligatorio
+- Queda prohibida la conmutación de empresa "en caliente" con una sesión abierta. Para cambiar de empresa, el operador debe cerrar sesión formalmente (`logout`), destruyendo el token activo.
+
+### RN-LOG-08: Soporte de Doble Identificador
+- El operador puede autenticarse indistintamente mediante su **DNI / Documento de Identidad** o su **Código de Empleado**, conservando la validación del método en el procedimiento almacenado `sp_login_empleado`.
+
+### RN-LOG-09: Identidad Visual Corporativa Dinámica
+- La interfaz visual adapta el logotipo y los datos fiscales (RUC, Razón Social) de la empresa seleccionada tanto en el formulario de login como en la pantalla de selección de sucursal (`SelectBranch.jsx`), leyendo `logo_url` desde la tabla `empresas`.
+
+### RN-LOG-10: Control de Caja Post-Login y Enrutamiento Inteligente
+- Al confirmar la sucursal de trabajo en `SelectBranch.jsx`, el sistema consulta el estado de la caja física del empleado mediante la función `fn_verificar_estado_caja`:
+  1. **Caja abierta de fecha anterior:** Si el operador dejó una caja abierta de un día previo, se muestra advertencia y se redirige obligatoriamente a `/caja/cajas` para su regularización o cierre.
+  2. **Sin caja abierta hoy:** Si el operador no tiene caja abierta para la fecha actual, se redirige inmediatamente a `/caja/apertura` para obligar al arqueo e inicio de turno antes de cualquier operación en ventanilla.
+  3. **Caja abierta hoy:** Si el operador ya cuenta con su caja aperturada para la jornada, se redirige directamente al panel principal `/dashboard`.
+
+---
+
+## 7. Aislamiento por Naturaleza (Arquitectura Multi-Empresa)
+
+### RN-NAT-01: Catálogos Financieros Maestros Globales
+- Las entidades del sistema financiero regulado (`bancos`) y medios de pago electrónicos (`billeteras`) son catálogos maestros universales de ámbito país (SBS / Perú).
+- Son compartidos de forma transparente por todas las empresas del sistema y no se duplican por razón social.
+- Cada empresa restringe su operatividad financiera asociando únicamente los bancos requeridos en sus `cuentas_empresa` y `agentes_bancarios`.
+
+### RN-NAT-02: Padrón Maestro Centralizado de Clientes y Admisión por Empresa
+- **Ficha Centralizada Colaborativa:** El registro filiatorio civil de clientes (`clientes`: DNI, RUC, nombres, apellidos, razón social) y sus datos de contacto (teléfono, correo, dirección), así como sus cuentas bancarias (`cuentas_cliente`) y billeteras (`billeteras_digitales`), constituyen un padrón maestro único global.
+- **Actualización Directa Compartida:** La actualización de teléfonos, correos o direcciones realizada por cualquier empresa impacta directamente la ficha maestra centralizada, beneficiando a todas las empresas con la información de contacto más reciente. Se preserva trazabilidad de auditoría (`updated_by`, `updated_at`).
+- **Control de Admisión y Bloqueo por Empresa:** El estado operativo del cliente es estrictamente local por empresa (`empresa_cliente`: `id_empresa`, `id_cliente`, `estado` [ACTIVO, BLOQUEADO, OBSERVADO], `observaciones`). Si una empresa bloquea u observa a un cliente por disputas o alertas de seguridad, dicho bloqueo no inhabilita al cliente en las demás empresas del sistema.
+
+### RN-NAT-03: Catálogos Internos Híbridos con Copy-on-Write (CoW)
+- Los catálogos de gestión interna de caja (`conceptos`) y de servicios/operaciones (`tipos_transaccion`) operan bajo un modelo híbrido:
+  1. **Plantilla Base Global:** Registros maestros compartidos provistos por la plataforma con `id_empresa IS NULL`.
+  2. **Extensión Local:** Cada empresa puede crear conceptos y tipos de transacción específicos (`id_empresa = mi_empresa`).
+  3. **Personalización / Desactivación CoW:** Si una empresa modifica el nombre o desactiva (`activo = false`) un concepto o tipo de transacción global, el sistema clona automáticamente el registro vinculándolo a su empresa (`id_empresa = mi_empresa`, `id_concepto_origen = id_global`), asegurando que las consultas locales resuelvan la versión personalizada sin alterar a las demás empresas.
+
+### RN-NAT-04: Remesas 100% Intra-Empresa
+- El circuito de giros y remesas opera con aislamiento estricto por razón social: `id_sucursal_origen` y `id_sucursal_destino` deben pertenecer obligatoriamente a la misma empresa (`id_empresa`).
+- No se admiten transferencias de giros inter-empresa ni mecanismos de compensación/clearing entre razones sociales distintas; cada empresa administra sus propios fondos, comisiones y saldos de forma hermética.
+
+### RN-NAT-05: Rol ADMIN Estricto por Empresa
+- Todo usuario, incluidos los administradores (`rol = 'ADMIN'`), pertenece y opera única y exclusivamente en la empresa donde fue creado (`empleados.id_empresa`).
+- Se prohíbe el acceso de administradores a empresas ajenas en el login. Si un directivo administra múltiples empresas, debe contar con un registro formal de empleado en cada una de ellas (amparado por las claves compuestas de unicidad).
+
+### RN-NAT-06: Fondos, Corresponsales e Infraestructura Propios
+- Las entidades de infraestructura física y financiera (`sucursales`, `cajas`, `cuentas_empresa`, `agentes_bancarios`, `turnos_agente`) pertenecen al 100% a una sola empresa (`id_empresa`).
+- Los saldos en efectivo de ventanilla y los saldos bancarios en cuentas corrientes o POS de corresponsalía nunca se comparten ni consolidan entre empresas.
+
+

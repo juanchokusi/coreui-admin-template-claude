@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useDispatch } from 'react-redux'
 import { CButton, CCard, CCardBody, CCol, CContainer, CRow, CSpinner, CFormInput } from '@coreui/react'
 import { authService } from '../../../services/authService'
+import { cajaService } from '../../../services/cajaService'
 import { useSession } from '../../../hooks/useSession'
 import AutoDismissAlert from '../../../components/common/AutoDismissAlert'
 
@@ -69,7 +70,15 @@ const SelectBranch = () => {
   const apellidos = localStorage.getItem('session_apellidos') || '' */
 
   // Reemplazamos los localStorage.getItem por desestructuración de useSession()
-  const { token, rol, empresa: nombreEmpresa, nombres, apellidos, setSucursalSession } = useSession()
+  const {
+    token,
+    rol,
+    empresa: nombreEmpresa,
+    logo_url: logoUrl,
+    nombres,
+    apellidos,
+    setSucursalSession,
+  } = useSession()
   const dispatch = useDispatch()
 
   useEffect(() => {
@@ -124,10 +133,23 @@ const SelectBranch = () => {
       console.log(`[SelectBranch.jsx] theme_slug recuperado: ${res.theme_slug}`)
       dispatch({ type: 'set', themeSlug: res.theme_slug || null })
 
-      /* localStorage.setItem('session_id_sucursal', res.id_sucursal)
-      localStorage.setItem('session_nombre_sucursal', res.nombre_sucursal)
-      localStorage.setItem('user_logged', 'true') // Para compatibilidad con otras vistas de CoreUI si es necesario
-       */
+      // RN-LOG-10: Control Estricto de Caja Post-Login
+      try {
+        const estadoCaja = await cajaService.verificarEstadoCaja(token, id_sucursal)
+        if (estadoCaja?.estado_caja === 'PENDIENTE_CIERRE') {
+          // Exigir arqueo y cierre de caja pendiente de fecha anterior
+          navigate('/caja/cajas')
+          return
+        }
+        if (estadoCaja?.estado_caja === 'SIN_CAJA_HOY') {
+          // Exigir apertura de turno (conteo inicial en PEN/USD) antes de operar
+          navigate('/caja/apertura')
+          return
+        }
+      } catch (cajaErr) {
+        console.warn('Verificación de caja post-login:', cajaErr.message)
+      }
+
       navigate('/dashboard')
     } catch (err) {
       setError(err.message || 'Error al seleccionar la sucursal.')
@@ -172,7 +194,21 @@ const SelectBranch = () => {
         <CRow className="justify-content-center">
           <CCol xs={12} lg={10} xl={10}>
             <div className="text-center mb-4 text-white">
-              <h4 className="text-primary fw-bold mb-1">{nombreEmpresa}</h4>
+              <div className="d-flex align-items-center justify-content-center gap-2 mb-1">
+                {logoUrl && (
+                  <img
+                    src={logoUrl}
+                    alt=""
+                    style={{
+                      width: '28px',
+                      height: '28px',
+                      borderRadius: '50%',
+                      objectFit: 'cover',
+                    }}
+                  />
+                )}
+                <h4 className="text-primary fw-bold mb-0">{nombreEmpresa}</h4>
+              </div>
               <h2 className="fw-bold">
                 Bienvenido, {nombres} {apellidos}
               </h2>

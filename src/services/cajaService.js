@@ -55,4 +55,38 @@ export const cajaService = {
     if (error) throw error
     return data
   },
+
+  /**
+   * verificarEstadoCaja: Comprueba el estado de caja del operador para la sucursal (RN-LOG-10).
+   * 1. Consulta fn_verificar_estado_caja (detecta si hay caja pendiente de cierre o sin caja hoy).
+   * 2. Fallback con fn_verificar_caja_abierta si aplica.
+   */
+  verificarEstadoCaja: async (token, id_sucursal = null) => {
+    try {
+      const { data, error } = await supabase.rpc('fn_verificar_estado_caja', {
+        p_token: token,
+        p_id_sucursal: id_sucursal ? Number(id_sucursal) : null,
+      })
+      if (!error && data) return data
+    } catch {
+      // Ignorar para intentar fallback
+    }
+
+    try {
+      const { data: tieneCaja, error } = await supabase.rpc('fn_verificar_caja_abierta', {
+        p_token: token,
+      })
+      if (!error) {
+        return {
+          exito: true,
+          estado_caja: tieneCaja ? 'ABIERTA_HOY' : 'SIN_CAJA_HOY',
+          mensaje: tieneCaja ? 'Caja activa.' : 'Sin caja abierta hoy.',
+        }
+      }
+    } catch (e) {
+      console.warn('No se pudo verificar el estado de caja:', e.message)
+    }
+
+    return { exito: true, estado_caja: 'ABIERTA_HOY' }
+  },
 }

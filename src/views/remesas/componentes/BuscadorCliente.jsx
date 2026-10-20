@@ -11,6 +11,7 @@ import {
   CFormLabel,
   CListGroup,
   CListGroupItem,
+  CBadge,
 } from '@coreui/react'
 import ModalCreacionRapidaClientes from '../../clientes/componentes/ModalCreacionRapidaClientes'
 import { useSession } from '../../../hooks/useSession'
@@ -168,12 +169,27 @@ const BuscadorCliente = ({
         } else {
           // Modo Remesas (Seleccionar uno) o si solo hubo 1 resultado
           const primerCliente = esArreglo ? resultado[0] : resultado
+          
+          if (primerCliente.estado_empresa === 'BLOQUEADO') {
+            setMensaje({
+              tipo: 'danger',
+              texto: `Cliente BLOQUEADO para operar en esta empresa. Motivo: ${primerCliente.observaciones_empresa || 'Consulte con administración'}.`,
+            })
+            setCargando(false)
+            return
+          }
+
           setClienteEncontrado(primerCliente)
+          const esObservado = primerCliente.estado_empresa === 'OBSERVADO'
           setMensaje({
-            tipo: 'success',
-            texto: 'Cliente encontrado',
+            tipo: esObservado ? 'warning' : 'success',
+            texto: esObservado
+              ? `Cliente OBSERVADO en esta empresa: ${primerCliente.observaciones_empresa || 'Verificar documentación antes de continuar'}`
+              : 'Cliente encontrado',
             nombre: primerCliente.razon_social || `${primerCliente.nombres} ${primerCliente.apellidos}`,
-            documento: primerCliente.numero_documento
+            documento: primerCliente.numero_documento,
+            estado_empresa: primerCliente.estado_empresa || 'ACTIVO',
+            observaciones_empresa: primerCliente.observaciones_empresa
           })
 
           if (onClienteSeleccionado) {
@@ -246,7 +262,10 @@ const BuscadorCliente = ({
           {mensaje.tipo === 'success' ? (
             !ocultarAlertaInterna && (
               <AutoDismissAlert color="success" className="p-2 mb-0 d-flex flex-column">
-                <span className="small text-muted mb-1">Cliente seleccionado:</span>
+                <div className="d-flex justify-content-between align-items-center mb-1">
+                  <span className="small text-muted">Cliente seleccionado:</span>
+                  <CBadge color="success" size="sm">ACTIVO</CBadge>
+                </div>
                 <span className="fw-bold fs-6 text-dark">{mensaje.nombre}</span>
                 <span className="small text-muted mb-1">{tipoDocumentoTexto(tipoBusqueda)}: {mensaje.documento}</span>
                 {getCuentaDetalle() && (
@@ -257,6 +276,12 @@ const BuscadorCliente = ({
                 )}
               </AutoDismissAlert>
             )
+          ) : mensaje.tipo === 'danger' ? (
+            <div className="d-flex align-items-center gap-2">
+              <AutoDismissAlert color="danger" className="p-1 px-2 mb-0 flex-grow-1 small fw-semibold">
+                ⚠️ {mensaje.texto}
+              </AutoDismissAlert>
+            </div>
           ) : (
             <div className="d-flex align-items-center gap-2">
               <AutoDismissAlert color="warning" className="p-1 px-2 mb-0 flex-grow-1 small">
@@ -272,34 +297,58 @@ const BuscadorCliente = ({
 
       {!clienteEncontrado && resultados.length > 0 && (
         <CListGroup className="mt-2 mb-1" style={{ maxHeight: '300px', overflowY: 'auto' }}>
-          {resultados.map((cliente) => (
-            <CListGroupItem 
-              key={cliente.id_cliente} 
-              component="button"
-              active={clienteResaltado?.id_cliente === cliente.id_cliente}
-              className="d-flex justify-content-between align-items-center"
-              onClick={() => setClienteResaltado(cliente)}
-              onDoubleClick={() => {
-                setClienteEncontrado(cliente)
-                setResultados([])
-                setMensaje({
-                  tipo: 'success',
-                  texto: 'Cliente encontrado',
-                  nombre: cliente.razon_social || `${cliente.nombres} ${cliente.apellidos}`,
-                  documento: cliente.numero_documento
-                })
-                if (onClienteSeleccionado) onClienteSeleccionado(cliente)
-                if (onCerrarAcordeon) onCerrarAcordeon()
-              }}
-            >
-              <div>
-                <strong>{cliente.razon_social || `${cliente.nombres} ${cliente.apellidos}`}</strong>
-                <div className={`small ${clienteResaltado?.id_cliente === cliente.id_cliente ? 'text-white' : 'text-muted'}`}>
-                  {cliente.tipo_documento}: {cliente.numero_documento}
+          {resultados.map((cliente) => {
+            const estado = cliente.estado_empresa || 'ACTIVO'
+            const esBloqueado = estado === 'BLOQUEADO'
+            const colorBadge = esBloqueado ? 'danger' : estado === 'OBSERVADO' ? 'warning' : 'success'
+
+            return (
+              <CListGroupItem 
+                key={cliente.id_cliente} 
+                component="button"
+                active={clienteResaltado?.id_cliente === cliente.id_cliente}
+                className={`d-flex justify-content-between align-items-center ${esBloqueado ? 'border-danger' : ''}`}
+                onClick={() => setClienteResaltado(cliente)}
+                onDoubleClick={() => {
+                  if (esBloqueado) {
+                    setMensaje({
+                      tipo: 'danger',
+                      texto: `Cliente BLOQUEADO en esta empresa. Motivo: ${cliente.observaciones_empresa || 'Sin observaciones'}. No se permite su selección.`,
+                    })
+                    return
+                  }
+                  setClienteEncontrado(cliente)
+                  setResultados([])
+                  const esObs = estado === 'OBSERVADO'
+                  setMensaje({
+                    tipo: esObs ? 'warning' : 'success',
+                    texto: esObs 
+                      ? `Cliente OBSERVADO en esta empresa: ${cliente.observaciones_empresa || 'Verificar documentación'}` 
+                      : 'Cliente encontrado',
+                    nombre: cliente.razon_social || `${cliente.nombres} ${cliente.apellidos}`,
+                    documento: cliente.numero_documento,
+                    estado_empresa: estado,
+                    observaciones_empresa: cliente.observaciones_empresa
+                  })
+                  if (onClienteSeleccionado) onClienteSeleccionado(cliente)
+                  if (onCerrarAcordeon) onCerrarAcordeon()
+                }}
+              >
+                <div>
+                  <div className="d-flex align-items-center gap-2">
+                    <strong>{cliente.razon_social || `${cliente.nombres} ${cliente.apellidos}`}</strong>
+                    <CBadge color={colorBadge} size="sm">{estado}</CBadge>
+                  </div>
+                  <div className={`small ${clienteResaltado?.id_cliente === cliente.id_cliente ? 'text-white' : 'text-muted'}`}>
+                    {cliente.tipo_documento}: {cliente.numero_documento}
+                    {cliente.observaciones_empresa && (
+                      <span className="ms-2 fst-italic">({cliente.observaciones_empresa})</span>
+                    )}
+                  </div>
                 </div>
-              </div>
-            </CListGroupItem>
-          ))}
+              </CListGroupItem>
+            )
+          })}
         </CListGroup>
       )}
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useDispatch } from 'react-redux'
 import {
@@ -20,6 +20,46 @@ import { authService } from '../../../services/authService'
 import { useSession } from '../../../hooks/useSession'
 import { isValidDNI, isValidEmployeeCode } from '../../../utils/validaciones'
 import AutoDismissAlert from '../../../components/common/AutoDismissAlert'
+
+const BuildingIcon = () => (
+  <svg
+    viewBox="0 0 24 24"
+    width="18"
+    height="18"
+    stroke="currentColor"
+    strokeWidth="2"
+    fill="none"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <rect x="4" y="2" width="16" height="20" rx="2" ry="2" />
+    <path d="M9 22v-4h6v4" />
+    <path d="M8 6h.01" />
+    <path d="M16 6h.01" />
+    <path d="M12 6h.01" />
+    <path d="M12 10h.01" />
+    <path d="M12 14h.01" />
+    <path d="M16 10h.01" />
+    <path d="M16 14h.01" />
+    <path d="M8 10h.01" />
+    <path d="M8 14h.01" />
+  </svg>
+)
+
+const ChevronDownIcon = () => (
+  <svg
+    viewBox="0 0 24 24"
+    width="16"
+    height="16"
+    stroke="currentColor"
+    strokeWidth="2"
+    fill="none"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <polyline points="6 9 12 15 18 9" />
+  </svg>
+)
 
 const EyeIcon = () => (
   <svg
@@ -64,8 +104,80 @@ const Login = () => {
   const [scanning, setScanning] = useState(false)
   const [showLiberar, setShowLiberar] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
-  const { loginSession, setSucursalSession } = useSession()
+
+  // Estados de empresas para selección previa (RN-LOG-01, RN-LOG-02)
+  const [empresas, setEmpresas] = useState([])
+  const [selectedEmpresa, setSelectedEmpresa] = useState('')
+  const [selectedEmpresaObj, setSelectedEmpresaObj] = useState(null)
+  const [loadingEmpresas, setLoadingEmpresas] = useState(true)
+  const [showEmpresaDropdown, setShowEmpresaDropdown] = useState(false)
+  const dropdownRef = useRef(null)
+
+  const { loginSession, setSucursalSession, getLastSelectedEmpresa, setLastSelectedEmpresa } = useSession()
   const dispatch = useDispatch()
+
+  // Carga inicial de empresas activas y persistencia de estación
+  useEffect(() => {
+    const loadEmpresas = async () => {
+      try {
+        setLoadingEmpresas(true)
+        const lista = await authService.getEmpresasActivas()
+        setEmpresas(lista || [])
+
+        if (lista && lista.length > 0) {
+          const saved = getLastSelectedEmpresa()
+          const matched = saved ? lista.find((e) => Number(e.id_empresa) === Number(saved.id_empresa)) : null
+
+          if (matched) {
+            setSelectedEmpresa(matched.id_empresa)
+            setSelectedEmpresaObj(matched)
+          } else {
+            // Preseleccionar la primera por defecto y guardar en memoria del equipo
+            setSelectedEmpresa(lista[0].id_empresa)
+            setSelectedEmpresaObj(lista[0])
+            setLastSelectedEmpresa({
+              id_empresa: lista[0].id_empresa,
+              razon_social: lista[0].razon_social,
+              ruc: lista[0].ruc,
+              logo_url: lista[0].logo_url || null,
+            })
+          }
+        }
+      } catch (err) {
+        console.error('Error al cargar empresas activas:', err)
+        setError('No se pudieron cargar las empresas activas.')
+      } finally {
+        setLoadingEmpresas(false)
+      }
+    }
+
+    loadEmpresas()
+  }, [])
+
+  // Cerrar dropdown al hacer clic fuera del componente
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setShowEmpresaDropdown(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
+
+  // Seleccionar empresa y persistir en la estación de trabajo
+  const handleSelectEmpresa = (emp) => {
+    setSelectedEmpresa(emp.id_empresa)
+    setSelectedEmpresaObj(emp)
+    setShowEmpresaDropdown(false)
+    setLastSelectedEmpresa({
+      id_empresa: emp.id_empresa,
+      razon_social: emp.razon_social,
+      ruc: emp.ruc,
+      logo_url: emp.logo_url || null,
+    })
+    setError('')
+  }
 
   // Nueva función para cambiar el método de login y limpiar campos
   const handleMetodoChange = (nuevoMetodo) => {
@@ -83,11 +195,8 @@ const Login = () => {
     let valorFiltrado = valor
 
     if (metodo === 'DNI') {
-      // 1. Solo permite dígitos numéricos
-      // 2. Limita la longitud a exactamente 8 caracteres
       valorFiltrado = valor.replace(/[^0-9]/g, '').slice(0, 8)
     } else if (metodo === 'CODIGO') {
-      // Solo permite letras (mayúsculas/minúsculas) y números (sin espacios ni símbolos)
       valorFiltrado = valor.replace(/[^a-zA-Z0-9]/g, '')
     }
 
@@ -101,6 +210,9 @@ const Login = () => {
     setLoading(true)
 
     try {
+      if (!selectedEmpresa) {
+        throw new Error('Por favor, seleccione una empresa antes de iniciar sesión.')
+      }
       if (!identificador.trim()) {
         throw new Error('Por favor, ingrese el identificador de acceso.')
       }
@@ -118,9 +230,10 @@ const Login = () => {
         throw new Error('Por favor, ingrese la contraseña.')
       }
 
-      const res = await authService.login(identificador, metodo, password)
+      // Enviar id_empresa junto a credenciales (RN-LOG-01, RN-LOG-03)
+      const res = await authService.login(selectedEmpresa, identificador, metodo, password)
 
-      // Guardar datos iniciales en localStorage
+      // Guardar datos iniciales en sesión
       loginSession(res)
 
       // Si es ADMIN, saltar selección de sucursal
@@ -138,7 +251,7 @@ const Login = () => {
       }
     } catch (err) {
       setError(err.message || 'Error al iniciar sesión.')
-      if (err.message.includes('sesión activa')) {
+      if (err.message && err.message.includes('sesión activa')) {
         setShowLiberar(true)
       }
     } finally {
@@ -218,7 +331,187 @@ const Login = () => {
                     <CIcon icon={cilShieldAlt} size="xxl" className="text-white" />
                   </div>
                   <h2 className="fw-bold">Bienvenido</h2>
-                  <p className="text-white-50">Seleccione su método de autenticación</p>
+                  <p className="text-white-50">Seleccione su empresa e identificación</p>
+                </div>
+
+                {/* Selector Visual de Empresa (RN-LOG-01, RN-LOG-02) */}
+                <div className="mb-3" ref={dropdownRef}>
+                  <label className="text-white-50 small fw-semibold mb-2 d-flex align-items-center justify-content-between">
+                    <span>EMPRESA / TENANT</span>
+                    {selectedEmpresaObj?.ruc && (
+                      <span
+                        className="badge bg-primary bg-opacity-25 text-primary border border-primary border-opacity-25"
+                        style={{ fontSize: '0.72rem' }}
+                      >
+                        RUC: {selectedEmpresaObj.ruc}
+                      </span>
+                    )}
+                  </label>
+
+                  {loadingEmpresas ? (
+                    <div
+                      className="d-flex align-items-center gap-2 p-2 px-3 rounded-3 text-white-50"
+                      style={{ background: 'rgba(15, 23, 42, 0.5)' }}
+                    >
+                      <CSpinner size="sm" color="primary" />
+                      <span className="small">Cargando empresas activas...</span>
+                    </div>
+                  ) : (
+                    <div className="position-relative">
+                      <button
+                        type="button"
+                        onClick={() => setShowEmpresaDropdown(!showEmpresaDropdown)}
+                        disabled={loading || scanning}
+                        className="w-100 d-flex align-items-center justify-content-between p-2 px-3 rounded-3 text-start text-white shadow-sm"
+                        style={{
+                          backgroundColor: 'rgba(15, 23, 42, 0.6)',
+                          border: showEmpresaDropdown
+                            ? '1px solid #3b82f6'
+                            : '1px solid rgba(255, 255, 255, 0.15)',
+                          backdropFilter: 'blur(8px)',
+                          cursor: loading || scanning ? 'not-allowed' : 'pointer',
+                          transition: 'all 0.2s ease',
+                        }}
+                      >
+                        <div className="d-flex align-items-center gap-2 overflow-hidden">
+                          <div
+                            className="d-flex align-items-center justify-content-center rounded-circle flex-shrink-0"
+                            style={{
+                              width: '34px',
+                              height: '34px',
+                              background: selectedEmpresaObj
+                                ? 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)'
+                                : 'rgba(255, 255, 255, 0.1)',
+                              color: '#fff',
+                            }}
+                          >
+                            {selectedEmpresaObj?.logo_url ? (
+                              <img
+                                src={selectedEmpresaObj.logo_url}
+                                alt=""
+                                style={{
+                                  width: '100%',
+                                  height: '100%',
+                                  borderRadius: '50%',
+                                  objectFit: 'cover',
+                                }}
+                              />
+                            ) : (
+                              <BuildingIcon />
+                            )}
+                          </div>
+                          <div className="text-truncate">
+                            <div className="fw-bold" style={{ fontSize: '0.9rem', lineHeight: '1.2' }}>
+                              {selectedEmpresaObj
+                                ? selectedEmpresaObj.razon_social
+                                : 'Seleccione una Empresa...'}
+                            </div>
+                            <div className="text-white-50" style={{ fontSize: '0.74rem' }}>
+                              {selectedEmpresaObj ? 'Estación de trabajo activa' : 'Haga clic para elegir empresa'}
+                            </div>
+                          </div>
+                        </div>
+                        <div
+                          className="text-white-50 flex-shrink-0 ms-2 transition-all"
+                          style={{
+                            transform: showEmpresaDropdown ? 'rotate(180deg)' : 'rotate(0deg)',
+                          }}
+                        >
+                          <ChevronDownIcon />
+                        </div>
+                      </button>
+
+                      {/* Dropdown de Empresas Disponibles */}
+                      {showEmpresaDropdown && (
+                        <div
+                          className="position-absolute w-100 mt-1 py-1 rounded-3 shadow-lg"
+                          style={{
+                            backgroundColor: 'rgba(15, 23, 42, 0.96)',
+                            border: '1px solid rgba(255, 255, 255, 0.2)',
+                            backdropFilter: 'blur(16px)',
+                            maxHeight: '220px',
+                            overflowY: 'auto',
+                            zIndex: 1050,
+                          }}
+                        >
+                          {empresas.map((emp) => {
+                            const isSelected = selectedEmpresa === emp.id_empresa
+                            return (
+                              <div
+                                key={emp.id_empresa}
+                                onClick={() => handleSelectEmpresa(emp)}
+                                className="d-flex align-items-center justify-content-between p-2 px-3"
+                                style={{
+                                  cursor: 'pointer',
+                                  backgroundColor: isSelected
+                                    ? 'rgba(37, 99, 235, 0.3)'
+                                    : 'transparent',
+                                  borderLeft: isSelected
+                                    ? '3px solid #3b82f6'
+                                    : '3px solid transparent',
+                                  transition: 'background 0.15s ease',
+                                }}
+                                onMouseEnter={(e) => {
+                                  if (!isSelected) {
+                                    e.currentTarget.style.backgroundColor =
+                                      'rgba(255, 255, 255, 0.08)'
+                                  }
+                                }}
+                                onMouseLeave={(e) => {
+                                  if (!isSelected) {
+                                    e.currentTarget.style.backgroundColor = 'transparent'
+                                  }
+                                }}
+                              >
+                                <div className="d-flex align-items-center gap-2 overflow-hidden">
+                                  <div
+                                    className="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0"
+                                    style={{
+                                      width: '28px',
+                                      height: '28px',
+                                      background: isSelected
+                                        ? '#2563eb'
+                                        : 'rgba(255, 255, 255, 0.1)',
+                                      color: '#fff',
+                                    }}
+                                  >
+                                    {emp.logo_url ? (
+                                      <img
+                                        src={emp.logo_url}
+                                        alt=""
+                                        style={{
+                                          width: '100%',
+                                          height: '100%',
+                                          borderRadius: '50%',
+                                          objectFit: 'cover',
+                                        }}
+                                      />
+                                    ) : (
+                                      <BuildingIcon />
+                                    )}
+                                  </div>
+                                  <div className="text-truncate">
+                                    <div
+                                      className="fw-semibold text-white"
+                                      style={{ fontSize: '0.86rem' }}
+                                    >
+                                      {emp.razon_social}
+                                    </div>
+                                    <div className="text-white-50" style={{ fontSize: '0.72rem' }}>
+                                      RUC: {emp.ruc}
+                                    </div>
+                                  </div>
+                                </div>
+                                {isSelected && (
+                                  <span className="text-primary small fw-bold">✓</span>
+                                )}
+                              </div>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Selectores de Métodos de Login */}

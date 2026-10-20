@@ -10,6 +10,12 @@ import {
   CFormInput,
   CFormSelect,
   CAlert,
+  CModal,
+  CModalHeader,
+  CModalTitle,
+  CModalBody,
+  CModalFooter,
+  CFormTextarea,
   // --- Añade estos de abajo ---
   CRow,
   CCol,
@@ -30,12 +36,12 @@ import {
 } from '@coreui/react'
 
 import CIcon from '@coreui/icons-react'
-import { cilPlus, cilPencil, cilBan, cilWallet, cilBank, cilUser } from '@coreui/icons'
+import { cilPlus, cilPencil, cilBan, cilWallet, cilBank, cilUser, cilShieldAlt } from '@coreui/icons'
 import DataTableGenerico from '../../components/common/DataTableGenerico'
 import FilaExpandibleGenerica from '../../components/common/FilaExpandibleGenerica'
 
 // Importamos nuestro servicio
-import { listarClientes } from '../../services/clientesService'
+import { listarClientes, cambiarEstadoClienteEmpresa } from '../../services/clientesService'
 import SidebarCliente from './componentes/SidebarCliente'
 import BuscadorCliente from '../remesas/componentes/BuscadorCliente'
 import { useSession } from '../../hooks/useSession'
@@ -69,6 +75,14 @@ const GestionClientes = () => {
   }
 
   const [formData, setFormData] = useState(estadoInicial)
+
+  // Estados para Modal de Control de Admisión / Bloqueo en Empresa
+  const [modalEstadoVisible, setModalEstadoVisible] = useState(false)
+  const [clienteSeleccionadoEstado, setClienteSeleccionadoEstado] = useState(null)
+  const [nuevoEstado, setNuevoEstado] = useState('ACTIVO')
+  const [observacionesEstado, setObservacionesEstado] = useState('')
+  const [guardandoEstado, setGuardandoEstado] = useState(false)
+  const [mensajeEstado, setMensajeEstado] = useState(null)
 
   // 2. Modifica el handleInputChange existente:
   const handleInputChange = (e) => {
@@ -106,6 +120,31 @@ const GestionClientes = () => {
     cargarClientes()
   }, [])
 
+  // Guardar cambio de estado de admisión en empresa
+  const handleGuardarEstado = async () => {
+    if (!clienteSeleccionadoEstado) return
+    try {
+      setGuardandoEstado(true)
+      setMensajeEstado(null)
+      const res = await cambiarEstadoClienteEmpresa(
+        clienteSeleccionadoEstado.id_cliente,
+        nuevoEstado,
+        observacionesEstado,
+        token
+      )
+      if (res.exito) {
+        setModalEstadoVisible(false)
+        await cargarClientes()
+      } else {
+        setMensajeEstado({ tipo: 'danger', texto: res.mensaje || 'Error al actualizar estado.' })
+      }
+    } catch (err) {
+      setMensajeEstado({ tipo: 'danger', texto: 'Error inesperado al conectar con el servidor.' })
+    } finally {
+      setGuardandoEstado(false)
+    }
+  }
+
   const misAcciones = [
     {
       id: 'editar',
@@ -134,9 +173,13 @@ const GestionClientes = () => {
       id: 'ban',
       icono: cilBan,
       color: 'danger',
-      title: 'Bloquear/Desbloquear',
+      title: 'Control de Admisión / Bloqueo en Empresa',
       onClick: (row) => {
-        // TODO: Implementar lógica de bloqueo
+        setClienteSeleccionadoEstado(row)
+        setNuevoEstado(row.estado_empresa || 'ACTIVO')
+        setObservacionesEstado(row.observaciones_empresa || '')
+        setMensajeEstado(null)
+        setModalEstadoVisible(true)
       }
     }
   ]
@@ -161,6 +204,13 @@ const GestionClientes = () => {
           </p>
           <p className="mb-1">
             <strong>Teléfono Fijo:</strong> {data.telefono_fijo || 'No especificado'}
+          </p>
+          <p className="mb-1">
+            <strong>Admisión Empresa:</strong>{' '}
+            <span className={`badge bg-${data.estado_empresa === 'BLOQUEADO' ? 'danger' : data.estado_empresa === 'OBSERVADO' ? 'warning' : 'success'}`}>
+              {data.estado_empresa || 'ACTIVO'}
+            </span>
+            {data.observaciones_empresa ? ` — Obs: ${data.observaciones_empresa}` : ''}
           </p>
           <p className="mb-0">
             <strong>Auditoría:</strong> Creado por: {data.creado_por || 'N/A'} - Actualizado por:{' '}
@@ -249,6 +299,33 @@ const GestionClientes = () => {
                 {c.abreviatura_banco || 'Banco'} - {c.numero_cuenta}
               </span>
             ))}
+          </div>
+        )
+      },
+    },
+    {
+      name: 'Admisión Empresa',
+      selector: (row) => row.estado_empresa || 'ACTIVO',
+      sortable: true,
+      width: '150px',
+      cell: (row) => {
+        const estado = row.estado_empresa || 'ACTIVO'
+        let color = 'success'
+        if (estado === 'BLOQUEADO') color = 'danger'
+        else if (estado === 'OBSERVADO') color = 'warning'
+
+        return (
+          <div>
+            <CBadge color={color} className="text-uppercase">{estado}</CBadge>
+            {row.observaciones_empresa && (
+              <div 
+                className="small text-muted text-truncate mt-1" 
+                style={{ maxWidth: '130px' }} 
+                title={row.observaciones_empresa}
+              >
+                {row.observaciones_empresa}
+              </div>
+            )}
           </div>
         )
       },
@@ -344,6 +421,85 @@ const GestionClientes = () => {
         setFormData={setFormData}
         error={formError}
       />
+
+      {/* Modal para Control de Admisión / Bloqueo Local por Empresa (RN-NAT-02) */}
+      <CModal
+        visible={modalEstadoVisible}
+        onClose={() => setModalEstadoVisible(false)}
+        backdrop="static"
+      >
+        <CModalHeader closeButton>
+          <CModalTitle className="fs-6 d-flex align-items-center">
+            <CIcon icon={cilShieldAlt} className="me-2 text-primary" />
+            Control de Admisión Local (Empresa)
+          </CModalTitle>
+        </CModalHeader>
+        <CModalBody>
+          {clienteSeleccionadoEstado && (
+            <>
+              <CAlert color="info" className="small py-2 mb-3">
+                <strong>Regla RN-NAT-02:</strong> El estado de admisión o bloqueo es exclusivo y local para su empresa actual. No afecta la visibilidad ni el historial en otras empresas del sistema.
+              </CAlert>
+
+              <div className="mb-3 p-2 rounded bg-light border">
+                <div className="fw-bold text-dark">
+                  {clienteSeleccionadoEstado.tipo_cliente === 'NATURAL'
+                    ? `${clienteSeleccionadoEstado.nombres} ${clienteSeleccionadoEstado.apellidos}`
+                    : clienteSeleccionadoEstado.razon_social}
+                </div>
+                <div className="small text-muted">
+                  {clienteSeleccionadoEstado.tipo_documento}: {clienteSeleccionadoEstado.numero_documento}
+                </div>
+              </div>
+
+              {mensajeEstado && (
+                <CAlert color={mensajeEstado.tipo} className="small py-2 mb-3">
+                  {mensajeEstado.texto}
+                </CAlert>
+              )}
+
+              <div className="mb-3">
+                <CFormLabel className="small fw-semibold">Estado de Admisión en su Empresa</CFormLabel>
+                <CFormSelect
+                  value={nuevoEstado}
+                  onChange={(e) => setNuevoEstado(e.target.value)}
+                >
+                  <option value="ACTIVO">ACTIVO (Habilitado para operar)</option>
+                  <option value="OBSERVADO">OBSERVADO (Alerta preventiva al operador)</option>
+                  <option value="BLOQUEADO">BLOQUEADO (Operaciones estrictamente prohibidas)</option>
+                </CFormSelect>
+              </div>
+
+              <div className="mb-3">
+                <CFormLabel className="small fw-semibold">Observaciones / Motivo</CFormLabel>
+                <CFormTextarea
+                  rows={3}
+                  placeholder="Ingrese el motivo de la observación o bloqueo (ej. sospecha de fraude, queja comercial, validación pendiente)..."
+                  value={observacionesEstado}
+                  onChange={(e) => setObservacionesEstado(e.target.value)}
+                />
+              </div>
+            </>
+          )}
+        </CModalBody>
+        <CModalFooter>
+          <CButton
+            color="secondary"
+            variant="ghost"
+            onClick={() => setModalEstadoVisible(false)}
+            disabled={guardandoEstado}
+          >
+            Cancelar
+          </CButton>
+          <CButton
+            color={nuevoEstado === 'BLOQUEADO' ? 'danger' : nuevoEstado === 'OBSERVADO' ? 'warning' : 'primary'}
+            onClick={handleGuardarEstado}
+            disabled={guardandoEstado}
+          >
+            {guardandoEstado ? <CSpinner size="sm" /> : 'Guardar Estado'}
+          </CButton>
+        </CModalFooter>
+      </CModal>
     </CRow>
   )
 }

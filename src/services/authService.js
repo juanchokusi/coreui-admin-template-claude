@@ -2,15 +2,39 @@ import { supabase } from './supabase'
 
 export const authService = {
   /**
-   * sp_login_empleado: Valida credenciales e inicia sesión (paso 1, sucursal es NULL inicialmente)
+   * fn_empresas_login: Retorna empresas activas para alimentar el selector de login (RN-LOG-01, RN-LOG-02)
+   */
+  getEmpresasActivas: async () => {
+    const { data, error } = await supabase.rpc('fn_empresas_login')
+    if (error) {
+      throw new Error(error.message || 'Error al obtener las empresas activas.')
+    }
+    return data || []
+  },
+
+  /**
+   * sp_login_empleado: Valida credenciales e inicia sesión en la empresa seleccionada (RN-LOG-01, RN-LOG-08)
+   * @param {number|string} idEmpresa - ID de la empresa seleccionada
    * @param {string} identificador - código, DNI o huella_id
    * @param {string} metodo - 'CODIGO' | 'DNI' | 'HUELLA'
    * @param {string} password - contraseña (requerida para CODIGO y DNI)
    * @param {string} ip - IP de origen
    * @param {string} pc - Nombre del equipo / User Agent
    */
-  login: async (identificador, metodo, password = null, ip = '127.0.0.1', pc = 'Navegador Web') => {
+  login: async (
+    idEmpresa,
+    identificador,
+    metodo,
+    password = null,
+    ip = '127.0.0.1',
+    pc = 'Navegador Web',
+  ) => {
+    if (!idEmpresa) {
+      throw new Error('Debe seleccionar una empresa para iniciar sesión.')
+    }
+
     const { data, error } = await supabase.rpc('sp_login_empleado', {
+      p_id_empresa: Number(idEmpresa),
       p_identificador: identificador,
       p_metodo: metodo,
       p_ip: ip,

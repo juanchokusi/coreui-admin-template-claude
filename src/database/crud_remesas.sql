@@ -28,6 +28,16 @@ BEGIN
     SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
     SELECT e.id_empresa INTO v_empresa FROM empleados e WHERE e.id_empleado = v_empleado;
 
+    -- Validamos bloqueo local de clientes en esta empresa (RN-NAT-02)
+    IF EXISTS (
+        SELECT 1 FROM empresa_cliente ec
+        WHERE ec.id_empresa = v_empresa
+          AND ec.id_cliente IN (p_id_remitente, p_id_beneficiario)
+          AND ec.estado = 'BLOQUEADO'
+    ) THEN
+        RAISE EXCEPTION 'Operación rechazada: Uno de los clientes se encuentra BLOQUEADO para operar en esta empresa.';
+    END IF;
+
     -- Insertamos el registro
     INSERT INTO remesas (
         id_empresa, id_remitente, id_beneficiario, 

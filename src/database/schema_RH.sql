@@ -14,7 +14,8 @@
 
 -- Extensión necesaria para generar UUID (gen_random_uuid). Supabase ya la trae,
 -- pero la dejamos por si el proyecto es nuevo.
-create extension if not exists pgcrypto;
+create extension if not exists pgcrypto with schema extensions;
+grant usage on schema extensions to anon, authenticated, service_role;
 
 -- ----------------------------------------------------------------------------
 -- 1) TIPOS ENUM
@@ -42,6 +43,7 @@ create table empresas (
     direccion       varchar(200),
     telefono        varchar(20),
     email           varchar(100),
+    logo_url        text,
     activo          boolean not null default true,
     created_at      timestamp not null default now(),
     updated_at      timestamp not null default now()
@@ -81,12 +83,16 @@ create table empleados (
     id_empresa bigint not null references empresas(id_empresa) on delete restrict,
 
     -- credenciales / identificadores de login
-    codigo_empleado     varchar(20)  not null unique,      -- login por código
+    codigo_empleado     varchar(20)  not null,              -- login por código
     tipo_documento       tipo_documento not null default 'DNI',
-    numero_documento     varchar(20)  not null unique,      -- login por DNI
+    numero_documento     varchar(20)  not null,              -- login por DNI
     huella_template      text,                              -- plantilla binaria/base64 del lector
-    huella_id            varchar(50)  unique,               -- login por huella (id que entrega el lector)
+    huella_id            varchar(50),                       -- login por huella (id que entrega el lector)
     password_hash        text,                              -- opcional, si se agrega clave
+
+    -- control de seguridad y bloqueo temporal (RN-LOG-08)
+    intentos_fallidos    int not null default 0,
+    bloqueado_hasta      timestamp default null,
 
     -- datos generales
     nombres             varchar(100) not null,
@@ -113,7 +119,9 @@ create table empleados (
     created_at           timestamp not null default now(),
     updated_at           timestamp not null default now(),
 
-    check (fecha_cese is null or fecha_cese >= fecha_ingreso)
+    check (fecha_cese is null or fecha_cese >= fecha_ingreso),
+    unique (id_empresa, numero_documento),
+    unique (id_empresa, codigo_empleado)
 );
 
 alter table sucursales
@@ -194,7 +202,9 @@ comment on table pagos is 'Pagos de honorarios mensuales y adelantos de sueldo.'
 create table sesiones (
     id_sesion       bigserial primary key,
     id_empleado bigint not null references empleados(id_empleado) on delete cascade,
-    id_sucursal bigint not null references sucursales(id_sucursal),
+    id_empresa  bigint references empresas(id_empresa),
+    id_sucursal bigint references sucursales(id_sucursal),
+    token       uuid not null default gen_random_uuid() unique,
     ip_address      varchar(45),
     nombre_pc       varchar(100),
     fecha_login     timestamp not null default now(),
@@ -203,7 +213,24 @@ create table sesiones (
     created_at      timestamp not null default now()
 );
 create index idx_sesiones_empleado_activa on sesiones (id_empleado, activa);
-comment on table sesiones is 'Auditoría de cada login/logout: sucursal, IP, nombre de PC, fecha y hora.';
+create index idx_sesiones_empresa on sesiones (id_empresa);
+alter table sesiones add column if not exists updated_at timestamp default now();
+comment on table sesiones is 'Auditoría de cada login/logout: empresa, sucursal, IP, nombre de PC, fecha y hora.';
+
+-- ----------------------------------------------------------------------------
+-- 9.1) AUDITORIA_SESIONES (registro inmutable de reingresos, bloqueos y login)
+-- ----------------------------------------------------------------------------
+create table if not exists auditoria_sesiones (
+    id_auditoria   bigint generated always as identity primary key,
+    id_empleado    bigint references empleados(id_empleado),
+    id_empresa     bigint references empresas(id_empresa),
+    evento         varchar(50) not null, -- 'LOGIN_EXITOSO', 'LOGIN_FALLIDO', 'REINGRESO_CIERRE_PREVIO', 'LOGOUT', 'BLOQUEO_INTENTOS'
+    ip_address     varchar(45),
+    nombre_pc      varchar(150),
+    descripcion    text,
+    created_at     timestamp not null default now()
+);
+comment on table auditoria_sesiones is 'Auditoría de seguridad y trazabilidad de eventos de sesión (RN-LOG-07, RN-LOG-08).';
 
 -- ----------------------------------------------------------------------------
 -- 10) DIAS_NO_LABORADOS (feriados / días no laborables de la empresa)
@@ -317,21 +344,13 @@ create trigger trg_validar_acceso_marcacion
 -- ----------------------------------------------------------------------------
 create or replace function fn_validar_sesion_unica()
 returns trigger as $$
-declare
-    v_sesiones_otra_ip int;
 begin
-    -- Contar si hay sesiones activas para este empleado con una IP diferente
-    select count(*)
-    into v_sesiones_otra_ip
-    from sesiones
+    -- Reingreso transparente (RN-LOG-07): Si existían sesiones activas previas, las cerramos
+    update sesiones
+    set activa = false, updated_at = now()
     where id_empleado = new.id_empleado
       and activa = true
-      and ip_address != new.ip_address;
-
-    -- Si hay alguna sesión activa con otra IP, lanzamos el error
-    if v_sesiones_otra_ip > 0 then
-        raise exception 'El empleado ya tiene una sesion activa en otra PC. Debe cerrar sesion primero.';
-    end if;
+      and id_sesion != coalesce(new.id_sesion, 0);
 
     return new;
 end;
@@ -628,10 +647,10 @@ create or replace function sp_set_password(
 ) returns void as $$
 begin
     update empleados
-    set password_hash = crypt(p_password, gen_salt('bf'))
+    set password_hash = crypt(p_password::text, gen_salt('bf'))
     where id_empleado = p_id_empleado;
 end;
-$$ language plpgsql security definer;
+$$ language plpgsql security definer set search_path = public, extensions;
 
 comment on function sp_set_password is
 'Usar SIEMPRE esta función para poner/cambiar contraseñas. Nunca hacer UPDATE directo a password_hash.';
@@ -640,111 +659,185 @@ comment on function sp_set_password is
 -- ----------------------------------------------------------------------------
 -- 3) LOGIN: ahora valida contraseña (si aplica) y devuelve un token
 -- ----------------------------------------------------------------------------
--- Borramos la versión anterior porque cambia lo que devuelve (RETURNS TABLE).
-drop function if exists sp_login_empleado(varchar, metodo_marcacion, bigint, varchar, varchar);
--- También retiramos la versión anterior de seis parámetros antes de crear la
--- nueva. PostgreSQL permite funciones con el mismo nombre, pero aquí queremos
--- una sola versión para evitar que React llame a la equivocada.
-drop function if exists sp_login_empleado(varchar, metodo_marcacion, bigint, varchar, varchar, varchar);
+-- ----------------------------------------------------------------------------
+-- 3.0) FUNCION PUBLICA: Listar empresas activas para la pantalla de Login
+-- ----------------------------------------------------------------------------
+create or replace function fn_empresas_login()
+returns table (
+    id_empresa    bigint,
+    razon_social  varchar,
+    ruc           varchar,
+    logo_url      text
+) as $$
+begin
+    return query
+    select e.id_empresa, e.razon_social, e.ruc, e.logo_url
+    from empresas e
+    where e.activo = true
+    order by e.razon_social asc;
+end;
+$$ language plpgsql security definer set search_path = public;
 
+-- ----------------------------------------------------------------------------
+-- 3) LOGIN: Multi-tenant, valida por empresa, reingreso transparente y 3 intentos
+-- ----------------------------------------------------------------------------
+drop function if exists sp_login_empleado(varchar, metodo_marcacion, bigint, varchar, varchar);
+drop function if exists sp_login_empleado(varchar, metodo_marcacion, bigint, varchar, varchar, varchar);
 drop function if exists sp_login_empleado(varchar, metodo_marcacion, varchar, varchar, varchar);
+drop function if exists sp_login_empleado(bigint, varchar, metodo_marcacion, varchar, varchar, varchar);
+
 create or replace function sp_login_empleado(
+    p_id_empresa      bigint,           -- Empresa seleccionada en el login (RN-LOG-01)
     p_identificador   varchar,          -- codigo_empleado, numero_documento o huella_id
     p_metodo          metodo_marcacion, -- 'CODIGO' | 'DNI' | 'HUELLA'
     p_ip              varchar,
     p_pc              varchar,
     p_password        varchar default null  -- obligatorio solo para CODIGO/DNI
 ) returns table (
-    id_sesion     bigint,
-    token         uuid,
-    id_empleado bigint,
-    nombres       varchar,
-    apellidos     varchar,
-    rol           rol_empleado,
+    id_sesion      bigint,
+    token          uuid,
+    id_empleado    bigint,
+    nombres        varchar,
+    apellidos      varchar,
+    rol            rol_empleado,
+    id_empresa     bigint,
     nombre_empresa varchar,
     foto_url       text
 ) as $$
+#variable_conflict use_column
 declare
-    v_empleado   empleados%rowtype;
-    v_id_sesion  bigint;
-    v_token      uuid;
-    v_empresa    varchar(150);
+    v_empleado            empleados%rowtype;
+    v_id_sesion           bigint;
+    v_token               uuid;
+    v_empresa_nombre      varchar(150);
+    v_intentos_actuales   int;
 begin
-    -- 3.1) Buscar al empleado según el método de login
+    -- 3.1) Validar que la empresa seleccionada exista y se encuentre activa
+    select razon_social into v_empresa_nombre
+    from empresas
+    where empresas.id_empresa = p_id_empresa and empresas.activo = true;
+
+    if v_empresa_nombre is null then
+        raise exception 'La empresa seleccionada no existe o no se encuentra activa.';
+    end if;
+
+    -- 3.2) Buscar al empleado en el contexto estricto de la empresa elegida
     if p_metodo = 'CODIGO' then
         select * into v_empleado from empleados
-        where codigo_empleado = p_identificador and activo = true;
+        where empleados.id_empresa = p_id_empresa
+          and empleados.codigo_empleado = p_identificador
+          and empleados.activo = true;
     elsif p_metodo = 'DNI' then
         select * into v_empleado from empleados
-        where numero_documento = p_identificador and activo = true;
+        where empleados.id_empresa = p_id_empresa
+          and empleados.numero_documento = p_identificador
+          and empleados.activo = true;
     elsif p_metodo = 'HUELLA' then
         select * into v_empleado from empleados
-        where huella_id = p_identificador and activo = true;
+        where empleados.id_empresa = p_id_empresa
+          and empleados.huella_id = p_identificador
+          and empleados.activo = true;
     end if;
 
+    -- Si no existe o no está activo en la empresa elegida (RN-NAT-05)
     if v_empleado.id_empleado is null then
-        raise exception 'Credenciales invalidas o empleado inactivo';
+        raise exception 'Credenciales inválidas o el usuario no está autorizado para operar en esta empresa.';
     end if;
 
-    -- 3.2) Si el login es por CODIGO o DNI, exigir contraseña.
-    --      Si es por HUELLA, la huella ya es la prueba de identidad
-    --      (el lector biométrico ya confirmó que es esa persona).
-    if p_metodo in ('CODIGO','DNI') then
+    -- 3.4) Validar bloqueo temporal por 3 intentos fallidos (RN-LOG-08)
+    if v_empleado.bloqueado_hasta is not null and v_empleado.bloqueado_hasta > now() then
+        raise exception 'Cuenta bloqueada temporalmente por intentos fallidos. Intente de nuevo en % minutos.',
+            greatest(1, ceil(extract(epoch from (v_empleado.bloqueado_hasta - now())) / 60));
+    end if;
+
+    -- 3.5) Validación de contraseña para DNI y CÓDIGO
+    if p_metodo in ('CODIGO', 'DNI') then
         if v_empleado.password_hash is null
            or p_password is null
-           or v_empleado.password_hash <> crypt(p_password, v_empleado.password_hash) then
-            raise exception 'Contraseña incorrecta';
+           or v_empleado.password_hash <> crypt(p_password::text, v_empleado.password_hash) then
+            
+            v_intentos_actuales := coalesce(v_empleado.intentos_fallidos, 0) + 1;
+
+            update empleados emp
+            set intentos_fallidos = v_intentos_actuales,
+                bloqueado_hasta = case 
+                    when v_intentos_actuales >= 3 then now() + interval '15 minutes' 
+                    else null 
+                end
+            where emp.id_empleado = v_empleado.id_empleado;
+
+            insert into auditoria_sesiones (id_empleado, id_empresa, evento, ip_address, nombre_pc, descripcion)
+            values (v_empleado.id_empleado, p_id_empresa, 'LOGIN_FALLIDO', p_ip, p_pc, 
+                    'Contraseña incorrecta. Intento ' || v_intentos_actuales || ' de 3.');
+
+            if v_intentos_actuales >= 3 then
+                raise exception 'Ha superado el límite de 3 intentos fallidos. Cuenta bloqueada por 15 minutos.';
+            else
+                raise exception 'Contraseña incorrecta. Intento % de 3.', v_intentos_actuales;
+            end if;
         end if;
     end if;
 
-    -- Obtenemos el nombre de la empresa del empleado
-    select razon_social into v_empresa from empresas where id_empresa = v_empleado.id_empresa;
+    -- 3.6) Restablecer contador de intentos tras contraseña correcta
+    update empleados emp
+    set intentos_fallidos = 0,
+        bloqueado_hasta = null
+    where emp.id_empleado = v_empleado.id_empleado;
 
-    -- 3.3) La sesión inicia sin sucursal. El empleado la selecciona después
-    --      de entrar a la aplicación mediante sp_seleccionar_sucursal.
-    --      El trigger de sesión única sigue evitando dos logins simultáneos.
-    insert into sesiones (id_empleado, id_sucursal, ip_address, nombre_pc)
-    values (v_empleado.id_empleado, null, p_ip, p_pc)
+    -- 3.7) Reingreso transparente: cerrar sesiones previas huérfanas (RN-LOG-07)
+    if exists (select 1 from sesiones s where s.id_empleado = v_empleado.id_empleado and s.activa = true) then
+        update sesiones s
+        set activa = false, fecha_logout = now(), updated_at = now()
+        where s.id_empleado = v_empleado.id_empleado and s.activa = true;
+
+        insert into auditoria_sesiones (id_empleado, id_empresa, evento, ip_address, nombre_pc, descripcion)
+        values (v_empleado.id_empleado, p_id_empresa, 'REINGRESO_CIERRE_PREVIO', p_ip, p_pc, 
+                'Sesión anterior cerrada automáticamente por nuevo ingreso.');
+    end if;
+
+    -- 3.8) Insertar nueva sesión vinculada a la empresa
+    insert into sesiones (id_empleado, id_empresa, id_sucursal, ip_address, nombre_pc)
+    values (v_empleado.id_empleado, p_id_empresa, null, p_ip, p_pc)
     returning sesiones.id_sesion, sesiones.token into v_id_sesion, v_token;
+
+    -- 3.9) Auditoría de login exitoso
+    insert into auditoria_sesiones (id_empleado, id_empresa, evento, ip_address, nombre_pc, descripcion)
+    values (v_empleado.id_empleado, p_id_empresa, 'LOGIN_EXITOSO', p_ip, p_pc, 'Inicio de sesión completado.');
 
     return query
         select v_id_sesion, v_token, v_empleado.id_empleado, v_empleado.nombres,
-               v_empleado.apellidos, v_empleado.rol, v_empresa, v_empleado.foto_url;
+               v_empleado.apellidos, v_empleado.rol, p_id_empresa, v_empresa_nombre, v_empleado.foto_url;
 end;
-$$ language plpgsql security definer;
-
+$$ language plpgsql security definer set search_path = public, extensions;
 
 -- ----------------------------------------------------------------------------
--- 3.4) CONTEXTO DE SUCURSAL: se elige después del login
+-- 3.4) CONTEXTO DE SESION Y SUCURSAL
 -- ----------------------------------------------------------------------------
--- Una sesión recién creada no tiene sucursal. Por ello esta columna debe
--- permitir NULL hasta que React llame a sp_seleccionar_sucursal.
 alter table sesiones alter column id_sucursal drop not null;
 
--- Esta función es la puerta segura que usa React al recargar la página.
--- Devuelve solo datos necesarios para la interfaz; nunca datos sensibles.
 drop function if exists fn_sesion_actual(uuid);
 create or replace function fn_sesion_actual(p_token uuid)
 returns table (
-    id_sesion bigint,
-    id_empleado bigint,
-    nombres varchar,
-    apellidos varchar,
-    rol rol_empleado,
-    id_sucursal bigint,
+    id_sesion       bigint,
+    id_empleado     bigint,
+    nombres         varchar,
+    apellidos       varchar,
+    rol             rol_empleado,
+    id_sucursal     bigint,
     nombre_sucursal varchar,
-    nombre_empresa varchar,
-    foto_url text,
-    theme_slug varchar
+    id_empresa      bigint,
+    nombre_empresa  varchar,
+    foto_url        text,
+    theme_slug      varchar
 ) as $$
 begin
     return query
     select s.id_sesion, e.id_empleado, e.nombres, e.apellidos, e.rol,
-           s.id_sucursal, su.nombre, em.razon_social, e.foto_url,
+           s.id_sucursal, su.nombre, s.id_empresa, em.razon_social, e.foto_url,
            st.theme_slug
     from sesiones s
     join empleados e on e.id_empleado = s.id_empleado
-    join empresas em on em.id_empresa = e.id_empresa -- <-- Join con empresas
+    join empresas em on em.id_empresa = s.id_empresa
     left join sucursales su on su.id_sucursal = s.id_sucursal
     left join sucursal_thema st on st.sucursal_id = s.id_sucursal
     where s.token = p_token
@@ -757,51 +850,89 @@ begin
 end;
 $$ language plpgsql security definer set search_path = public;
 
--- Devuelve solamente las sucursales asignadas al empleado que posee el token.
+-- Devuelve solamente las sucursales de la empresa elegida
 create or replace function fn_sucursales_por_token(p_token uuid)
 returns table (id_sucursal bigint, nombre varchar, direccion varchar) as $$
 declare
-    v_empleado bigint;
+    v_empleado  bigint;
+    v_empresa   bigint;
+    v_rol       rol_empleado;
 begin
-    select id_empleado into v_empleado from fn_validar_token(p_token);
+    select s.id_empleado, s.id_empresa, e.rol 
+    into v_empleado, v_empresa, v_rol
+    from sesiones s
+    join empleados e on e.id_empleado = s.id_empleado
+    where s.token = p_token and s.activa = true;
 
-    return query
-    select su.id_sucursal, su.nombre, su.direccion
-    from empleado_sucursal es
-    join sucursales su on su.id_sucursal = es.id_sucursal
-    where es.id_empleado = v_empleado
-      and es.activo = true
-      and su.activo = true
-    order by su.nombre;
+    if v_empleado is null then
+        raise exception 'Token inválido o sesión cerrada.';
+    end if;
+
+    if v_rol = 'ADMIN' then
+        return query
+        select su.id_sucursal, su.nombre, su.direccion
+        from sucursales su
+        where su.id_empresa = v_empresa
+          and su.activo = true
+        order by su.nombre asc;
+    else
+        return query
+        select su.id_sucursal, su.nombre, su.direccion
+        from empleado_sucursal es
+        join sucursales su on su.id_sucursal = es.id_sucursal
+        where es.id_empleado = v_empleado
+          and su.id_empresa = v_empresa
+          and es.activo = true
+          and su.activo = true
+        order by su.nombre asc;
+    end if;
 end;
 $$ language plpgsql security definer set search_path = public;
 
--- Guarda la sucursal elegida solo si pertenece a las asignadas al empleado.
+-- Guarda la sucursal elegida validando que pertenezca a la empresa de la sesión
 create or replace function sp_seleccionar_sucursal(
-    p_token uuid,
+    p_token       uuid,
     p_id_sucursal bigint
 ) returns void as $$
 declare
-    v_empleado bigint;
+    v_empleado  bigint;
+    v_empresa   bigint;
+    v_rol       rol_empleado;
 begin
-    select id_empleado into v_empleado from fn_validar_token(p_token);
+    select s.id_empleado, s.id_empresa, e.rol 
+    into v_empleado, v_empresa, v_rol
+    from sesiones s
+    join empleados e on e.id_empleado = s.id_empleado
+    where s.token = p_token and s.activa = true;
+
+    if v_empleado is null then
+        raise exception 'Token inválido o sesión inactiva.';
+    end if;
 
     if not exists (
-        select 1
-        from empleado_sucursal
-        where id_empleado = v_empleado
-          and id_sucursal = p_id_sucursal
+        select 1 from sucursales
+        where id_sucursal = p_id_sucursal
+          and id_empresa = v_empresa
           and activo = true
     ) then
-        raise exception 'No tiene acceso a la sucursal seleccionada.';
+        raise exception 'La sucursal seleccionada no pertenece a la empresa de su sesión o se encuentra inactiva.';
+    end if;
+
+    if v_rol <> 'ADMIN' then
+        if not exists (
+            select 1 from empleado_sucursal
+            where id_empleado = v_empleado
+              and id_sucursal = p_id_sucursal
+              and activo = true
+        ) then
+            raise exception 'No tiene autorización asignada para la sucursal seleccionada.';
+        end if;
     end if;
 
     update sesiones
     set id_sucursal = p_id_sucursal
-    where token = p_token
-      and activa = true;
+    where token = p_token and activa = true;
 
-    -- También guardamos el contexto actual en el perfil del empleado.
     update empleados
     set sucursal_actual_id = p_id_sucursal
     where id_empleado = v_empleado;
@@ -913,13 +1044,14 @@ revoke all on all tables in schema public from anon, authenticated;
 --      dueño (el rol admin del proyecto), por eso SÍ pueden leer/escribir
 --      las tablas aunque RLS esté activo. Nosotros solo necesitamos
 --      autorizar a "anon" a EJECUTAR esas funciones puntuales:
-GRANT EXECUTE ON FUNCTION sp_login_empleado(varchar, metodo_marcacion, varchar, varchar, varchar) to anon;
+GRANT EXECUTE ON FUNCTION fn_empresas_login() to anon, authenticated;
+GRANT EXECUTE ON FUNCTION sp_login_empleado(bigint, varchar, metodo_marcacion, varchar, varchar, varchar) to anon, authenticated;
 
-GRANT EXECUTE ON FUNCTION sp_logout_empleado(uuid) to anon;
-GRANT EXECUTE ON FUNCTION sp_marcar_asistencia_app(uuid, tipo_marcacion, metodo_marcacion) to anon;
-GRANT EXECUTE ON FUNCTION fn_sesion_actual(uuid) to anon;
-GRANT EXECUTE ON FUNCTION fn_sucursales_por_token(uuid) to anon;
-GRANT EXECUTE ON FUNCTION sp_seleccionar_sucursal(uuid, bigint) to anon;
+GRANT EXECUTE ON FUNCTION sp_logout_empleado(uuid) to anon, authenticated;
+GRANT EXECUTE ON FUNCTION sp_marcar_asistencia_app(uuid, tipo_marcacion, metodo_marcacion) to anon, authenticated;
+GRANT EXECUTE ON FUNCTION fn_sesion_actual(uuid) to anon, authenticated;
+GRANT EXECUTE ON FUNCTION fn_sucursales_por_token(uuid) to anon, authenticated;
+GRANT EXECUTE ON FUNCTION sp_seleccionar_sucursal(uuid, bigint) to anon, authenticated;
 
 -- Funciones que NO se otorgan a "anon" a propósito (quedan solo para uso
 -- interno/administrativo, por ejemplo desde un panel con más privilegios):

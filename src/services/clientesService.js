@@ -214,3 +214,39 @@ export const guardarCliente = async (datosCliente, token) => {
     return { exito: false, mensaje: error.message }
   }
 }
+
+// Función para cambiar el estado de admisión/bloqueo de un cliente en la empresa activa (RN-NAT-02)
+export const cambiarEstadoClienteEmpresa = async (idCliente, estado, observaciones = '', token = null) => {
+  try {
+    const { data, error } = await supabase.rpc('sp_cambiar_estado_cliente_empresa', {
+      p_token: token,
+      p_id_cliente: idCliente,
+      p_estado: estado,
+      p_observaciones: observaciones,
+    })
+
+    if (error) {
+      console.error('Error desde Supabase al cambiar estado del cliente:', error)
+      return { exito: false, mensaje: error.message }
+    }
+
+    let parsedData = data
+    if (typeof data === 'string' && data.startsWith('{')) {
+      try {
+        parsedData = JSON.parse(data)
+      } catch (e) {
+        console.error('Error parseando respuesta JSON de Supabase:', e)
+      }
+    }
+
+    if (parsedData && parsedData.exito === false) {
+      return { exito: false, mensaje: parsedData.mensaje || 'Error al cambiar estado.' }
+    }
+
+    return { exito: true, data: parsedData }
+  } catch (error) {
+    console.error('Error de red al cambiar estado del cliente:', error)
+    return { exito: false, mensaje: error.message || 'Error inesperado de red.' }
+  }
+}
+

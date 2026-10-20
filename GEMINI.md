@@ -10,7 +10,7 @@
 - **Strict Business Rules:**
   - **Precisión Monetaria:** Prohibido el uso de operaciones de punto flotante desprotegidas en JavaScript. Todos los cálculos deben preservar 2 decimales (`numeric(12,2)` en BD) y manejar coerción numérica explícita.
   - **Trazabilidad e Inmutabilidad:** Prohibido el borrado físico (`DELETE`) de transacciones. Toda anulación genera una transacción de contra-asiento o cambio de estado con auditoría obligatoria (usuario, caja, timestamp, número de operación y log de motivo).
-  - **Multi-divisa:** Soporte estricto para Soles (PEN) y Dólares (USD), registrando el tipo de cambio pactado en el instante exacto de la operación.
+  - **Multi-divisa:** Soporte estricto para Soles (PEN) y Dólares (USD), registrando el tipo de cambio pactado en el instante exacto de la operación. -**Multi Empresa:** Aislamiento por naturaleza, Soporte estricto para múltiples empresas, cada una con sus propias sucursales, cajas, empleados, productos, servicios, etc.
 
 ## 2. Tech Stack & Architecture Standards
 

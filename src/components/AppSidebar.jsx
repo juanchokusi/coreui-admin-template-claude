@@ -50,7 +50,7 @@ const AppSidebar = () => {
   const unfoldable = useSelector((state) => state.sidebarUnfoldable)
   const sidebarShow = useSelector((state) => state.sidebarShow)
 
-  const { token, empresa, sucursal, rol } = useSession()
+  const { token, empresa, sucursal, rol, logo_url } = useSession()
 
   // Estados para controlar el menú dinámico de la base de datos
   // menuItems: Estado donde guardaremos el array del menú formateado para CoreUI.
@@ -58,6 +58,8 @@ const AppSidebar = () => {
   const [menuItems, setMenuItems] = useState([])
   // loading: Estado booleano para controlar si estamos cargando los datos.
   const [loading, setLoading] = useState(true)
+  // Almacena la última URL de logo que falló al cargar para evitar renders en bucle
+  const [failedLogoUrl, setFailedLogoUrl] = useState(null)
 
   // Estados para controlar el modal de configuración de inactividad
   const [modalVisible, setModalVisible] = useState(false)
@@ -171,7 +173,17 @@ const AppSidebar = () => {
         <CSidebarHeader className="border-bottom">
           <CSidebarBrand to="/">
             {/* <CIcon customClassName="sidebar-brand-full" icon={logo} height={32} /> */}
-            <CIcon customClassName="sidebar-brand-narrow" icon={sygnet} height={32} />
+            {logo_url && failedLogoUrl !== logo_url ? (
+              <img
+                src={logo_url}
+                alt={empresa || 'Logo'}
+                className="sidebar-brand-narrow rounded"
+                style={{ height: '32px', width: 'auto', maxHeight: '32px', objectFit: 'contain' }}
+                onError={() => setFailedLogoUrl(logo_url)}
+              />
+            ) : (
+              <CIcon customClassName="sidebar-brand-narrow" icon={sygnet} height={32} />
+            )}
             {empresa && sucursal && (
               <div className="sidebar-brand-full px-3 pb-2 text-center text-white">
                 <div className="small fw-semibold text-truncate" title={empresa}>

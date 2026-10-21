@@ -702,7 +702,8 @@ create or replace function sp_login_empleado(
     rol            rol_empleado,
     id_empresa     bigint,
     nombre_empresa varchar,
-    foto_url       text
+    foto_url       text,
+    logo_url       text
 ) as $$
 #variable_conflict use_column
 declare
@@ -710,10 +711,11 @@ declare
     v_id_sesion           bigint;
     v_token               uuid;
     v_empresa_nombre      varchar(150);
+    v_empresa_logo        text;
     v_intentos_actuales   int;
 begin
     -- 3.1) Validar que la empresa seleccionada exista y se encuentre activa
-    select razon_social into v_empresa_nombre
+    select razon_social, logo_url into v_empresa_nombre, v_empresa_logo
     from empresas
     where empresas.id_empresa = p_id_empresa and empresas.activo = true;
 
@@ -806,7 +808,8 @@ begin
 
     return query
         select v_id_sesion, v_token, v_empleado.id_empleado, v_empleado.nombres,
-               v_empleado.apellidos, v_empleado.rol, p_id_empresa, v_empresa_nombre, v_empleado.foto_url;
+               v_empleado.apellidos, v_empleado.rol, p_id_empresa, v_empresa_nombre, v_empleado.foto_url,
+               v_empresa_logo;
 end;
 $$ language plpgsql security definer set search_path = public, extensions;
 
@@ -828,13 +831,14 @@ returns table (
     id_empresa      bigint,
     nombre_empresa  varchar,
     foto_url        text,
-    theme_slug      varchar
+    theme_slug      varchar,
+    logo_url        text
 ) as $$
 begin
     return query
     select s.id_sesion, e.id_empleado, e.nombres, e.apellidos, e.rol,
            s.id_sucursal, su.nombre, s.id_empresa, em.razon_social, e.foto_url,
-           st.theme_slug
+           st.theme_slug, em.logo_url
     from sesiones s
     join empleados e on e.id_empleado = s.id_empleado
     join empresas em on em.id_empresa = s.id_empresa

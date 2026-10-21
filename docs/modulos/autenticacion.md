@@ -28,14 +28,14 @@ Proveer una solución integral de acceso y seguridad basada en una arquitectura 
 | Código | Regla | Descripción Sintética |
 | :--- | :--- | :--- |
 | **RN-LOG-01** | **Selección Previa Obligatoria** | El operador debe seleccionar la empresa antes de ingresar identificador y contraseña. |
-| **RN-LOG-02** | **Aislamiento Multi-Tenant Puro** | Empleados, roles y operaciones segregados por `id_empresa`. Unicidad compuesta: `(id_empresa, numero_documento)` y `(id_empresa, codigo_empleado)`. |
+| **RN-LOG-02** | **Aislamiento Multi-Tenant Puro (Zero-Bypass)** | Empleados, roles y operaciones segregados por `id_empresa`. Unicidad compuesta: `(id_empresa, numero_documento)` y `(id_empresa, codigo_empleado)`. **Inexistencia de SuperAdmin:** todo empleado (incluido `rol = 'ADMIN'`) pertenece exclusivamente a la empresa donde fue dado de alta, sin excepciones de acceso cruzado en `sp_login_empleado`. |
 | **RN-LOG-03** | **Persistencia en Estación** | Última empresa recordada en `localStorage` (`last_selected_empresa`) para precargarla en la estación física. |
 | **RN-LOG-04** | **Bloqueo Inteligente (3 intentos)** | 3 intentos fallidos consecutivos bloquean la cuenta por 15 minutos (`bloqueado_hasta`). Login exitoso reinicia a cero. |
 | **RN-LOG-05** | **Reingreso Transparente & Auditoría** | Sesiones huérfanas se liberan automáticamente (`'LIBERADA_POR_NUEVO_LOGIN'`). Todo evento se registra en `auditoria_sesiones`. |
 | **RN-LOG-06** | **Aislamiento de Sucursales** | Solo se listan sucursales asignadas al empleado que pertenezcan a la empresa autenticada. |
 | **RN-LOG-07** | **Inmutabilidad de Contexto** | No se permite conmutar de empresa en caliente; requiere `logout` formal y destrucción del token. |
 | **RN-LOG-08** | **Doble Identificador** | Admite DNI o Código de Empleado como identificador de acceso. |
-| **RN-LOG-09** | **Identidad Visual Corporativa** | Muestra logotipo (`logo_url`) y datos fiscales de la empresa tanto en el login como en `/select-branch`. |
+| **RN-LOG-09** | **Identidad Visual Corporativa** | Muestra logotipo (`logo_url`) y datos fiscales de la empresa en el login, en `/select-branch` y dinámicamente en el Sidebar de la aplicación (modo colapsado/estrecho con fallback a `sygnet`). |
 | **RN-LOG-10** | **Control de Caja Post-Login** | Enrutamiento condicional post-sucursal: si hay caja previa abierta &rarr; `/caja/cajas`; si no hay caja hoy &rarr; `/caja/apertura`; si ya abrió hoy &rarr; `/dashboard`. |
 
 ---

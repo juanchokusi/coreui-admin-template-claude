@@ -111,9 +111,11 @@ Este documento compila las directrices, restricciones lógicas y reglas financie
 - Antes de ingresar cualquier credencial de acceso (DNI o Código de Empleado y contraseña), el operador debe seleccionar obligatoriamente la empresa a la que pertenece en un selector interactivo.
 - Las credenciales son validadas de forma estricta y exclusiva bajo el ámbito (`id_empresa`) de la empresa seleccionada.
 
-### RN-LOG-02: Aislamiento Total Extremo (Multi-Tenant Puro)
+### RN-LOG-02: Aislamiento Total Extremo (Multi-Tenant Puro y Cero-Bypass)
 - Todas las entidades operativas (empleados, sucursales, cajas, cuentas bancarias, clientes y transacciones) están 100% segregadas por empresa.
+- **Inexistencia de SuperAdmin:** No existe ningún rol con visibilidad o acceso global no restringido. Todo empleado (incluido `rol = 'ADMIN'`) pertenece exclusivamente a la empresa donde fue dado de alta.
 - Un mismo número de documento o código de empleado puede existir en dos empresas distintas sin colisión, garantizado a nivel de base de datos por restricciones compuestas `UNIQUE (id_empresa, numero_documento)` y `UNIQUE (id_empresa, codigo_empleado)` en la tabla `empleados`.
+- Si un directivo administra múltiples empresas, debe contar con un registro contractual e independiente en cada una de ellas (`id_empleado` único por empresa). El procedimiento `sp_login_empleado` prohíbe terminantemente cualquier excepción o bypass de acceso cruzado entre razones sociales.
 
 ### RN-LOG-03: Persistencia de Empresa en Estación de Trabajo
 - La última empresa seleccionada con éxito se guarda en el almacenamiento local del equipo (`localStorage` bajo la clave `last_selected_empresa`).

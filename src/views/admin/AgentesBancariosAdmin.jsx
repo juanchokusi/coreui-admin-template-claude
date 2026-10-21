@@ -41,7 +41,7 @@ import {
 import DataTableGenerico from '../../components/common/DataTableGenerico'
 
 const AgentesBancariosAdmin = () => {
-  const { token, id_empresa } = useSession()
+  const { token, id_empresa, empresa } = useSession()
 
   // 1. Estados principales
   const [agentes, setAgentes] = useState([])
@@ -191,7 +191,7 @@ const AgentesBancariosAdmin = () => {
     try {
       const payload = {
         ...formData,
-        id_empresa: id_empresa,
+        id_sucursal: formData.id_sucursal ? Number(formData.id_sucursal) : null,
       }
       await agenteBancarioService.guardarAgente(token, payload)
       setModalVisible(false)
@@ -216,7 +216,7 @@ const AgentesBancariosAdmin = () => {
       )}
       <CCard>
         <CCardHeader className="d-flex justify-content-between align-items-center">
-          <strong>Administración de Agentes Bancarios</strong>
+          <strong>Administración de Agentes Bancarios {empresa ? `— ${empresa}` : ''}</strong>
           <CButton color="primary" onClick={handleNuevo}>
             + Nuevo Agente
           </CButton>

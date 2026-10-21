@@ -234,7 +234,10 @@ const Login = () => {
       const res = await authService.login(selectedEmpresa, identificador, metodo, password)
 
       // Guardar datos iniciales en sesión
-      loginSession(res)
+      loginSession({
+        ...res,
+        logo_url: res.logo_url || selectedEmpresaObj?.logo_url || null,
+      })
 
       // Si es ADMIN, saltar selección de sucursal
       if (res.rol === 'ADMIN') {

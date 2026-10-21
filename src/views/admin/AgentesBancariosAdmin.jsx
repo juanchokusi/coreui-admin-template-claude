@@ -39,6 +39,7 @@ import {
   toUpperCaseText,
 } from '../../utils/validaciones'
 import DataTableGenerico from '../../components/common/DataTableGenerico'
+import LogoEntidad from '../../components/common/LogoEntidad'
 
 const AgentesBancariosAdmin = () => {
   const { token, id_empresa, empresa } = useSession()
@@ -242,7 +243,16 @@ const AgentesBancariosAdmin = () => {
                   name: 'Banco',
                   selector: row => row.banco_nombre,
                   sortable: true,
-                  cell: row => row.banco_nombre || 'N/A'
+                  cell: row => (
+                    <div className="d-flex align-items-center gap-2">
+                      <LogoEntidad
+                        tipo="banco"
+                        nombre={row.banco_nombre || ''}
+                        size={26}
+                      />
+                      <span>{row.banco_nombre || 'N/A'}</span>
+                    </div>
+                  )
                 },
                 {
                   name: 'Número Cuenta',

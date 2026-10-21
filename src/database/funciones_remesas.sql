@@ -643,7 +643,7 @@ BEGIN
     SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
 
     RETURN QUERY
-    SELECT b.id_banco, b.nombre, b.abreviatura, b.activo
+    SELECT b.id_banco, b.nombre, b.abreviatura, b.activo, b.logo_url
     FROM bancos b
     ORDER BY b.nombre ASC;
 END;
@@ -658,7 +658,8 @@ RETURNS TABLE (
     id_banco bigint,
     nombre VARCHAR,
     abreviatura VARCHAR,
-    activo BOOLEAN
+    activo BOOLEAN,
+    logo_url TEXT
 ) AS $$
 DECLARE
     v_empleado bigint;
@@ -667,7 +668,7 @@ BEGIN
     SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
 
     RETURN QUERY
-    SELECT b.id_banco, b.nombre, b.abreviatura, b.activo
+    SELECT b.id_banco, b.nombre, b.abreviatura, b.activo, b.logo_url
     FROM bancos b where b.activo = 'TRUE'
     ORDER BY b.nombre ASC;
 END;
@@ -728,7 +729,8 @@ CREATE OR REPLACE FUNCTION sp_guardar_banco(
     p_id_banco bigint,
     p_nombre VARCHAR,
     p_abreviatura VARCHAR,
-    p_activo BOOLEAN
+    p_activo BOOLEAN,
+    p_logo_url TEXT DEFAULT NULL
 )
 RETURNS JSON AS $$
 DECLARE
@@ -740,8 +742,8 @@ BEGIN
 
     IF p_id_banco IS NULL THEN
         -- Es un registro nuevo
-        INSERT INTO bancos (nombre, abreviatura, activo, created_by, updated_by)
-        VALUES (p_nombre, p_abreviatura, p_activo, v_empleado, v_empleado)
+        INSERT INTO bancos (nombre, abreviatura, activo, logo_url, created_by, updated_by)
+        VALUES (p_nombre, p_abreviatura, p_activo, p_logo_url, v_empleado, v_empleado)
         RETURNING id_banco INTO v_id_nuevo;
         
         RETURN json_build_object('exito', true, 'mensaje', 'Banco creado correctamente', 'id_banco', v_id_nuevo);
@@ -751,6 +753,7 @@ BEGIN
         SET nombre = p_nombre,
             abreviatura = p_abreviatura,
             activo = p_activo,
+            logo_url = p_logo_url,
             updated_by = v_empleado
         WHERE id_banco = p_id_banco;
         

@@ -12,7 +12,8 @@ import {
   CSpinner,
 } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
-import { cilSearch, cilBank, cilCheckCircle, cilLockLocked } from '@coreui/icons'
+import { cilSearch, cilCheckCircle, cilLockLocked } from '@coreui/icons'
+import LogoEntidad from '../../../components/common/LogoEntidad'
 
 const TablaSeleccionAgente = ({ agentes, agenteSeleccionado, onSelectAgente, loading }) => {
   const [busqueda, setBusqueda] = useState('')
@@ -94,7 +95,12 @@ const TablaSeleccionAgente = ({ agentes, agenteSeleccionado, onSelectAgente, loa
                   >
                     <CTableDataCell>
                       <div className="d-flex align-items-center">
-                        <CIcon icon={cilBank} className="me-2 text-primary flex-shrink-0" />
+                        <LogoEntidad
+                          tipo="banco"
+                          nombre={agente.banco_abreviatura || agente.banco_nombre || ''}
+                          size={28}
+                          className="me-2 flex-shrink-0"
+                        />
                         <div className="text-truncate" style={{ maxWidth: '160px' }}>
                           <strong className="d-block text-truncate" title={agente.nombre_agente}>
                             {agente.nombre_agente}

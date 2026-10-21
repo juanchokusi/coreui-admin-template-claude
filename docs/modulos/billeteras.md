@@ -8,8 +8,8 @@
 - [`src/views/remesas/componentes/ModalEditarRemesa.jsx`](file:///c:/Users/PC/Desktop/proyecto/src/views/remesas/componentes/ModalEditarRemesa.jsx)
 - [`src/views/remesas/componentes/TablaRemesasDia.jsx`](file:///c:/Users/PC/Desktop/proyecto/src/views/remesas/componentes/TablaRemesasDia.jsx)
 - [`src/views/clientes/componentes/SidebarCliente.jsx`](file:///c:/Users/PC/Desktop/proyecto/src/views/clientes/componentes/SidebarCliente.jsx)
-- [`src/views/clientes/componentes/ModalCreacionRapidaClientes.jsx`](file:///c:/Users/PC/Desktop/proyecto/src/views/clientes/componentes/ModalCreacionRapidaClientes.jsx)  
-**Componente Compartido:** [`src/components/common/LogoBilletera.jsx`](file:///c:/Users/PC/Desktop/proyecto/src/components/common/LogoBilletera.jsx)  
+- [`src/components/common/LogoEntidad.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/components/common/LogoEntidad.jsx) (Universal)
+- [`src/components/common/LogoBilletera.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/components/common/LogoBilletera.jsx) (Wrapper retrocompatible)
 **Servicios:** [`src/services/billeteraServices.js`](file:///c:/Users/PC/Desktop/proyecto/src/services/billeteraServices.js)  
 **Tablas BD:** `billeteras`, `billeteras_digitales`  
 **Procedimientos Almacenados:** `sp_listar_billeteras`, `sp_listar_billeteras_activas`, `sp_guardar_billetera`, `sp_buscar_cliente`, `sp_buscar_clientes_por_nombre`, `sp_buscar_cliente_completo`, `sp_listar_clientes`
@@ -42,7 +42,7 @@ Administrar el catálogo maestro nacional de billeteras digitales (Yape, Plin, B
 | :--- | :--- | :--- |
 | **Imagen de gran tamaño o peso** | Consumo excesivo de ancho de banda y lentitud al listar tablas. | Redimensionamiento y compresión automática en el navegador mediante HTML5 Canvas (máx. 256x256 px a 92% calidad) antes de subir al servidor. |
 | **Fallo de Red / URL Rota / 404** | Ícono de imagen rota en el navegador. | Componente `LogoBilletera` con controlador `onError` que conmuta automáticamente a los presets vectoriales SVG locales o al badge estilizado con iniciales / ícono `cilWallet`. |
-| **Tema Oscuro (Dark Mode)** | Logos transparentes oscuros o de color que pierden contraste contra el fondo oscuro del tema. | Contenedor circular con fondo blanco puro (`bg-white`), borde sutil y sombra (`shadow-sm`) que garantiza 100% legibilidad en modo claro y oscuro. |
+| **Tema Oscuro (Dark Mode)** | Logos que generaban un marco/halo blanco indeseado en temas oscuros debido a `bg-white` y `p-1`. | Componente universal `LogoEntidad` (y wrapper retrocompatible `LogoBilletera`) con `variant="clean"` por defecto (`bg-transparent`, `p-0`), eliminación de aros blancos y badge adaptativo inteligente cuando se requiere contraste. |
 | **Registros históricos sin logo_url** | Billeteras preexistentes en la base de datos sin columna logo asignada. | Detección inteligente por nombre comercial (`getPresetLogoByNombre`): si `logo_url` es null, detecta automáticamente 'YAPE', 'PLIN', 'BIM', 'AGORA' o 'TUNKI' y despliega el logotipo oficial. |
 | **Fallo en Storage / Falta de Bucket** | Error al guardar la billetera por falla de permisos en Storage. | Doble capa: intento en `logos_billeteras`, fallback a `logos_ticket` y captura de error descriptivo en la interfaz para no dejar colgado el formulario. |
 | **Preservación de Firma RPC en BD** | Error `cannot change return type of existing function` en PostgreSQL. | Script de migración con `DROP FUNCTION IF EXISTS` y recreación garantizando la firma con 5 argumentos y retrocompatibilidad. |

@@ -11,6 +11,7 @@ import VoucherUpload from '../../../components/VoucherUpload'
 import ModalEditarRemesa from './ModalEditarRemesa'
 import AutoDismissAlert from '../../../components/common/AutoDismissAlert'
 import ModalImprimirTicket from '../../../components/common/ModalImprimirTicket'
+import LogoBilletera from '../../../components/common/LogoBilletera'
 
 const TablaRemesasDia = ({ refreshKey, fechaFiltro }) => {
   const [remesas, setRemesas] = useState([])
@@ -392,18 +393,30 @@ const TablaRemesasDia = ({ refreshKey, fechaFiltro }) => {
     {
       name: 'Canal Cobro',
       cell: (row) => {
+        const isBilletera = row.numero_billetera && row.numero_billetera !== '-'
+        const isCuenta = row.numero_cuenta && row.numero_cuenta !== '-'
+        
         let text = 'Efectivo';
-        if (row.numero_billetera && row.numero_billetera !== '-') {
-          const nombre = row.nombre_billetera !== '-' ? row.nombre_billetera : 'Bill'
+        if (isBilletera) {
+          const nombre = row.nombre_billetera !== '-' ? row.nombre_billetera : 'Billetera'
           text = `${nombre}-${row.numero_billetera}`;
-        } else if (row.numero_cuenta && row.numero_cuenta !== '-') {
+        } else if (isCuenta) {
           const banco = row.abreviatura_banco !== '-' ? row.abreviatura_banco : 'Cta'
           text = `${banco}-${row.numero_cuenta}`;
         }
         
         return (
           <div className="d-flex flex-column align-items-start gap-1 my-1">
-            <span className="small">{text}</span>
+            <div className="d-flex align-items-center gap-1">
+              {isBilletera && (
+                <LogoBilletera
+                  nombre={row.nombre_billetera}
+                  size={20}
+                  className="flex-shrink-0"
+                />
+              )}
+              <span className="small fw-semibold">{text}</span>
+            </div>
             {row.origen_pago && row.origen_pago !== '-' && (
               <CBadge color="info" shape="rounded-pill">{row.origen_pago}</CBadge>
             )}

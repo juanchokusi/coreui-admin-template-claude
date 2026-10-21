@@ -33,6 +33,7 @@ import { cuentaClienteService } from '../../../services/cuentaClienteServices'
 import { billeteraService } from '../../../services/billeteraServices'
 import { useSession } from '../../../hooks/useSession'
 import { supabase } from '../../../services/supabase'
+import LogoBilletera from '../../../components/common/LogoBilletera'
 import { bancoService } from '../../../services/bancoServices'
 import { toUpperCaseText } from '../../../utils/validaciones'
 import AutoDismissAlert from '../../../components/common/AutoDismissAlert'
@@ -99,7 +100,9 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
           ? clienteExistente.billeteras.map((b) => ({
               id_billetera: b.id_billetera,
               numero_telefono: b.numero_telefono,
-              banco: b.nombre_billetera, // Antes era abreviatura_banco
+              banco: b.nombre_billetera,
+              nombre_billetera: b.nombre_billetera,
+              logo_url: b.logo_url,
             }))
           : [],
       )
@@ -328,9 +331,16 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
                 key={index}
                 className="d-flex justify-content-between align-items-center mb-1 p-1 px-2 rounded border"
               >
-                <span className="fw-semibold small">
-                  {(b.nombre_billetera || b.banco || 'BILLETERA').toUpperCase()}-{b.numero_telefono}
-                </span>
+                <div className="d-flex align-items-center gap-2">
+                  <LogoBilletera
+                    src={b.logo_url}
+                    nombre={b.nombre_billetera || b.banco}
+                    size={24}
+                  />
+                  <span className="fw-semibold small">
+                    {(b.nombre_billetera || b.banco || 'BILLETERA').toUpperCase()}-{b.numero_telefono}
+                  </span>
+                </div>
                 <CButton
                   color="danger"
                   variant="ghost"
@@ -419,7 +429,13 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
                     // Buscamos el nombre de la billetera
                     const billObj = billeterasList.find((b) => String(b.id_billetera) === String(tempBilletera.id_billetera))
                     const nombreBilletera = billObj ? billObj.nombre : ''
-                    const nuevaBilletera = { ...tempBilletera, nombre_billetera: nombreBilletera, banco: nombreBilletera }
+                    const logoUrl = billObj ? billObj.logo_url : null
+                    const nuevaBilletera = {
+                      ...tempBilletera,
+                      nombre_billetera: nombreBilletera,
+                      banco: nombreBilletera,
+                      logo_url: logoUrl,
+                    }
 
                     setBilleteras([...billeteras, nuevaBilletera])
                     setTempBilletera({ numero_telefono: '', id_billetera: '' }) // Limpiamos el temporal

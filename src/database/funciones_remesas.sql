@@ -77,7 +77,7 @@ BEGIN
             ) AS cuentas,
             (
                 SELECT COALESCE(json_agg(
-                    json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)
+                    json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre, 'logo_url', b.logo_url)
                 ), '[]'::json)
                 FROM billeteras_digitales bd 
                 JOIN billeteras b ON bd.id_billetera = b.id_billetera
@@ -141,7 +141,7 @@ BEGIN
         ) AS cuentas,
         (
             SELECT COALESCE(json_agg(
-                json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)
+                json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre, 'logo_url', b.logo_url)
             ), '[]'::json)
             FROM billeteras_digitales bd 
             JOIN billeteras b ON bd.id_billetera = b.id_billetera
@@ -208,7 +208,7 @@ BEGIN
             c.nombres, c.apellidos, c.razon_social, c.nombre_comercial,
             c.direccion_fiscal, c.correo, c.telefono_fijo, c.digito_verificador,
             (SELECT COALESCE(json_agg(json_build_object('id_cuenta_cliente', cc.id_cuenta_cliente, 'numero_cuenta', cc.numero_cuenta, 'id_banco', cc.id_banco, 'abreviatura_banco', b.abreviatura)), '[]'::json) FROM cuentas_cliente cc JOIN bancos b ON cc.id_banco = b.id_banco WHERE cc.id_cliente = c.id_cliente) AS cuentas,
-            (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras,
+            (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre, 'logo_url', b.logo_url)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras,
             COALESCE(ec.estado, 'ACTIVO')::VARCHAR AS estado_empresa,
             ec.observaciones AS observaciones_empresa
         FROM clientes c
@@ -222,7 +222,7 @@ BEGIN
             c.nombres, c.apellidos, c.razon_social, c.nombre_comercial,
             c.direccion_fiscal, c.correo, c.telefono_fijo, c.digito_verificador,
             (SELECT COALESCE(json_agg(json_build_object('id_cuenta_cliente', cc.id_cuenta_cliente, 'numero_cuenta', cc.numero_cuenta, 'id_banco', cc.id_banco, 'abreviatura_banco', b.abreviatura)), '[]'::json) FROM cuentas_cliente cc JOIN bancos b ON cc.id_banco = b.id_banco WHERE cc.id_cliente = c.id_cliente) AS cuentas,
-            (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras,
+            (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre, 'logo_url', b.logo_url)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras,
             COALESCE(ec.estado, 'ACTIVO')::VARCHAR AS estado_empresa,
             ec.observaciones AS observaciones_empresa
         FROM clientes c
@@ -235,7 +235,7 @@ BEGIN
             c.nombres, c.apellidos, c.razon_social, c.nombre_comercial,
             c.direccion_fiscal, c.correo, c.telefono_fijo, c.digito_verificador,
             (SELECT COALESCE(json_agg(json_build_object('id_cuenta_cliente', cc.id_cuenta_cliente, 'numero_cuenta', cc.numero_cuenta, 'id_banco', cc.id_banco, 'abreviatura_banco', b.abreviatura)), '[]'::json) FROM cuentas_cliente cc JOIN bancos b ON cc.id_banco = b.id_banco WHERE cc.id_cliente = c.id_cliente) AS cuentas,
-            (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras,
+            (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre, 'logo_url', b.logo_url)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras,
             COALESCE(ec.estado, 'ACTIVO')::VARCHAR AS estado_empresa,
             ec.observaciones AS observaciones_empresa
         FROM clientes c
@@ -249,7 +249,7 @@ BEGIN
             c.nombres, c.apellidos, c.razon_social, c.nombre_comercial,
             c.direccion_fiscal, c.correo, c.telefono_fijo, c.digito_verificador,
             (SELECT COALESCE(json_agg(json_build_object('id_cuenta_cliente', cc.id_cuenta_cliente, 'numero_cuenta', cc.numero_cuenta, 'id_banco', cc.id_banco, 'abreviatura_banco', b.abreviatura)), '[]'::json) FROM cuentas_cliente cc JOIN bancos b ON cc.id_banco = b.id_banco WHERE cc.id_cliente = c.id_cliente) AS cuentas,
-            (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras,
+            (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre, 'logo_url', b.logo_url)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras,
             COALESCE(ec.estado, 'ACTIVO')::VARCHAR AS estado_empresa,
             ec.observaciones AS observaciones_empresa
         FROM clientes c
@@ -263,7 +263,7 @@ BEGIN
             c.nombres, c.apellidos, c.razon_social, c.nombre_comercial,
             c.direccion_fiscal, c.correo, c.telefono_fijo, c.digito_verificador,
             (SELECT COALESCE(json_agg(json_build_object('id_cuenta_cliente', cc.id_cuenta_cliente, 'numero_cuenta', cc.numero_cuenta, 'id_banco', cc.id_banco, 'abreviatura_banco', b.abreviatura)), '[]'::json) FROM cuentas_cliente cc JOIN bancos b ON cc.id_banco = b.id_banco WHERE cc.id_cliente = c.id_cliente) AS cuentas,
-            (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras,
+            (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre, 'logo_url', b.logo_url)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras,
             COALESCE(ec.estado, 'ACTIVO')::VARCHAR AS estado_empresa,
             ec.observaciones AS observaciones_empresa
         FROM clientes c
@@ -276,7 +276,7 @@ BEGIN
             c.nombres, c.apellidos, c.razon_social, c.nombre_comercial,
             c.direccion_fiscal, c.correo, c.telefono_fijo, c.digito_verificador,
             (SELECT COALESCE(json_agg(json_build_object('id_cuenta_cliente', cc.id_cuenta_cliente, 'numero_cuenta', cc.numero_cuenta, 'id_banco', cc.id_banco, 'abreviatura_banco', b.abreviatura)), '[]'::json) FROM cuentas_cliente cc JOIN bancos b ON cc.id_banco = b.id_banco WHERE cc.id_cliente = c.id_cliente) AS cuentas,
-            (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras,
+            (SELECT COALESCE(json_agg(json_build_object('id_billetera_digital', bd.id_billetera_digital, 'numero_telefono', bd.numero_telefono, 'id_billetera', bd.id_billetera, 'nombre_billetera', b.nombre, 'logo_url', b.logo_url)), '[]'::json) FROM billeteras_digitales bd JOIN billeteras b ON bd.id_billetera = b.id_billetera WHERE bd.id_cliente = c.id_cliente) AS billeteras,
             COALESCE(ec.estado, 'ACTIVO')::VARCHAR AS estado_empresa,
             ec.observaciones AS observaciones_empresa
         FROM clientes c
@@ -443,7 +443,8 @@ BEGIN
                 'id_billetera_digital', bd.id_billetera_digital, 
                 'numero_telefono', bd.numero_telefono,
                 'id_billetera', bd.id_billetera,
-                'nombre_billetera', b.nombre
+                'nombre_billetera', b.nombre,
+                'logo_url', b.logo_url
             )), '[]'::json)
             FROM billeteras_digitales bd
             LEFT JOIN billeteras b ON b.id_billetera = bd.id_billetera
@@ -679,7 +680,8 @@ CREATE OR REPLACE FUNCTION sp_listar_billeteras(p_token UUID)
 RETURNS TABLE (
     id_billetera bigint,
     nombre VARCHAR,
-    activo BOOLEAN
+    activo BOOLEAN,
+    logo_url TEXT
 ) AS $$
 DECLARE
     v_empleado bigint;
@@ -688,7 +690,7 @@ BEGIN
     SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
 
     RETURN QUERY
-    SELECT b.id_billetera, b.nombre, b.activo
+    SELECT b.id_billetera, b.nombre, b.activo, b.logo_url
     FROM billeteras b
     ORDER BY b.nombre ASC;
 END;
@@ -702,7 +704,8 @@ CREATE OR REPLACE FUNCTION sp_listar_billeteras_activas(p_token UUID)
 RETURNS TABLE (
     id_billetera bigint,
     nombre VARCHAR,
-    activo BOOLEAN
+    activo BOOLEAN,
+    logo_url TEXT
 ) AS $$
 DECLARE
     v_empleado bigint;
@@ -711,7 +714,7 @@ BEGIN
     SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
 
     RETURN QUERY
-    SELECT b.id_billetera, b.nombre, b.activo
+    SELECT b.id_billetera, b.nombre, b.activo, b.logo_url
     FROM billeteras b where b.activo = 'TRUE'
     ORDER BY b.nombre ASC;
 END;
@@ -764,7 +767,8 @@ CREATE OR REPLACE FUNCTION sp_guardar_billetera(
     p_token UUID,
     p_id_billetera bigint,
     p_nombre VARCHAR,
-    p_activo BOOLEAN
+    p_activo BOOLEAN,
+    p_logo_url TEXT DEFAULT NULL
 )
 RETURNS JSON AS $$
 DECLARE
@@ -776,8 +780,8 @@ BEGIN
 
     IF p_id_billetera IS NULL THEN
         -- Es un registro nuevo
-        INSERT INTO billeteras (nombre, activo, created_by, updated_by)
-        VALUES (p_nombre, p_activo, v_empleado, v_empleado)
+        INSERT INTO billeteras (nombre, activo, logo_url, created_by, updated_by)
+        VALUES (p_nombre, p_activo, p_logo_url, v_empleado, v_empleado)
         RETURNING id_billetera INTO v_id_nuevo;
         
         RETURN json_build_object('exito', true, 'mensaje', 'Billetera creada correctamente', 'id_billetera', v_id_nuevo);
@@ -786,6 +790,7 @@ BEGIN
         UPDATE billeteras
         SET nombre = p_nombre,
             activo = p_activo,
+            logo_url = p_logo_url,
             updated_by = v_empleado
         WHERE id_billetera = p_id_billetera;
         

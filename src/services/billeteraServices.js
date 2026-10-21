@@ -34,6 +34,7 @@ export const billeteraService = {
       p_id_billetera: billetera.id_billetera || null, //si es null se inserta uno nuevo
       p_nombre: billetera.nombre,
       p_activo: billetera.activo !== false,
+      p_logo_url: billetera.logo_url || null,
     })
 
     if (error) {
@@ -41,6 +42,41 @@ export const billeteraService = {
     }
 
     return data || []
+  },
+
+  uploadBilleteraLogo: async (file, nombre) => {
+    try {
+      const fileExt = file.name ? file.name.split('.').pop() : 'png'
+      const cleanName = (nombre || 'billetera').toLowerCase().replace(/[^a-z0-9]/g, '_')
+      const filePath = `logo_${cleanName}_${Date.now()}.${fileExt}`
+
+      // Intentar primero en bucket dedicado 'logos_billeteras'
+      let bucket = 'logos_billeteras'
+      let { error: uploadError } = await supabase.storage
+        .from(bucket)
+        .upload(filePath, file, { cacheControl: '3600', upsert: true })
+
+      if (uploadError) {
+        // Fallback a logos_ticket si logos_billeteras aún no está aprovisionado en Storage
+        console.warn(`Aviso en bucket ${bucket}: ${uploadError.message}. Intentando fallback en logos_ticket...`)
+        bucket = 'logos_ticket'
+        const resFallback = await supabase.storage
+          .from(bucket)
+          .upload(filePath, file, { cacheControl: '3600', upsert: true })
+        if (resFallback.error) {
+          throw new Error(`Error al subir imagen a Supabase Storage: ${resFallback.error.message}`)
+        }
+      }
+
+      const { data } = supabase.storage
+        .from(bucket)
+        .getPublicUrl(filePath)
+
+      return data.publicUrl
+    } catch (error) {
+      console.error('Error al subir logo de billetera:', error)
+      throw error
+    }
   },
 
   verificarTelefonoBilletera: async (numeroTelefono, idCliente = null) => {

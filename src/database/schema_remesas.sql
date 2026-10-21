@@ -93,6 +93,7 @@ create table billeteras (
     id_billetera    bigint generated always as identity primary key,
     nombre          varchar(100) not null,
     activo          boolean not null default true,
+    logo_url        text,
     created_by      bigint references empleados(id_empleado),
     updated_by      bigint references empleados(id_empleado),
     created_at      timestamp not null default now(),

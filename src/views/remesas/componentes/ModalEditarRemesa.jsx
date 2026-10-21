@@ -24,6 +24,7 @@ import { branchService } from '../../../services/branchService'
 import { buscarCliente } from '../../../services/clientesService'
 import { useSession } from '../../../hooks/useSession'
 import AutoDismissAlert from '../../../components/common/AutoDismissAlert'
+import LogoBilletera from '../../../components/common/LogoBilletera'
 
 const ModalEditarRemesa = ({ visible, onClose, remesa, onUpdateSuccess }) => {
   const { token, id_sucursal: sessionBranchId } = useSession()
@@ -432,6 +433,27 @@ const ModalEditarRemesa = ({ visible, onClose, remesa, onUpdateSuccess }) => {
                         </option>
                       ))}
                     </CFormSelect>
+
+                    {(() => {
+                      const selectedBilleteraId = formData.id_billetera_digital || remesa?.id_billetera_digital
+                      const selectedBilletera = beneficiarioDetalle?.billeteras?.find(
+                        b => String(b.id_billetera_digital) === String(selectedBilleteraId)
+                      )
+                      if (!selectedBilletera) return null
+                      return (
+                        <div className="d-flex align-items-center gap-2 mt-2 p-2 rounded bg-light border">
+                          <LogoBilletera
+                            src={selectedBilletera.logo_url}
+                            nombre={selectedBilletera.nombre_billetera}
+                            size={28}
+                          />
+                          <span className="small fw-semibold">
+                            {selectedBilletera.nombre_billetera} - {selectedBilletera.numero_telefono}
+                          </span>
+                        </div>
+                      )
+                    })()}
+
                     {(!beneficiarioDetalle?.billeteras || beneficiarioDetalle.billeteras.length === 0) && (
                       <div className="text-danger small mt-1">El beneficiario no tiene billeteras registradas.</div>
                     )}

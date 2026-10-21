@@ -29,6 +29,7 @@ import { branchService } from '../../../services/branchService'
 import { remesasService } from '../../../services/remesasService'
 import { useSession } from '../../../hooks/useSession'
 import { isValidSalario, toUpperCaseText, formatATM } from '../../../utils/validaciones'
+import LogoBilletera from '../../../components/common/LogoBilletera'
 
 const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
   // Estados para capturar los clientes seleccionados
@@ -361,9 +362,10 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
     }
     
     let billeteraTxt = null;
+    let billeteraObj = null;
     if (canalCobro === 'BILLETERA_DIGITAL' && idBilleteraDigital && beneficiario.billeteras) {
-      const b = beneficiario.billeteras.find(x => String(x.id_billetera_digital) === String(idBilleteraDigital))
-      if (b) billeteraTxt = `Billetera Digital: ${b.nombre_billetera} - ${b.numero_telefono}`
+      billeteraObj = beneficiario.billeteras.find(x => String(x.id_billetera_digital) === String(idBilleteraDigital))
+      if (billeteraObj) billeteraTxt = `Billetera Digital: ${billeteraObj.nombre_billetera} - ${billeteraObj.numero_telefono}`
     }
     
     let efectivoTxt = null;
@@ -380,7 +382,16 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
               <span className="fw-bold fs-6 text-body">{beneficiario.razon_social || `${beneficiario.nombres} ${beneficiario.apellidos}`}</span>
               <span className="small text-muted mb-1 d-block">{beneficiario.tipo_documento}: {beneficiario.numero_documento}</span>
               {cuentaTxt && <span className="small fw-bold text-body d-block">{cuentaTxt}</span>}
-              {billeteraTxt && <span className="small fw-bold text-body d-block">{billeteraTxt}</span>}
+              {billeteraTxt && (
+                <div className="d-flex align-items-center gap-2 mt-1">
+                  <LogoBilletera
+                    src={billeteraObj?.logo_url}
+                    nombre={billeteraObj?.nombre_billetera}
+                    size={24}
+                  />
+                  <span className="small fw-bold text-body">{billeteraTxt}</span>
+                </div>
+              )}
               {efectivoTxt && <span className="small fw-bold text-body d-block">{efectivoTxt}</span>}
             </div>
             <div className="d-flex flex-column gap-1">
@@ -515,6 +526,7 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
                       key={billetera.id_billetera_digital}
                       component="button"
                       type="button"
+                      className="d-flex align-items-center gap-2 py-2"
                       onClick={() => {
                         setIdBilleteraDigital(billetera.id_billetera_digital);
                         setIdCuentaCliente(null);
@@ -523,7 +535,15 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
                         setActiveAccordionKeys(prev => Array.from(new Set([...prev.filter(k => k !== 1), 2])));
                       }}
                     >
-                      <div><strong>Billetera Digital:</strong> {billetera.nombre_billetera} - {billetera.numero_telefono}</div>
+                      <LogoBilletera
+                        src={billetera.logo_url}
+                        nombre={billetera.nombre_billetera}
+                        size={28}
+                      />
+                      <div>
+                        <strong>Billetera Digital:</strong>{' '}
+                        <span className="fw-semibold text-primary">{billetera.nombre_billetera}</span> - {billetera.numero_telefono}
+                      </div>
                     </CListGroupItem>
                   ))}
                 </CListGroup>

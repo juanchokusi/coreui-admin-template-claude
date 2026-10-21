@@ -25,6 +25,7 @@ import {
 import { cuentaClienteService } from '../../../services/cuentaClienteServices'
 import { billeteraService } from '../../../services/billeteraServices'
 import { bancoService } from '../../../services/bancoServices'
+import LogoBilletera from '../../../components/common/LogoBilletera'
 import {
   isPartialDNI,
   isPartialRUC,
@@ -473,9 +474,16 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
                 key={index}
                 className="d-flex flex-row justify-content-between align-items-center mb-1 p-2 bg-light border-0"
               >
-                <span className="fw-semibold small">
-                  {(b.nombre_billetera || b.billetera || 'BILLETERA').toUpperCase()}-{b.numero_telefono}
-                </span>
+                <div className="d-flex align-items-center gap-2">
+                  <LogoBilletera
+                    src={b.logo_url}
+                    nombre={b.nombre_billetera || b.billetera}
+                    size={26}
+                  />
+                  <span className="fw-semibold small">
+                    {(b.nombre_billetera || b.billetera || 'BILLETERA').toUpperCase()} - {b.numero_telefono}
+                  </span>
+                </div>
                 <CButton
                   color="danger"
                   variant="ghost"
@@ -571,13 +579,19 @@ const SidebarCliente = ({ visible, onClose, onSaveSuccess, formData, setFormData
                       (bil) => String(bil.id_billetera) === String(tempBilletera.id_billetera),
                     )
                     const nombreBilletera = billeteraObj ? billeteraObj.nombre : ''
+                    const logoUrl = billeteraObj ? billeteraObj.logo_url : null
 
                     // 2. Lo agregamos al arreglo principal (formData)
                     setFormData({
                       ...formData,
                       billeteras: [
                         ...(formData.billeteras || []),
-                        { ...tempBilletera, nombre_billetera: nombreBilletera, billetera: nombreBilletera },
+                        {
+                          ...tempBilletera,
+                          nombre_billetera: nombreBilletera,
+                          billetera: nombreBilletera,
+                          logo_url: logoUrl,
+                        },
                       ],
                     })
                     // 3. Limpiamos el temporal para poder agregar otro

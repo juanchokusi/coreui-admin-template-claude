@@ -770,14 +770,20 @@ BEGIN
     LEFT JOIN bancos b ON cc.id_banco = b.id_banco
     LEFT JOIN billeteras_digitales bd ON r.id_billetera_digital = bd.id_billetera_digital
     LEFT JOIN billeteras bi ON bd.id_billetera = bi.id_billetera
-    WHERE (r.estado = 'REGISTRADA' OR r.estado = 'COBRADA_PARCIALMENTE' OR (r.estado = 'COBRADA' AND DATE(r.fecha_entrega) = CURRENT_DATE))
+    WHERE (
+        r.estado IN ('REGISTRADA', 'COBRADA_PARCIALMENTE')
+        OR (
+            r.estado = 'COBRADA'
+            AND (r.fecha_entrega AT TIME ZONE 'America/Lima')::date = (CURRENT_TIMESTAMP AT TIME ZONE 'America/Lima')::date
+        )
+    )
       AND (r.id_empresa = COALESCE(p_id_empresa, v_empresa))
       AND (
-          (v_sucursal != 0 AND (r.id_sucursal_destino = v_sucursal OR r.id_sucursal_destino = 0))
+          (v_sucursal != 0 AND (r.id_sucursal_destino = v_sucursal OR r.id_sucursal_entrega = v_sucursal OR r.id_sucursal_destino = 0))
           OR 
-          (v_sucursal = 0 AND (p_id_sucursal IS NULL OR p_id_sucursal = 0 OR r.id_sucursal_destino = p_id_sucursal OR r.id_sucursal_destino = 0))
+          (v_sucursal = 0 AND (p_id_sucursal IS NULL OR p_id_sucursal = 0 OR r.id_sucursal_destino = p_id_sucursal OR r.id_sucursal_entrega = p_id_sucursal OR r.id_sucursal_destino = 0))
       )
-    ORDER BY r.fecha_creacion DESC;
+    ORDER BY COALESCE(r.fecha_entrega, r.fecha_creacion) DESC;
 END;
 $function$ LANGUAGE plpgsql SECURITY DEFINER;
 

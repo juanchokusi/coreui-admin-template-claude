@@ -150,3 +150,26 @@ body {
     fill: rgba(255, 255, 255, 0.3) !important;
   }
 }
+
+// Permitir que eventos de clic y doble clic en filas de react-data-table-component no sean bloqueados por elementos internos
+.rdt_TableRow {
+  user-select: none;
+  cursor: pointer;
+}
+
+.rdt_TableCell {
+  & > * {
+    pointer-events: none;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea,
+  .btn,
+  [role="button"],
+  [data-interactive="true"] {
+    pointer-events: auto;
+  }
+}

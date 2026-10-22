@@ -4,7 +4,7 @@
 **Ruta Frontend:** `/remesas/entrega`  
 **Vistas y Componentes:** [`EntregaRemesas.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/remesas/EntregaRemesas.jsx), [`TablaEntregaRemesas.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/remesas/componentes/TablaEntregaRemesas.jsx), [`PanelPagarRemesa.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/remesas/componentes/PanelPagarRemesa.jsx)  
 **Servicio Principal:** [`src/services/remesasService.js`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/services/remesasService.js)  
-**Tablas BD:** `remesas`, `remesas_fracciones`, `movimientos_caja`, `transacciones_cuenta_empresa`, `cuentas_empresa`
+**Tablas BD:** `remesas`, `remesas_fracciones`, `movimientos_caja`, `transacciones_cuenta_empresa`, `cuentas_empresa`, `transacciones_agente`, `agentes_bancarios`, `turnos_agente`
 
 ---
 
@@ -30,6 +30,16 @@ Gestionar el pago y desembolso de fondos a los beneficiarios de remesas que acud
 - **Multi-Divisa:** Permite liquidar remesas en Dólares debitando de cuentas en Soles o viceversa, aplicando el tipo de cambio pactado con precisión a 2 decimales.
 - **SPs Backend:** `sp_pagar_remesa_asociado` y `sp_pagar_remesa_asociado_fraccion`.
 
+### 2.3. Modalidad C: Pago "Desde Agente" (Agente Corresponsal Bancario)
+- **Impacto:** Liquidación debitando exclusivamente del **Saldo en Cuenta** del agente bancario seleccionado (`agentes_bancarios.saldo_cuenta_actual` y `turnos_agente.saldo_cuenta_actual`).
+- **Aislamiento Total:** **No genera movimientos en la caja física** general de la sucursal ni en el saldo de efectivo de gaveta del agente.
+- **Registro Transaccional:** Inserta un registro en `transacciones_agente` con `id_tipo_transaccion = 42`, `naturaleza = 'EGRESO'`, `monto_cuenta_sal = monto_debito`, vinculando `id_remesa` y `id_turno_agente`.
+- **Condición de Turno Activo:** Requiere obligatoriamente que el agente seleccionado tenga un turno abierto (`estado = 'ABIERTA'`). Los agentes sin turno activo se muestran deshabilitados con advertencia visual de bloqueo.
+- **Permisividad de Sobregiro:** Permite que la cuenta del agente opere en negativo con advertencia explícita en pantalla.
+- **Anti-Duplicados:** El `nro_operacion` es obligatorio y se valida anti-duplicados contra todas las remesas activas (no anuladas).
+- **Liquidación Fraccionada:** Soporta liquidar fracciones individuales enlazando `remesas_fracciones.id_transaccion_agente`.
+- **SPs Backend:** `sp_pagar_remesa_agente` y `sp_pagar_remesa_agente_fraccion`.
+
 ---
 
 ## 3. Emisión de Doble Comprobante Térmico
@@ -45,8 +55,10 @@ Al confirmarse la liquidación exitosa de la remesa, el frontend dispara automá
 
 | Procedimiento | Descripción |
 | :--- | :--- |
-| `sp_listar_remesas_pendientes` | Filtra las remesas en estado `REGISTRADA` o `COBRADA_PARCIALMENTE` asignadas a la sucursal actual del operador. |
+| `sp_listar_remesas_pendientes` | Lista remesas en estado `REGISTRADA` o `COBRADA_PARCIALMENTE`, más las remesas en estado `COBRADA` liquidadas en la fecha actual (según zona horaria de Perú). Aplica visibilidad por sucursal (si es destino o entrega) y ordenamiento por última actividad (`COALESCE(fecha_entrega, fecha_creacion) DESC`). |
 | `sp_pagar_remesa_efectivo` | Registra el pago en efectivo, descuenta de la caja y actualiza la remesa a `COBRADA`. |
 | `sp_pagar_remesa_asociado` | Realiza el débito en la cuenta bancaria corporativa, crea la transacción bancaria y liquida la remesa completa. |
 | `sp_pagar_remesa_asociado_fraccion` | Liquida una fracción específica mediante cuenta bancaria y actualiza el estado cabecera según corresponda. |
+| `sp_pagar_remesa_agente` | Realiza el débito en la cuenta del agente bancario, inserta en `transacciones_agente` con tipo 42 y liquida la remesa completa (`origen_pago = 'AGENTE'`). |
+| `sp_pagar_remesa_agente_fraccion` | Liquida una fracción específica debitando de la cuenta del agente bancario (tipo 42) y vincula `id_transaccion_agente`. |
 | `sp_obtener_datos_ticket_remesa` | Recupera toda la metadata necesaria para la diagramación del ticket de impresión. |

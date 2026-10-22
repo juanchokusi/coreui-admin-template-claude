@@ -565,10 +565,21 @@ BEGIN
     LEFT JOIN bancos b ON cc.id_banco = b.id_banco
     LEFT JOIN billeteras_digitales bd ON r.id_billetera_digital = bd.id_billetera_digital
     LEFT JOIN billeteras bi ON bd.id_billetera = bi.id_billetera
-    WHERE r.estado IN ('REGISTRADA', 'COBRADA_PARCIALMENTE')
+    WHERE (
+        r.estado IN ('REGISTRADA', 'COBRADA_PARCIALMENTE')
+        OR (
+            r.estado = 'COBRADA'
+            AND (r.fecha_entrega AT TIME ZONE 'America/Lima')::date = (CURRENT_TIMESTAMP AT TIME ZONE 'America/Lima')::date
+        )
+    )
       AND r.id_empresa = v_empresa
-      AND (p_id_sucursal IS NULL OR r.id_sucursal_destino = p_id_sucursal)
-    ORDER BY r.fecha_creacion DESC;
+      AND (
+          p_id_sucursal IS NULL 
+          OR p_id_sucursal = 0 
+          OR r.id_sucursal_destino = p_id_sucursal 
+          OR r.id_sucursal_entrega = p_id_sucursal
+      )
+    ORDER BY COALESCE(r.fecha_entrega, r.fecha_creacion) DESC;
 END;
 $function$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 

@@ -98,9 +98,15 @@ BEGIN
     LEFT JOIN bancos b ON cc.id_banco = b.id_banco
     LEFT JOIN billeteras_digitales bd ON r.id_billetera_digital = bd.id_billetera_digital
     LEFT JOIN billeteras bi ON bd.id_billetera = bi.id_billetera
-    WHERE (r.estado = 'REGISTRADA' OR r.estado = 'COBRADA_PARCIALMENTE')
-      AND (p_id_sucursal IS NULL OR r.id_sucursal_destino = p_id_sucursal OR r.id_sucursal_destino = 0)
+    WHERE (
+        r.estado IN ('REGISTRADA', 'COBRADA_PARCIALMENTE')
+        OR (
+            r.estado = 'COBRADA'
+            AND (r.fecha_entrega AT TIME ZONE 'America/Lima')::date = (CURRENT_TIMESTAMP AT TIME ZONE 'America/Lima')::date
+        )
+    )
+      AND (p_id_sucursal IS NULL OR p_id_sucursal = 0 OR r.id_sucursal_destino = p_id_sucursal OR r.id_sucursal_entrega = p_id_sucursal OR r.id_sucursal_destino = 0)
       AND (p_id_empresa IS NULL OR r.id_empresa = p_id_empresa)
-    ORDER BY r.fecha_creacion DESC;
+    ORDER BY COALESCE(r.fecha_entrega, r.fecha_creacion) DESC;
 END;
 $function$ LANGUAGE plpgsql SECURITY DEFINER;

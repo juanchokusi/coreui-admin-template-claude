@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react'
+import React, { useState, useMemo, useEffect, useRef } from 'react'
 import DataTable from 'react-data-table-component'
 import { CFormInput, CSpinner, CButton, CImage } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
@@ -107,7 +107,23 @@ const DataTableGenerico = ({
 
   // 2. Construcción dinámica de columnas
   const finalColumns = useMemo(() => {
-    let cols = [...columns]
+    let cols = columns.map(col => {
+      if (col.name === 'Acciones' || col.button || col.ignoreRowClick) {
+        return col
+      }
+      if (col.cell) {
+        const origCell = col.cell
+        return {
+          ...col,
+          cell: (row, index, column, id) => (
+            <div data-tag="allowRowEvents" style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center' }}>
+              {origCell(row, index, column, id)}
+            </div>
+          )
+        }
+      }
+      return col
+    })
 
     if (mostrarNumeracion) {
       cols.unshift({
@@ -126,6 +142,7 @@ const DataTableGenerico = ({
             acciones={accionesFila} 
             rowData={row} 
             maxColumnas={maxColumnasAcciones} 
+            data-interactive="true"
           />
         ),
         width: accionesFila.length > 2 ? '150px' : '100px',
@@ -273,8 +290,44 @@ const DataTableGenerico = ({
     )
   }
 
+  const lastDblClickRef = useRef({ time: 0, rowKey: null })
+
+  const handleContainerDoubleClick = (e) => {
+    if (!props.onRowDoubleClicked) return
+    if (e.target.closest('button, a, input, select, textarea, .btn, [role="button"], [data-interactive="true"]')) {
+      return
+    }
+
+    const rowEl = e.target.closest('.rdt_TableRow')
+    if (!rowEl) return
+
+    const rowIdAttr = rowEl.getAttribute('data-row-id') || rowEl.id?.replace(/^row-/, '')
+    if (rowIdAttr !== null && rowIdAttr !== undefined) {
+      const key = props.keyField
+      let row = null
+      if (key) {
+        row = filteredData.find(item => String(item[key]) === String(rowIdAttr))
+      }
+      if (!row) {
+        const num = Number(rowIdAttr)
+        if (!isNaN(num) && filteredData[num]) {
+          row = filteredData[num]
+        }
+      }
+      if (row) {
+        const now = Date.now()
+        const uniqueKey = (key && row[key]) || row.id || row.id_agente || row.id_cuenta_empresa || rowIdAttr
+        if (lastDblClickRef.current.rowKey === uniqueKey && now - lastDblClickRef.current.time < 350) {
+          return
+        }
+        lastDblClickRef.current = { time: now, rowKey: uniqueKey }
+        props.onRowDoubleClicked(row, e)
+      }
+    }
+  }
+
   return (
-    <div className="border rounded bg-body p-3">
+    <div className="border rounded bg-body p-3" onDoubleClick={handleContainerDoubleClick}>
       {HeaderComponent}
       <DataTable
         columns={finalColumns}

@@ -276,5 +276,48 @@ export const remesasService = {
     }
 
     return data
+  },
+
+  pagarRemesaAgente: async (token, idRemesa, idAgente, nroOperacion) => {
+    if (!token) throw new Error('No hay token de sesión para pagar la remesa vía agente.')
+
+    const { data, error } = await supabase.rpc('sp_pagar_remesa_agente', {
+      p_token: token,
+      p_id_remesa: idRemesa,
+      p_id_agente: idAgente,
+      p_nro_operacion: nroOperacion || null
+    })
+
+    if (error) {
+      throw new Error(error.message || 'Error al pagar la remesa vía agente.')
+    }
+
+    if (data && data.exito === false) {
+      throw new Error(data.mensaje || 'No se pudo registrar el pago desde agente.')
+    }
+
+    return data
+  },
+
+  pagarRemesaAgenteFraccion: async (token, idRemesa, idFraccion, idAgente, nroOperacion) => {
+    if (!token) throw new Error('No hay token de sesión para pagar la fracción vía agente.')
+
+    const { data, error } = await supabase.rpc('sp_pagar_remesa_agente_fraccion', {
+      p_token: token,
+      p_id_remesa: idRemesa,
+      p_id_fraccion: idFraccion,
+      p_id_agente: idAgente,
+      p_nro_operacion: nroOperacion || null
+    })
+
+    if (error) {
+      throw new Error(error.message || 'Error al pagar la fracción vía agente.')
+    }
+
+    if (data && data.exito === false) {
+      throw new Error(data.mensaje || 'No se pudo registrar el pago desde agente de la fracción.')
+    }
+
+    return data
   }
 }

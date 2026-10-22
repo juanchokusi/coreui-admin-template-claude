@@ -1,6 +1,6 @@
 # Estado del Proyecto — Panel Administrativo (Remesas & Agente Bancario)
 
-**Última actualización:** 2026-10-20  
+**Última actualización:** 2026-10-22  
 **Entorno:** React 19 + CoreUI 5 + Vite 8 | PostgreSQL (Supabase)
 
 ---
@@ -20,7 +20,7 @@ El proyecto es un Panel Administrativo SPA diseñado para operar dos líneas de 
 | **Autenticación y Sesiones** | **Operativo (Multi-Tenant)** | 100% | Selección obligatoria de empresa en login, aislamiento puro por `id_empresa`, unicidad compuesta, bloqueo temporal (15 min), sesiones huérfanas liberadas y control de caja post-login (`/caja/cajas`, `/caja/apertura` o `/dashboard`). |
 | **Gestión de Clientes** | **Operativo (RN-NAT-02)** | 100% | Padrón maestro universal colaborativo, control de admisión/bloqueo local por empresa (`empresa_cliente`), prevención en Buscador de Remesas y SP `sp_guardar_remesa`. |
 | **Remesas — Recepción** | **Operativo** | 95% | Formulario de registro con comisiones, soporte multimoneda (PEN/USD), fracciones, asignación de canal de entrega e impresión de tickets. |
-| **Remesas — Entrega / Pago** | **Operativo** | 95% | Bandeja de remesas pendientes, liquidación en efectivo y modalidad *"Pago Desde Asociado"* con validación de saldo y anti-duplicados. |
+| **Remesas — Entrega / Pago** | **Operativo** | 100% | Bandeja de remesas pendientes, liquidación en efectivo, modalidad *"Pago Desde Asociado"* y nueva modalidad *"Pago Desde Agente"* (débito de cuenta de agente corresponsal, tipo 42, selección por doble clic, validación de turno activo y anti-duplicados). |
 | **Remesas — Historial** | **Pendiente** | 10% | La vista `/remesas/historial` apunta a marcador de posición (`Blank`). |
 | **Control de Caja Diaria** | **En desarrollo** | 75% | Layout de arqueo listo; integración post-login implementada para derivar automáticamente al cajero según el estado de su caja física. |
 | **Cuentas Empresa (Asociados)** | **Operativo** | 100% | Catálogo y asignaciones operativos. Submódulo de Operaciones/Movimientos diarios 24/7 (`/cuentas/operaciones`) implementado con visor, offcanvas, ticket térmico y reversión de saldo. |
@@ -34,7 +34,22 @@ El proyecto es un Panel Administrativo SPA diseñado para operar dos líneas de 
 
 ## 3. Últimas Tareas Completadas
 
-1. **Gestión Completa de Logotipos en Administración de Bancos (MOD-14):**
+1. **Actualización de `sp_listar_remesas_pendientes` (Cobradas Hoy + Visibilidad y Orden):**
+   - **Inclusión de Remesas Cobradas Hoy:** Se amplió la consulta para retornar tanto las remesas pendientes (`REGISTRADA`, `COBRADA_PARCIALMENTE`) como las cobradas en la fecha actual (`COBRADA` con `fecha_entrega` evaluada en zona horaria `America/Lima`).
+   - **Visibilidad Dual por Sucursal:** El filtro por sucursal ahora contempla si la sucursal fue la de destino original o la sucursal donde se liquidó el pago (`r.id_sucursal_destino = p_id_sucursal OR r.id_sucursal_entrega = p_id_sucursal`).
+   - **Ordenamiento por Última Actividad:** Se configuró `ORDER BY COALESCE(r.fecha_entrega, r.fecha_creacion) DESC` para que las remesas recién entregadas asciendan automáticamente al tope de la bandeja.
+   - **Sincronización de Archivos SQL:** Actualizado en [`fase4_blindaje_transaccional_multiempresa.sql`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/database/old/fase4_blindaje_transaccional_multiempresa.sql), [`crud_remesas.sql`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/database/crud_remesas.sql) y [`sp_listar_remesas_pendientes.sql`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/database/old/sp_listar_remesas_pendientes.sql).
+   - **Frontend:** Robustecido el selector de usuario en [`TablaEntregaRemesas.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/remesas/componentes/TablaEntregaRemesas.jsx) para leer `registrado_por` con fallback a `usuario_creacion`.
+
+2. **Nueva Funcionalidad: Pago de Remesas "Desde Agente" (MOD-03):**
+   - **Flujo en Ventanilla ([`PanelPagarRemesa.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/remesas/componentes/PanelPagarRemesa.jsx)):** Integración de opción *"Desde Agente"*, visualización de tabla con agentes asignados a la sucursal activa, logotipos bancarios vectoriales vía `LogoEntidad`, saldos en tiempo real (Cuenta y Efectivo), y selección de fila mediante doble clic.
+   - **Validación de Turno Obligatorio:** Agentes sin turno abierto (`estado != 'ABIERTA'`) se muestran deshabilitados y con advertencia visual explícita de bloqueo preventivo.
+   - **Impacto Financiero y Sobregiro:** Débito directo sobre el Saldo en Cuenta del agente y turno (`monto_cuenta_sal`), permitiendo sobregiro comercial con alerta visual en el resumen.
+   - **Control Anti-Duplicados y Multi-Divisa:** Validación obligatoria de `nro_operacion` único frente a la tabla de remesas no anuladas, con conversión exacta a 2 decimales para operaciones multimoneda.
+   - **Base de Datos & Capa de Servicios:** Script [`sp_pagar_remesa_agente.sql`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/database/sp_pagar_remesa_agente.sql) con funciones atómicas `sp_pagar_remesa_agente` y `sp_pagar_remesa_agente_fraccion` (inserta en `transacciones_agente` con `id_tipo_transaccion = 42`), y métodos correspondientes en [`remesasService.js`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/services/remesasService.js).
+   - **Comprobante Térmico:** Emisión automática del ticket térmico dual (cliente y control interno con firma/huella).
+
+2. **Gestión Completa de Logotipos en Administración de Bancos (MOD-14):**
    - **Compresión en Cliente a 128x128 px:** Redimensionamiento y optimización automática mediante Canvas HTML5 a 128x128 px (92% calidad) antes de subir a Storage.
    - **Presets Oficiales Vectoriales:** Accesos rápidos a logotipos estándar de la banca peruana (BCP, BBVA, INTERBANK, SCOTIABANK, BANCO DE LA NACIÓN, BANBIF, PICHINCHA, MIBANCO).
    - **Modal de 2 Columnas y Previsualización en Vivo:** Formulario en columna izquierda y visor interactivo grande (96px) en columna derecha con estados y acción para remover logotipo.

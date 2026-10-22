@@ -202,9 +202,9 @@ const TablaEntregaRemesas = ({ refreshKey, idSucursalFiltro }) => {
     },
     {
       name: 'Usuario',
-      selector: (row) => row.usuario_creacion,
+      selector: (row) => row.registrado_por || row.usuario_creacion,
       sortable: true,
-      cell: (row) => <span className="small">{row.usuario_creacion || '-'}</span>,
+      cell: (row) => <span className="small">{row.registrado_por || row.usuario_creacion || '-'}</span>,
     },
     {
       name: 'Fecha Entrega',

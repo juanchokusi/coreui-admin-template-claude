@@ -19,7 +19,7 @@ import {
   CModalFooter,
   CForm,
   CFormInput,
-  CFormSelect,
+  CFormLabel,
   CFormSwitch,
   CFormFeedback,
 } from '@coreui/react'
@@ -40,6 +40,7 @@ import {
 } from '../../utils/validaciones'
 import DataTableGenerico from '../../components/common/DataTableGenerico'
 import LogoEntidad from '../../components/common/LogoEntidad'
+import SelectGenerico from '../../components/common/SelectGenerico'
 
 const AgentesBancariosAdmin = () => {
   const { token, id_empresa, empresa } = useSession()
@@ -129,7 +130,6 @@ const AgentesBancariosAdmin = () => {
       if (!valorReal.trim()) errorMensaje = 'El nombre es obligatorio.'
       else if (!isValidAgentName(valorReal)) errorMensaje = 'Solo letras, números, espacios y guiones.'
     }
-    if (name === 'id_banco' && !valorReal) errorMensaje = 'Seleccione un banco.'
     if (name === 'numero_cuenta') {
       if (!valorReal.trim()) errorMensaje = 'El número de cuenta es obligatorio.'
       else if (!isValidCuenta(valorReal))
@@ -140,6 +140,39 @@ const AgentesBancariosAdmin = () => {
       ...errores,
       [name]: errorMensaje,
     })
+  }
+
+  const bancoOptions = bancos.map((ban) => ({
+    value: ban.id_banco,
+    label: ban.abreviatura ? `${ban.nombre} (${ban.abreviatura})` : ban.nombre,
+    nombre: ban.nombre,
+    abreviatura: ban.abreviatura,
+    logo_url: ban.logo_url,
+  }))
+
+  const sucursalOptions = sucursales.map((suc) => ({
+    value: suc.id_sucursal,
+    label: suc.nombre,
+  }))
+
+  const handleBancoChange = (option) => {
+    const valor = option ? option.value : ''
+    setFormData((prev) => ({
+      ...prev,
+      id_banco: valor,
+    }))
+    setErrores((prev) => ({
+      ...prev,
+      id_banco: !valor ? 'Seleccione un banco.' : '',
+    }))
+  }
+
+  const handleSucursalChange = (option) => {
+    const valor = option ? option.value : ''
+    setFormData((prev) => ({
+      ...prev,
+      id_sucursal: valor,
+    }))
   }
 
   const handleNuevo = () => {
@@ -192,6 +225,7 @@ const AgentesBancariosAdmin = () => {
     try {
       const payload = {
         ...formData,
+        id_banco: Number(formData.id_banco),
         id_sucursal: formData.id_sucursal ? Number(formData.id_sucursal) : null,
       }
       await agenteBancarioService.guardarAgente(token, payload)
@@ -241,18 +275,26 @@ const AgentesBancariosAdmin = () => {
                 },
                 {
                   name: 'Banco',
-                  selector: row => row.banco_nombre,
+                  selector: row => row.banco_abreviatura || row.banco_nombre,
                   sortable: true,
-                  cell: row => (
-                    <div className="d-flex align-items-center gap-2">
-                      <LogoEntidad
-                        tipo="banco"
-                        nombre={row.banco_nombre || ''}
-                        size={26}
-                      />
-                      <span>{row.banco_nombre || 'N/A'}</span>
-                    </div>
-                  )
+                  minWidth: '130px',
+                  cell: (row) => {
+                    const bancoInfo = bancos.find((b) => b.id_banco === row.id_banco)
+                    const logoSrc = row.banco_logo_url || bancoInfo?.logo_url || null
+
+                    return (
+                      <div className="d-flex align-items-center gap-2">
+                        <LogoEntidad
+                          tipo="banco"
+                          src={logoSrc}
+                          nombre={row.banco_abreviatura || row.banco_nombre}
+                          size={28}
+                          shape="circle"
+                        />
+                        <span className="fw-semibold">{row.banco_abreviatura || row.banco_nombre || 'N/A'}</span>
+                      </div>
+                    )
+                  }
                 },
                 {
                   name: 'Número Cuenta',
@@ -318,37 +360,57 @@ const AgentesBancariosAdmin = () => {
             </div>
 
             <div className="mb-3">
-              <CFormSelect
-                label="Banco *"
-                name="id_banco"
-                value={formData.id_banco}
-                onChange={handleChange}
-                invalid={!!errores.id_banco}
-              >
-                <option value="">-- Seleccione Banco --</option>
-                {bancos.map((ban) => (
-                  <option key={ban.id_banco} value={ban.id_banco}>
-                    {ban.nombre}
-                  </option>
-                ))}
-              </CFormSelect>
-              <CFormFeedback invalid>{errores.id_banco}</CFormFeedback>
+              <CFormLabel>Banco *</CFormLabel>
+              <SelectGenerico
+                options={bancoOptions}
+                value={bancoOptions.find((opt) => String(opt.value) === String(formData.id_banco)) || null}
+                onChange={handleBancoChange}
+                placeholder="-- Seleccione Banco --"
+                isClearable
+                isSearchable
+                formatOptionLabel={(option) => (
+                  <div className="d-flex align-items-center gap-2">
+                    <LogoEntidad
+                      tipo="banco"
+                      src={option.logo_url}
+                      nombre={option.abreviatura || option.nombre || option.label}
+                      size={20}
+                      shape="circle"
+                    />
+                    <span>{option.label}</span>
+                  </div>
+                )}
+                styles={
+                  errores.id_banco
+                    ? {
+                        control: (base) => ({
+                          ...base,
+                          borderColor: 'var(--cui-form-invalid-border-color, #e55353)',
+                          '&:hover': {
+                            borderColor: 'var(--cui-form-invalid-border-color, #e55353)',
+                          },
+                        }),
+                      }
+                    : undefined
+                }
+              />
+              {errores.id_banco && (
+                <CFormFeedback invalid className="d-block">
+                  {errores.id_banco}
+                </CFormFeedback>
+              )}
             </div>
 
             <div className="mb-3">
-              <CFormSelect
-                label="Sucursal"
-                name="id_sucursal"
-                value={formData.id_sucursal}
-                onChange={handleChange}
-              >
-                <option value="">-- Sin Sucursal --</option>
-                {sucursales.map((suc) => (
-                  <option key={suc.id_sucursal} value={suc.id_sucursal}>
-                    {suc.nombre}
-                  </option>
-                ))}
-              </CFormSelect>
+              <CFormLabel>Sucursal</CFormLabel>
+              <SelectGenerico
+                options={sucursalOptions}
+                value={sucursalOptions.find((opt) => String(opt.value) === String(formData.id_sucursal)) || null}
+                onChange={handleSucursalChange}
+                placeholder="-- Sin Sucursal --"
+                isClearable
+                isSearchable
+              />
             </div>
 
             <div className="mb-3">

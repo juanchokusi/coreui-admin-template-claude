@@ -22,6 +22,7 @@ import {
 import CIcon from '@coreui/icons-react'
 import { cilPlus, cilPencil, cilUser, cilBank, cilBan } from '@coreui/icons'
 import DataTableGenerico from '../../components/common/DataTableGenerico'
+import LogoEntidad from '../../components/common/LogoEntidad'
 import { useSession } from '../../hooks/useSession'
 import { cuentasEmpresaService } from '../../services/cuentasEmpresaService'
 import { bancoService } from '../../services/bancoServices'
@@ -213,7 +214,29 @@ const CuentasAdmin = () => {
       sortable: true,
       cell: row => <span className="text-muted small">{row.cci || '-'}</span>
     },
-    { name: 'Banco', selector: row => row.banco_abreviatura, sortable: true },
+    { 
+      name: 'Banco', 
+      selector: row => row.banco_abreviatura, 
+      sortable: true,
+      minWidth: '130px',
+      cell: (row) => {
+        const bancoInfo = bancos.find((b) => b.id_banco === row.id_banco)
+        const logoSrc = row.banco_logo_url || bancoInfo?.logo_url || null
+
+        return (
+          <div className="d-flex align-items-center gap-2">
+            <LogoEntidad
+              tipo="banco"
+              src={logoSrc}
+              nombre={row.banco_abreviatura || row.banco_nombre}
+              size={28}
+              shape="circle"
+            />
+            <span className="fw-semibold">{row.banco_abreviatura}</span>
+          </div>
+        )
+      }
+    },
     { name: 'Tipo', selector: row => row.tipo_cuenta, sortable: true },
     { name: 'Moneda', selector: row => row.moneda, sortable: true },
     { 

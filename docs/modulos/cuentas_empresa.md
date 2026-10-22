@@ -44,9 +44,10 @@ Para salvaguardar la seguridad operativa:
 
 | Función / Procedimiento | Descripción |
 | :--- | :--- |
-| `fn_listar_cuentas_empresa` | Obtiene el catálogo completo de cuentas de la empresa. |
-| `fn_listar_cuentas_empresa_por_banco_saldo` | Lista las cuentas de un banco específico incluyendo su `saldo_actual` en tiempo real. |
-| `fn_listar_cuentas_empresa_por_empleado` | Filtra las cuentas disponibles respetando las asignaciones del empleado autenticado. |
+| `fn_listar_cuentas_empresa` | Obtiene el catálogo completo de cuentas de la empresa (incluye `banco_logo_url`). |
+| `fn_listar_cuentas_empresa_por_banco` | Lista las cuentas activas de un banco específico (incluye `banco_logo_url`). |
+| `fn_listar_cuentas_empresa_por_banco_saldo` | Lista las cuentas de un banco específico incluyendo su `saldo_actual` en tiempo real y `banco_logo_url`. |
+| `fn_listar_cuentas_empresa_por_empleado` | Filtra las cuentas disponibles respetando las asignaciones del empleado autenticado (incluye `banco_logo_url`). |
 | `fn_crear_cuenta_empresa` | Registra una nueva cuenta bancaria corporativa. |
 | `fn_actualizar_cuenta_empresa` | Modifica datos maestros (CCI, alias, banco, número de cuenta, estado). |
 | `fn_asignar_cuenta_empleado` | Asigna o revoca el acceso de un empleado a una cuenta corporativa determinada. |
@@ -224,6 +225,35 @@ Proveer un módulo interactivo para administrar de manera ágil los movimientos 
 #### 8. Limitaciones y Tareas Pendientes
 - Ejecutar el script SQL [`sp_operaciones_cuentas_empresa.sql`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/database/sp_operaciones_cuentas_empresa.sql) en la consola o migrador de Supabase para activar los nuevos SPs en la base de datos de producción.
 - Agregar en la tabla `menu_opciones` la ruta `/cuentas/operaciones` en caso de requerir un enlace específico en el sidebar para perfiles no administradores.
+
+---
+
+## 6. Visualización de Logotipos Bancarios en Catálogo de Cuentas Empresa
+
+### 6.1. Propósito y Alcance
+Mejorar la identificación visual y ergonomía en la administración de cuentas bancarias corporativas ([`CuentasAdmin.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/configuracion/CuentasAdmin.jsx)), integrando el logotipo de la entidad financiera directamente junto al nombre abreviado del banco en la columna **Banco** del DataTable principal.
+
+### 6.2. Reglas de Negocio y Presentación Acordadas
+- **RN-CA-LOGO-01 (Formato Visual Compacto):** El logotipo se presenta en forma circular (`shape="circle"`, tamaño `28px`) alineado a la izquierda de la abreviatura del banco en negrita (`fw-semibold`).
+- **RN-CA-LOGO-02 (Compatibilidad de Búsqueda y Exportación):** El selector de ordenamiento, búsqueda reactiva y exportación de `DataTableGenerico` se mantiene vinculado estrictamente a `row.banco_abreviatura`, garantizando exportaciones limpias a Excel/PDF/CSV sin artefactos HTML.
+- **RN-CA-LOGO-03 (Resiliencia y Multicapa de Fallback):**
+  1. Si la RPC de base de datos entrega `banco_logo_url`, se utiliza como fuente prioritaria.
+  2. Si `banco_logo_url` es nulo o la migración está en proceso, se realiza un cruce en memoria con el catálogo de bancos cargado en el componente (`bancos.find(b => b.id_banco === row.id_banco)?.logo_url`).
+  3. Si no existe URL física o falla la red, el componente estándar [`LogoEntidad`](file:///d:/Proys/coreui-admin-template-antigravity/src/components/common/LogoEntidad.jsx) recurre automáticamente a los presets vectoriales SVG locales (BCP, BBVA, Interbank, Scotiabank, Banco de la Nación, BanBif, Pichincha, MiBanco) con 0ms de latencia.
+  4. En última instancia, genera un avatar circular con iniciales sobre fondo determinista balanceado.
+
+### 6.3. Cambios Implementados
+- **Base de Datos:**
+  - Creado el script de migración [`src/database/actualizar_fn_cuentas_empresa_logo.sql`](file:///d:/Proys/coreui-admin-template-antigravity/src/database/actualizar_fn_cuentas_empresa_logo.sql) actualizando `fn_listar_cuentas_empresa`, `fn_listar_cuentas_empresa_por_banco`, `fn_listar_cuentas_empresa_por_banco_saldo` y `fn_listar_cuentas_empresa_por_empleado` para retornar `b.logo_url AS banco_logo_url`.
+  - Actualizado el archivo maestro [`src/database/funciones_remesas.sql`](file:///d:/Proys/coreui-admin-template-antigravity/src/database/funciones_remesas.sql).
+- **Frontend:**
+  - Modificado [`src/views/configuracion/CuentasAdmin.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/configuracion/CuentasAdmin.jsx):
+    - Importación de `LogoEntidad`.
+    - Definición de celda personalizada en la columna `Banco` con renderizado flexible y seguro de `LogoEntidad`.
+
+### 6.4. Tareas Pendientes
+- Ejecutar el script SQL [`src/database/actualizar_fn_cuentas_empresa_logo.sql`](file:///d:/Proys/coreui-admin-template-antigravity/src/database/actualizar_fn_cuentas_empresa_logo.sql) en el SQL Editor de Supabase.
+
 
 
 

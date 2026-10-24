@@ -93,6 +93,7 @@ const DataTableGenerico = ({
 }) => {
   const [filterText, setFilterText] = useState('')
   const isDark = useIsDarkTheme()
+  const lastDblClickRef = useRef({ time: 0, rowKey: null })
 
   // 1. Búsqueda Genérica: Filtra en todos los valores (strings/números) del objeto
   const filteredData = useMemo(() => {
@@ -281,17 +282,6 @@ const DataTableGenerico = ({
     )
   }, [buscador, exportar, filterText, filteredData, finalColumns, nombreExportacion])
 
-  // Estado de carga inicial (sin datos)
-  if (cargando && data.length === 0) {
-    return (
-      <div className="text-center my-4">
-        <CSpinner color="primary" />
-      </div>
-    )
-  }
-
-  const lastDblClickRef = useRef({ time: 0, rowKey: null })
-
   const handleContainerDoubleClick = (e) => {
     if (!props.onRowDoubleClicked) return
     if (e.target.closest('button, a, input, select, textarea, .btn, [role="button"], [data-interactive="true"]')) {
@@ -354,9 +344,13 @@ const DataTableGenerico = ({
             {filterText ? 'No se encontraron resultados para la búsqueda.' : noDataText}
           </div>
         }
-        // Cuando ya hay datos pero se está recargando en background
-        progressPending={cargando && data.length > 0}
-        progressComponent={<div className="my-3 text-muted"><CSpinner color="primary" size="sm" className="me-2"/> Actualizando datos...</div>}
+        progressPending={cargando}
+        progressComponent={
+          <div className="my-4 text-center text-muted">
+            <CSpinner color="primary" size="sm" className="me-2" />
+            {data && data.length > 0 ? 'Actualizando datos...' : 'Cargando datos...'}
+          </div>
+        }
         theme={isDark ? 'dark' : 'default'}
         {...props}
       />

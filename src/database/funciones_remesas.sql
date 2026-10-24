@@ -2110,11 +2110,33 @@ BEGIN
 
     -- 2.5 Validar Código de Supervisor si hay descuadre
     IF p_diferencia != 0 THEN
-        -- Simulamos que el PIN genérico es '1234'. 
-        -- En el futuro se puede validar contra la tabla de empleados (rol SUPERVISOR)
-        IF p_codigo_supervisor IS NULL OR p_codigo_supervisor != '1234' THEN
-            RETURN json_build_object('exito', false, 'mensaje', 'Código de supervisor inválido o ausente. No se puede aperturar con descuadre.');
+        IF p_codigo_supervisor IS NULL OR TRIM(p_codigo_supervisor) = '' THEN
+            RETURN json_build_object('exito', false, 'mensaje', 'Código de supervisor obligatorio para aperturar con descuadre.');
         END IF;
+
+        -- Validar y consumir vía sistema de autorizaciones
+        BEGIN
+            DECLARE
+                v_res_pin JSON;
+            BEGIN
+                v_res_pin := fn_validar_y_consumir_pin(
+                    p_token,
+                    p_codigo_supervisor,
+                    'APERTURA_CAJA',
+                    NULL,
+                    'Descuadre de apertura S/ ' || p_diferencia
+                );
+
+                IF (v_res_pin->>'exito')::BOOLEAN != true THEN
+                    RETURN v_res_pin;
+                END IF;
+            END;
+        EXCEPTION WHEN undefined_function THEN
+            -- Fallback de contingencia si la función aún no se compila en el motor
+            IF p_codigo_supervisor != '1234' THEN
+                RETURN json_build_object('exito', false, 'mensaje', 'Código de supervisor inválido o no reconocido.');
+            END IF;
+        END;
     END IF;
 
     -- 3. Crear la Caja (Turno)

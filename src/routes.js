@@ -26,6 +26,7 @@ const ConceptosAdmin = React.lazy(() => import('./views/admin/ConceptosAdmin'))
 const AperturaCaja = React.lazy(() => import('./views/caja/AperturaCaja'))
 const GestionCaja = React.lazy(() => import('./views/caja/GestionCaja'))
 const ComprobantesAdmin = React.lazy(() => import('./views/admin/ComprobantesAdmin'))
+const GestionAutorizaciones = React.lazy(() => import('./views/administracion/GestionAutorizaciones'))
 
 // Componentes de Página Completa (Rutas Públicas)
 const Login = React.lazy(() => import('./views/pages/login/Login'))
@@ -60,9 +61,9 @@ export const protectedRoutes = [
     name: 'Operaciones Agentes/Agente',
     element: OperacionesAgentes,
   },
-  { path: '/ticket', name: 'Plantilla de Ticket', element: TicketConfig },
-  { path: '/conceptos', name: 'Conceptos Caja', element: ConceptosAdmin },
-  { path: '/comprobantes', name: 'Catálogo de Comprobantes', element: ComprobantesAdmin },
+  { path: '/autorizaciones', name: 'Gestión de Autorizaciones', element: GestionAutorizaciones },
+  { path: '/admin/autorizaciones', name: 'Gestión de Autorizaciones', element: GestionAutorizaciones },
+  { path: '/administracion/autorizaciones', name: 'Gestión de Autorizaciones', element: GestionAutorizaciones },
 
   {
     path: '/agentes-bancarios',

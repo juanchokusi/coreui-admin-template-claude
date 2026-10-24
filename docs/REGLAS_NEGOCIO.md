@@ -179,4 +179,37 @@ Este documento compila las directrices, restricciones lógicas y reglas financie
 - Las entidades de infraestructura física y financiera (`sucursales`, `cajas`, `cuentas_empresa`, `agentes_bancarios`, `turnos_agente`) pertenecen al 100% a una sola empresa (`id_empresa`).
 - Los saldos en efectivo de ventanilla y los saldos bancarios en cuentas corrientes o POS de corresponsalía nunca se comparten ni consolidan entre empresas.
 
+---
+
+## 8. Seguridad Operativa, Mensajería y Autorización por PIN
+
+### RN-PIN-01: Generación y Unicidad Absoluta
+- **Formato:** Código alfanumérico aleatorio de exactamente 6 caracteres.
+- **Alfabeto Seguro (Exclusión de ambigüedad):** Se excluyen los caracteres `0` (cero), `O` (o mayúscula), `1` (uno), `I` (i mayúscula) y `L` (ele). Se utiliza el conjunto de 31 caracteres seguros: `23456789ABCDEFGHJKLMNPQRSTUVWXYZ`.
+- **Garantía de Unicidad:** Restricción `UNIQUE` en la columna `codigo` de la tabla `codigos_autorizacion`. La función generadora valida en bucle garantizando que ningún código se repita históricamente en la base de datos.
+
+### RN-PIN-02: Catálogo de Acciones Autorizadas
+- Todo código de autorización generado por el Supervisor debe clasificarse en:
+  - `GENERICO`: Válido como comodín para cualquier operación de la sucursal designada.
+  - `APERTURA_CAJA`: Exclusivo para autorizar descuadres en apertura de turno (`sp_aperturar_caja`).
+  - `ANULACION_REMESA`: Exclusivo para cancelaciones de remesas/giros.
+  - `ANULACION_MOVIMIENTO_CAJA`: Exclusivo para anulación de movimientos de caja física.
+  - `ANULACION_AGENTE`: Exclusivo para reversión de operaciones de agentes bancarios.
+  - `OTRO`: Autorización general con justificación obligatoria.
+
+### RN-PIN-03: Asignación Estricta y Validación de Identidad
+- Todo PIN se emite para una **Sucursal** y un **Empleado Destino** específicos.
+- Al validar y consumir el PIN en ventanilla, el backend verifica que el usuario en sesión coincida con el empleado destino asignado, previniendo el intercambio o préstamo de códigos entre cajeros.
+
+### RN-PIN-04: Ciclo de Vida y Expiración Ineludible
+- **Un Solo Uso (Atómico):** Al consumirse exitosamente, el PIN pasa de inmediato a `CONSUMIDO` con fecha/hora, ID de caja y referencia de la operación afectada.
+- **Expiración por Cierre de Caja:** Al cerrarse la caja del cajero (`sp_cerrar_caja`), los códigos activos asociados pasan a `EXPIRADO`.
+- **Expiración de Seguridad:** Todo código activo del día expira automáticamente a las 23:59:59 del día de su creación.
+- **Revocación:** El Supervisor puede anular manualmente cualquier PIN que permanezca en estado `ACTIVO`.
+
+### RN-PIN-05: Recepción en Tiempo Real en Dropdown
+- El centro de notificaciones y recepción de PINs se ubica en el ícono de sobre del encabezado de la aplicación (`AppHeader.jsx`).
+- Cuenta con un badge indicador de no leídos/activos y actualización instantánea vía Supabase Realtime.
+
+
 

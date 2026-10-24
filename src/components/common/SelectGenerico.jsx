@@ -126,7 +126,7 @@ const SelectGenerico = ({ ...props }) => {
     <Select 
       {...props} 
       styles={mergedStyles} 
-      menuPortalTarget={document.body}
+      menuPortalTarget={typeof document !== 'undefined' ? document.body : null}
       menuPosition="fixed"
     />
   )

@@ -46,7 +46,7 @@ import {
 } from '@coreui/icons'
 
 import { AppBreadcrumb } from './index'
-import { AppHeaderDropdown } from './header/index'
+import { AppHeaderDropdown, MessagesDropdown } from './header/index'
 
 import { useSession } from '../hooks/useSession'
 import ModalSeleccionSucursal from '../views/remesas/componentes/ModalSeleccionSucursal'
@@ -138,11 +138,7 @@ const AppHeader = () => {
               <CIcon icon={cilList} size="lg" />
             </CNavLink>
           </CNavItem>
-          <CNavItem>
-            <CNavLink href="#">
-              <CIcon icon={cilEnvelopeOpen} size="lg" />
-            </CNavLink>
-          </CNavItem>
+          <MessagesDropdown />
         </CHeaderNav>
         <CHeaderNav>
           <li className="nav-item py-1">

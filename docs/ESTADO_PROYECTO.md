@@ -1,6 +1,6 @@
 # Estado del Proyecto — Panel Administrativo (Remesas & Agente Bancario)
 
-**Última actualización:** 2026-10-22  
+**Última actualización:** 2026-10-24  
 **Entorno:** React 19 + CoreUI 5 + Vite 8 | PostgreSQL (Supabase)
 
 ---
@@ -36,7 +36,13 @@ El proyecto es un Panel Administrativo SPA diseñado para operar dos líneas de 
 
 ## 3. Últimas Tareas Completadas
 
-1. **Actualización de `sp_listar_remesas_pendientes` (Cobradas Hoy + Visibilidad y Orden):**
+1. **Modularización y Desacoplamiento de Procedimientos Almacenados (Base de Datos):**
+   - **Desacoplamiento Monolítico:** Se reemplazó el archivo monolítico histórico [`funciones_remesas.sql`](file:///d:/Proys/coreui-admin-template-antigravity/src/database/old/funciones_remesas.sql) por 11 archivos temáticos `crud_[modulo].sql` en [`src/database/`](file:///d:/Proys/coreui-admin-template-antigravity/src/database/).
+   - **Resolución Estricta de Duplicados (135 Procedimientos):** Se analizaron todas las versiones de funciones repetidas en el proyecto, descartando versiones antiguas y preservando siempre las implementaciones más recientes (parches de logotipos de bancos/billeteras, blindaje multi-empresa RN-NAT-04/RN-NAT-05 y pago desde agente bancario).
+   - **Respaldo Histórico:** Los archivos anteriores (`funciones_remesas.sql` y `modulo_mensajes_autorizaciones.sql`) se preservaron en [`src/database/old/`](file:///d:/Proys/coreui-admin-template-antigravity/src/database/old/) como histórico inmutable.
+   - **Esquemas DDL Preservados:** Los archivos [`schema_remesas.sql`](file:///d:/Proys/coreui-admin-template-antigravity/src/database/schema_remesas.sql) y [`schema_RH.sql`](file:///d:/Proys/coreui-admin-template-antigravity/src/database/schema_RH.sql) mantienen intactas las definiciones de tablas, tipos ENUM, índices y triggers.
+
+2. **Actualización de `sp_listar_remesas_pendientes` (Cobradas Hoy + Visibilidad y Orden):**
    - **Inclusión de Remesas Cobradas Hoy:** Se amplió la consulta para retornar tanto las remesas pendientes (`REGISTRADA`, `COBRADA_PARCIALMENTE`) como las cobradas en la fecha actual (`COBRADA` con `fecha_entrega` evaluada en zona horaria `America/Lima`).
    - **Visibilidad Dual por Sucursal:** El filtro por sucursal ahora contempla si la sucursal fue la de destino original o la sucursal donde se liquidó el pago (`r.id_sucursal_destino = p_id_sucursal OR r.id_sucursal_entrega = p_id_sucursal`).
    - **Ordenamiento por Última Actividad:** Se configuró `ORDER BY COALESCE(r.fecha_entrega, r.fecha_creacion) DESC` para que las remesas recién entregadas asciendan automáticamente al tope de la bandeja.

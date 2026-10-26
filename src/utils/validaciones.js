@@ -217,6 +217,15 @@ export const formatATM = (val) => {
   return 'S/. ' + amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
+// Formatea un número o monto decimal al formato estándar de Soles: S/. 1,944.57
+export const formatMoneySoles = (val) => {
+  const num = Number(val) || 0
+  const isNegative = num < 0
+  const formatted = Math.abs(num).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return `${isNegative ? '-' : ''}S/. ${formatted}`
+}
+
+
 // ----------------------------------------------------------------------------
 // Funciones Genéricas de Permisos y Utilidades de Fecha
 // ----------------------------------------------------------------------------

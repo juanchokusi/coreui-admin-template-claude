@@ -30,13 +30,24 @@ export const MessagesDropdown = () => {
   const [copiedPin, setCopiedPin] = useState(null)
   const audioRef = useRef(null)
 
-  // Cargar mensajes desde la base de datos
+  // Cargar mensajes desde la base de datos con límite de día calendario actual
   const cargarMensajes = useCallback(async () => {
     if (!token) return
     try {
       const res = await mensajeriaService.listarMensajesUsuario(token, false)
-      setMensajes(res.mensajes || [])
-      setTotalNoLeidos(res.total_no_leidos || 0)
+      const hoyStr = new Date().toDateString()
+
+      // Filtro defensivo en cliente: solo día calendario actual (no mostrar mensajes de días anteriores)
+      const lista = (res.mensajes || []).filter((m) => {
+        if (!m.created_at) return false
+        return new Date(m.created_at).toDateString() === hoyStr
+      })
+
+      // Conteo de no leídos del día calendario actual (excluyendo PINs ya consumidos)
+      const noLeidos = lista.filter((m) => !m.leido && m.pin_estado !== 'CONSUMIDO').length
+
+      setMensajes(lista)
+      setTotalNoLeidos(noLeidos)
     } catch (err) {
       console.warn('Error al cargar mensajes del usuario:', err.message)
     }
@@ -48,7 +59,7 @@ export const MessagesDropdown = () => {
     // Intervalo de respaldo periódico cada 30 segundos
     const interval = setInterval(cargarMensajes, 30000)
 
-    // Suscripción en Tiempo Real con Supabase
+    // Suscripción en Tiempo Real con Supabase (mensajes y códigos)
     let canal = null
     if (id_empleado) {
       canal = supabase
@@ -56,20 +67,33 @@ export const MessagesDropdown = () => {
         .on(
           'postgres_changes',
           {
-            event: 'INSERT',
+            event: '*',
             schema: 'public',
             table: 'mensajes',
             filter: `id_empleado_receptor=eq.${id_empleado}`,
           },
           (payload) => {
-            // Reproducir sonido sutil de notificación si está disponible
-            try {
-              if (audioRef.current) {
-                audioRef.current.play().catch(() => {})
+            if (payload.eventType === 'INSERT') {
+              try {
+                if (audioRef.current) {
+                  audioRef.current.play().catch(() => {})
+                }
+              } catch (e) {
+                // Ignore audio errors
               }
-            } catch (e) {
-              // Ignore audio errors
             }
+            cargarMensajes()
+          },
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: 'UPDATE',
+            schema: 'public',
+            table: 'codigos_autorizacion',
+            filter: `id_empleado_destino=eq.${id_empleado}`,
+          },
+          () => {
             cargarMensajes()
           },
         )
@@ -195,17 +219,19 @@ export const MessagesDropdown = () => {
                     })
                   : ''
 
+                const estaPendienteLeer = !m.leido && m.pin_estado !== 'CONSUMIDO'
+
                 return (
                   <div
                     key={m.id_mensaje}
                     className={`p-3 border-bottom position-relative ${
-                      !m.leido ? 'bg-body-tertiary' : ''
+                      estaPendienteLeer ? 'bg-body-tertiary' : ''
                     }`}
                     style={{ cursor: 'pointer', transition: 'background-color 0.15s' }}
-                    onClick={() => !m.leido && handleMarcarLeido(m.id_mensaje)}
+                    onClick={() => estaPendienteLeer && handleMarcarLeido(m.id_mensaje)}
                   >
                     {/* Indicador de no leído */}
-                    {!m.leido && (
+                    {estaPendienteLeer && (
                       <span
                         className="position-absolute top-0 end-0 mt-2 me-2 p-1 bg-primary rounded-circle"
                         title="Mensaje no leído"

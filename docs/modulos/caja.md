@@ -46,5 +46,6 @@ Durante el turno, el cajero puede registrar transacciones manuales complementari
 - [x] Lógica de estado dinámico y totalización matemática en frontend.
 - [x] Procedimiento almacenado `sp_aperturar_caja` con parámetro `p_codigo_supervisor`.
 - [x] Panel de movimientos de caja y consulta de resumen de caja activa en `GestionCaja.jsx`.
+- [x] Estandarización de formato de moneda (`formatMoneySoles`) a `S/. 1,944.57` en tarjetas resumen (Saldo Inicial, Ingresos, Egresos, Saldo Físico) y tabla de libro diario.
 - [ ] **Pendiente Inmediato:** Integrar la llamada asíncrona de `cajaService.aperturarCaja` con el formulario, manejando modales de PIN de supervisor en caso de descuadre.
 - [ ] **Pendiente:** Construir la vista y flujo para el Arqueo Ciego y Cierre de Caja al finalizar el turno (`sp_cerrar_caja`).

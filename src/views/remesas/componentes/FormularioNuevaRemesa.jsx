@@ -25,6 +25,7 @@ import {
 } from '@coreui/react'
 import BuscadorCliente from './BuscadorCliente'
 import ModalCreacionRapidaClientes from '../../clientes/componentes/ModalCreacionRapidaClientes'
+import { buscarCliente } from '../../../services/clientesService'
 import { branchService } from '../../../services/branchService'
 import { remesasService } from '../../../services/remesasService'
 import { useSession } from '../../../hooks/useSession'
@@ -174,6 +175,32 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
     }
   }
 
+  const handleBeneficiarioActualizado = async (clienteGuardado) => {
+    if (!clienteGuardado) return
+    try {
+      setBeneficiario((prev) => ({
+        ...prev,
+        ...clienteGuardado,
+        cuentas: clienteGuardado.cuentas || [],
+        billeteras: clienteGuardado.billeteras || [],
+      }))
+      setMetodoCobroConfirmado(false)
+
+      if (clienteGuardado.numero_documento) {
+        const clienteActualizado = await buscarCliente(
+          clienteGuardado.numero_documento,
+          clienteGuardado.tipo_documento || 'DOCUMENTO',
+          token,
+        )
+        if (clienteActualizado) {
+          setBeneficiario(clienteActualizado)
+        }
+      }
+    } catch (err) {
+      console.error('Error refrescando beneficiario:', err)
+    }
+  }
+
   const handleGuardarRemesa = async (e) => {
     e.preventDefault()
 
@@ -298,8 +325,18 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
       observacion: observaciones,
       moneda_pago: monedaPago,
       tipo_cambio: Number(tipoCambio) || 0.00,
-      id_cuenta_cliente: canalCobro === 'CUENTA_BANCARIA' ? idCuentaCliente : null,
-      id_billetera_digital: canalCobro === 'BILLETERA_DIGITAL' ? idBilleteraDigital : null,
+      id_cuenta_cliente:
+        canalCobro === 'CUENTA_BANCARIA' &&
+        Number.isInteger(Number(idCuentaCliente)) &&
+        Number(idCuentaCliente) > 0
+          ? Number(idCuentaCliente)
+          : null,
+      id_billetera_digital:
+        canalCobro === 'BILLETERA_DIGITAL' &&
+        Number.isInteger(Number(idBilleteraDigital)) &&
+        Number(idBilleteraDigital) > 0
+          ? Number(idBilleteraDigital)
+          : null,
     }
 
     let fraccionesPayload = [];
@@ -571,14 +608,6 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
         </CAccordionItem>
       </CAccordion>
 
-      <ModalCreacionRapidaClientes
-        visible={modalClienteVisible}
-        setVisible={setModalClienteVisible}
-        clienteExistente={beneficiario}
-        onGuardar={(clienteActualizado) => {
-          setBeneficiario(clienteActualizado)
-        }}
-      />
 
       <h6 className="text-medium-emphasis mb-1 mt-2">2. Detalles del Giro</h6>
       
@@ -872,6 +901,14 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
           </CButton>
         </CModalFooter>
       </CModal>
+
+      {/* Modal para Editar Cliente y Agregar Cuentas / Billeteras */}
+      <ModalCreacionRapidaClientes
+        visible={modalClienteVisible}
+        setVisible={setModalClienteVisible}
+        clienteExistente={beneficiario}
+        onGuardar={handleBeneficiarioActualizado}
+      />
     </CForm>
   )
 }

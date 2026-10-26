@@ -78,7 +78,8 @@ CREATE TABLE IF NOT EXISTS empresa_cliente (
 - `sp_buscar_clientes_por_nombre(p_nombres, p_apellidos, p_token)`: Búsqueda fonética / coincidencia de nombres con resolución de estado local.
 - `sp_buscar_cliente_completo(p_termino, p_tipo_busqueda, p_nombres, p_apellidos, p_token)`: Búsqueda avanzada completa para el panel de administración.
 - `sp_listar_clientes(p_token)`: Listado de los últimos 100 clientes registrados con su estado en la empresa del usuario.
-- `sp_guardar_cliente_completo(...)`: Inserción o actualización atómica de cabecera de cliente, cuentas y billeteras.
+- `sp_guardar_cliente_completo(...)`: Inserción o actualización atómica unificada de cabecera de cliente (datos básicos filiatorios), registrando nuevas cuentas y billeteras de manera no destructiva (NO DELETE de preexistentes) en una sola transacción.
+- `sp_editar_datos_basicos_cliente(p_token, p_id_cliente, p_digito_verificador, p_nombres, p_apellidos, p_razon_social)`: Procedimiento específico para actualizar los datos filiatorios (dígito, nombres, apellidos o razón social) conservando la inmutabilidad del tipo y número de documento con trazabilidad `updated_by` y `updated_at`.
 - `fn_crear_cliente_rapido(...)`: Alta rápida en ventanilla.
 
 ---

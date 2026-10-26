@@ -402,24 +402,22 @@ BEGIN
             direccion_fiscal = p_cliente->>'direccion_fiscal',
             correo = p_cliente->>'correo',
             telefono_fijo = p_cliente->>'telefono_fijo',
-            updated_by = v_empleado
+            updated_by = v_empleado,
+            updated_at = now()
         WHERE id_cliente = v_id_cliente;
     END IF;
 
-    -- 4. Billeteras
-    IF p_billeteras IS NOT NULL THEN
-        DELETE FROM billeteras_digitales
-        WHERE id_cliente = v_id_cliente
-        AND id_billetera_digital NOT IN (
-            SELECT (el->>'id_billetera_digital')::bigint
-            FROM json_array_elements(p_billeteras) el
-            WHERE el->>'id_billetera_digital' IS NOT NULL
-        );
-
-        IF json_array_length(p_billeteras) > 0 THEN
-            FOR b IN SELECT * FROM json_array_elements(p_billeteras)
-            LOOP
-                IF (b->>'id_billetera_digital') IS NULL THEN
+    -- 4. Billeteras: Registrar las billeteras nuevas sin eliminar las preexistentes (NO DELETE)
+    IF p_billeteras IS NOT NULL AND json_array_length(p_billeteras) > 0 THEN
+        FOR b IN SELECT * FROM json_array_elements(p_billeteras)
+        LOOP
+            IF (b->>'id_billetera_digital') IS NULL THEN
+                -- Solo insertar si no existe ya para este cliente y este número
+                IF NOT EXISTS (
+                    SELECT 1 FROM billeteras_digitales
+                    WHERE id_cliente = v_id_cliente
+                      AND numero_telefono = b->>'numero_telefono'
+                ) THEN
                     INSERT INTO billeteras_digitales (
                         id_cliente, id_billetera, numero_telefono, created_by, updated_by
                     ) VALUES (
@@ -428,31 +426,29 @@ BEGIN
                         b->>'numero_telefono',
                         v_empleado, v_empleado
                     );
-                ELSE
-                    UPDATE billeteras_digitales SET
-                        id_billetera = (b->>'id_billetera')::bigint,
-                        numero_telefono = b->>'numero_telefono',
-                        updated_by = v_empleado
-                    WHERE id_billetera_digital = (b->>'id_billetera_digital')::bigint;
                 END IF;
-            END LOOP;
-        END IF;
+            ELSE
+                UPDATE billeteras_digitales SET
+                    id_billetera = (b->>'id_billetera')::bigint,
+                    numero_telefono = b->>'numero_telefono',
+                    updated_by = v_empleado,
+                    updated_at = now()
+                WHERE id_billetera_digital = (b->>'id_billetera_digital')::bigint;
+            END IF;
+        END LOOP;
     END IF;
 
-    -- 5. Cuentas Cliente
-    IF p_cuentas IS NOT NULL THEN
-        DELETE FROM cuentas_cliente
-        WHERE id_cliente = v_id_cliente
-        AND id_cuenta_cliente NOT IN (
-            SELECT (el->>'id_cuenta_cliente')::bigint
-            FROM json_array_elements(p_cuentas) el
-            WHERE el->>'id_cuenta_cliente' IS NOT NULL
-        );
-
-        IF json_array_length(p_cuentas) > 0 THEN
-            FOR c IN SELECT * FROM json_array_elements(p_cuentas)
-            LOOP
-                IF (c->>'id_cuenta_cliente') IS NULL THEN
+    -- 5. Cuentas Cliente: Registrar las cuentas nuevas sin eliminar las preexistentes (NO DELETE)
+    IF p_cuentas IS NOT NULL AND json_array_length(p_cuentas) > 0 THEN
+        FOR c IN SELECT * FROM json_array_elements(p_cuentas)
+        LOOP
+            IF (c->>'id_cuenta_cliente') IS NULL THEN
+                -- Solo insertar si no existe ya para este cliente y este número de cuenta
+                IF NOT EXISTS (
+                    SELECT 1 FROM cuentas_cliente
+                    WHERE id_cliente = v_id_cliente
+                      AND numero_cuenta = c->>'numero_cuenta'
+                ) THEN
                     INSERT INTO cuentas_cliente (
                         id_cliente, id_banco, numero_cuenta, created_by, updated_by
                     ) VALUES (
@@ -461,15 +457,16 @@ BEGIN
                         c->>'numero_cuenta',
                         v_empleado, v_empleado
                     );
-                ELSE
-                    UPDATE cuentas_cliente SET
-                        id_banco = (c->>'id_banco')::bigint,
-                        numero_cuenta = c->>'numero_cuenta',
-                        updated_by = v_empleado
-                    WHERE id_cuenta_cliente = (c->>'id_cuenta_cliente')::bigint;
                 END IF;
-            END LOOP;
-        END IF;
+            ELSE
+                UPDATE cuentas_cliente SET
+                    id_banco = (c->>'id_banco')::bigint,
+                    numero_cuenta = c->>'numero_cuenta',
+                    updated_by = v_empleado,
+                    updated_at = now()
+                WHERE id_cuenta_cliente = (c->>'id_cuenta_cliente')::bigint;
+            END IF;
+        END LOOP;
     END IF;
 
     -- 6. Si todo sale bien, devolver éxito con el ID (ahora en BIGINT)
@@ -682,3 +679,71 @@ BEGIN
     END IF;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- sp_editar_datos_basicos_cliente
+-- Actualiza únicamente los datos básicos (dígito, nombres, apellidos o razón social)
+-- de un cliente existente con auditoría de empleado vía token.
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_editar_datos_basicos_cliente(
+    p_token UUID,
+    p_id_cliente BIGINT,
+    p_digito_verificador VARCHAR(1) DEFAULT NULL,
+    p_nombres VARCHAR(100) DEFAULT NULL,
+    p_apellidos VARCHAR(100) DEFAULT NULL,
+    p_razon_social VARCHAR(200) DEFAULT NULL
+) RETURNS JSON AS $$
+DECLARE
+    v_empleado BIGINT;
+    v_tipo_cliente tipo_cliente_enum;
+    v_tipo_documento tipo_documento_cliente;
+BEGIN
+    SET search_path = public, extensions;
+
+    -- 1. Validar sesión
+    IF p_token IS NOT NULL THEN
+        SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    END IF;
+
+    -- 2. Verificar existencia del cliente
+    SELECT tipo_cliente, tipo_documento INTO v_tipo_cliente, v_tipo_documento
+    FROM clientes
+    WHERE id_cliente = p_id_cliente;
+
+    IF NOT FOUND THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Cliente no encontrado.');
+    END IF;
+
+    -- 3. Actualizar datos básicos según tipo de cliente
+    IF v_tipo_cliente = 'JURIDICA' OR v_tipo_documento = 'RUC' THEN
+        UPDATE clientes SET
+            digito_verificador = p_digito_verificador,
+            razon_social = COALESCE(NULLIF(TRIM(p_razon_social), ''), NULLIF(TRIM(p_nombres), ''), razon_social),
+            updated_by = v_empleado,
+            updated_at = now()
+        WHERE id_cliente = p_id_cliente;
+    ELSE
+        -- Persona Natural
+        IF p_nombres IS NULL OR TRIM(p_nombres) = '' THEN
+            RETURN json_build_object('exito', false, 'mensaje', 'El nombre es obligatorio.');
+        END IF;
+
+        UPDATE clientes SET
+            digito_verificador = p_digito_verificador,
+            nombres = TRIM(p_nombres),
+            apellidos = TRIM(p_apellidos),
+            updated_by = v_empleado,
+            updated_at = now()
+        WHERE id_cliente = p_id_cliente;
+    END IF;
+
+    RETURN json_build_object(
+        'exito', true, 
+        'mensaje', 'Datos básicos del cliente actualizados exitosamente.',
+        'id_cliente', p_id_cliente
+    );
+EXCEPTION WHEN OTHERS THEN
+    RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+

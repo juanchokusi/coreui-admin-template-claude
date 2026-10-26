@@ -151,16 +151,13 @@ body {
   }
 }
 
-// Permitir que eventos de clic y doble clic en filas de react-data-table-component no sean bloqueados por elementos internos
+// Permitir selección y copia de texto en celdas de react-data-table-component
 .rdt_TableRow {
-  user-select: none;
   cursor: pointer;
 }
 
 .rdt_TableCell {
-  & > * {
-    pointer-events: none;
-  }
+  user-select: text;
 
   button,
   a,
@@ -170,6 +167,14 @@ body {
   .btn,
   [role="button"],
   [data-interactive="true"] {
+    user-select: none;
     pointer-events: auto;
   }
 }
+
+// Encabezados no seleccionables para evitar sombreado accidental al hacer clic para ordenar
+.rdt_TableHeadRow,
+.rdt_TableCol {
+  user-select: none;
+}
+

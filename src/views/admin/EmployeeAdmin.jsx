@@ -45,7 +45,7 @@ import { AvatarUpload } from '../../components/index'
 import AutoDismissAlert from '../../components/common/AutoDismissAlert'
 
 const EmployeeAdmin = () => {
-  const { token } = useSession()
+  const { token, empresa } = useSession()
 
   // 1. Estados reactivos
   const [empleados, setEmpleados] = useState([])
@@ -88,6 +88,8 @@ const EmployeeAdmin = () => {
   const [confirmDesactivarVisible, setConfirmDesactivarVisible] = useState(false)
   const [empleadoADesactivar, setEmpleadoADesactivar] = useState(null)
   const [sucursalesAsignadas, setSucursalesAsignadas] = useState([]) // Array de IDs de sucursales
+  const [busquedaSucDisponibles, setBusquedaSucDisponibles] = useState('')
+  const [busquedaSucAsignadas, setBusquedaSucAsignadas] = useState('')
 
   const [alertasTeclado, setAlertasTeclado] = useState({})
 
@@ -238,6 +240,8 @@ const EmployeeAdmin = () => {
     setError('')
     setSuccess('')
     setEmpleadoSeleccionado(emp)
+    setBusquedaSucDisponibles('')
+    setBusquedaSucAsignadas('')
     try {
       // Cargar todas las sucursales activas de la empresa
       const todas = await employeeService.listarTodasLasSucursales(token)
@@ -860,13 +864,24 @@ const EmployeeAdmin = () => {
       {/* Modal de Asignación de Sucursales */}
       <CModal
         visible={modalSucursalesVisible}
-        onClose={() => setModalSucursalesVisible(false)}
+        onClose={() => {
+          setModalSucursalesVisible(false)
+          setBusquedaSucDisponibles('')
+          setBusquedaSucAsignadas('')
+        }}
         alignment="center"
         size="lg"
       >
         <CModalHeader>
-          <CModalTitle>
-            Sucursales de {empleadoSeleccionado?.nombres} {empleadoSeleccionado?.apellidos}
+          <CModalTitle className="d-flex flex-wrap align-items-center gap-2">
+            <span>
+              Sucursales de {empleadoSeleccionado?.nombres} {empleadoSeleccionado?.apellidos}
+            </span>
+            {empresa && (
+              <CBadge color="info" className="fw-normal">
+                Empresa: {empresa}
+              </CBadge>
+            )}
           </CModalTitle>
         </CModalHeader>
         <CForm onSubmit={handleGuardarSucursales}>
@@ -894,20 +909,61 @@ const EmployeeAdmin = () => {
             <CRow>
               {/* Columna de Disponibles */}
               <CCol md={6}>
-                <h6 className="text-primary mb-3">Sucursales Disponibles</h6>
+                <div className="d-flex justify-content-between align-items-center mb-2">
+                  <h6 className="text-primary mb-0">
+                    Sucursales Disponibles ({sucursalesDisponibles.filter((suc) => !sucursalesAsignadas.includes(suc.id_sucursal)).length})
+                  </h6>
+                </div>
+                <div className="mb-2 position-relative">
+                  <CFormInput
+                    size="sm"
+                    placeholder="Buscar disponible..."
+                    value={busquedaSucDisponibles}
+                    onChange={(e) => setBusquedaSucDisponibles(e.target.value)}
+                    disabled={empleadoSeleccionado?.rol === 'ADMIN'}
+                  />
+                  {busquedaSucDisponibles && (
+                    <button
+                      type="button"
+                      className="btn btn-sm text-muted position-absolute end-0 top-50 translate-middle-y me-1 p-0 border-0 bg-transparent"
+                      style={{ fontSize: '1rem', lineHeight: 1 }}
+                      onClick={() => setBusquedaSucDisponibles('')}
+                      title="Limpiar búsqueda"
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
                 <div
                   className="border rounded p-2"
                   style={{ maxHeight: '300px', overflowY: 'auto' }}
                 >
-                  {sucursalesDisponibles.filter(
-                    (suc) => !sucursalesAsignadas.includes(suc.id_sucursal),
-                  ).length === 0 ? (
+                  {sucursalesDisponibles
+                    .filter((suc) => !sucursalesAsignadas.includes(suc.id_sucursal))
+                    .filter((suc) => {
+                      if (!busquedaSucDisponibles.trim()) return true
+                      const term = busquedaSucDisponibles.toLowerCase()
+                      return (
+                        suc.nombre?.toLowerCase().includes(term) ||
+                        suc.direccion?.toLowerCase().includes(term)
+                      )
+                    }).length === 0 ? (
                     <div className="text-muted small p-2 text-center">
-                      No hay sucursales disponibles.
+                      {busquedaSucDisponibles.trim()
+                        ? 'No se encontraron sucursales disponibles que coincidan.'
+                        : 'No hay sucursales disponibles.'}
                     </div>
                   ) : (
                     sucursalesDisponibles
                       .filter((suc) => !sucursalesAsignadas.includes(suc.id_sucursal))
+                      .filter((suc) => {
+                        if (!busquedaSucDisponibles.trim()) return true
+                        const term = busquedaSucDisponibles.toLowerCase()
+                        return (
+                          suc.nombre?.toLowerCase().includes(term) ||
+                          suc.direccion?.toLowerCase().includes(term)
+                        )
+                      })
                       .map((suc) => (
                         <div
                           key={suc.id_sucursal}
@@ -937,20 +993,61 @@ const EmployeeAdmin = () => {
 
               {/* Columna de Asignadas */}
               <CCol md={6}>
-                <h6 className="text-success mb-3 mt-3 mt-md-0">Sucursales Asignadas</h6>
+                <div className="d-flex justify-content-between align-items-center mb-2 mt-3 mt-md-0">
+                  <h6 className="text-success mb-0">
+                    Sucursales Asignadas ({sucursalesAsignadas.length})
+                  </h6>
+                </div>
+                <div className="mb-2 position-relative">
+                  <CFormInput
+                    size="sm"
+                    placeholder="Buscar asignada..."
+                    value={busquedaSucAsignadas}
+                    onChange={(e) => setBusquedaSucAsignadas(e.target.value)}
+                    disabled={empleadoSeleccionado?.rol === 'ADMIN'}
+                  />
+                  {busquedaSucAsignadas && (
+                    <button
+                      type="button"
+                      className="btn btn-sm text-muted position-absolute end-0 top-50 translate-middle-y me-1 p-0 border-0 bg-transparent"
+                      style={{ fontSize: '1rem', lineHeight: 1 }}
+                      onClick={() => setBusquedaSucAsignadas('')}
+                      title="Limpiar búsqueda"
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
                 <div
                   className="border rounded p-2"
                   style={{ maxHeight: '300px', overflowY: 'auto' }}
                 >
-                  {sucursalesDisponibles.filter((suc) =>
-                    sucursalesAsignadas.includes(suc.id_sucursal),
-                  ).length === 0 ? (
+                  {sucursalesDisponibles
+                    .filter((suc) => sucursalesAsignadas.includes(suc.id_sucursal))
+                    .filter((suc) => {
+                      if (!busquedaSucAsignadas.trim()) return true
+                      const term = busquedaSucAsignadas.toLowerCase()
+                      return (
+                        suc.nombre?.toLowerCase().includes(term) ||
+                        suc.direccion?.toLowerCase().includes(term)
+                      )
+                    }).length === 0 ? (
                     <div className="text-muted small p-2 text-center">
-                      Aún no hay sucursales asignadas.
+                      {busquedaSucAsignadas.trim()
+                        ? 'No se encontraron sucursales asignadas que coincidan.'
+                        : 'Aún no hay sucursales asignadas.'}
                     </div>
                   ) : (
                     sucursalesDisponibles
                       .filter((suc) => sucursalesAsignadas.includes(suc.id_sucursal))
+                      .filter((suc) => {
+                        if (!busquedaSucAsignadas.trim()) return true
+                        const term = busquedaSucAsignadas.toLowerCase()
+                        return (
+                          suc.nombre?.toLowerCase().includes(term) ||
+                          suc.direccion?.toLowerCase().includes(term)
+                        )
+                      })
                       .map((suc) => (
                         <div
                           key={suc.id_sucursal}
@@ -983,7 +1080,11 @@ const EmployeeAdmin = () => {
             <CButton
               color="secondary"
               type="button"
-              onClick={() => setModalSucursalesVisible(false)}
+              onClick={() => {
+                setModalSucursalesVisible(false)
+                setBusquedaSucDisponibles('')
+                setBusquedaSucAsignadas('')
+              }}
             >
               Cancelar
             </CButton>

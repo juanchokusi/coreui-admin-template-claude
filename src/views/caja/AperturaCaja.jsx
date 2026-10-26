@@ -4,6 +4,7 @@ import CardGenerico from '../../components/common/CardGenerico'
 import { useSession } from '../../hooks/useSession'
 import { supabase } from '../../services/supabase'
 import { useNavigate } from 'react-router-dom'
+import { formatMoneySoles } from '../../utils/validaciones'
 
 const AperturaCaja = () => {
   // 1. AQUÍ ESTÁ LA LÓGICA QUE FALTABA
@@ -297,11 +298,11 @@ const AperturaCaja = () => {
         <div className="mt-5 p-3 bg-light rounded d-flex flex-column">
           <div className="d-flex justify-content-between align-items-center mb-2">
             <h5 className="mb-0 text-secondary">Saldo Anterior (Sistema):</h5>
-            <h4 className="mb-0 text-secondary">S/ {saldoAnterior.toFixed(2)}</h4>
+            <h4 className="mb-0 text-secondary">{formatMoneySoles(saldoAnterior)}</h4>
           </div>
           <div className="d-flex justify-content-between align-items-center mb-2 border-bottom pb-2">
             <h4 className="mb-0 text-secondary">Total Arqueado (Físico):</h4>
-            <h2 className="mb-0 text-success fw-bold">S/ {totalArqueo.toFixed(2)}</h2>
+            <h2 className="mb-0 text-success fw-bold">{formatMoneySoles(totalArqueo)}</h2>
           </div>
           
           {/* Alerta de Discrepancia */}
@@ -314,7 +315,7 @@ const AperturaCaja = () => {
                 <small>Se enviará una alerta al administrador al aperturar.</small>
               </div>
               <h4 className="mb-0 fw-bold">
-                {discrepancia > 0 ? "+" : ""}S/ {discrepancia.toFixed(2)}
+                {discrepancia > 0 ? "+ " : "- "}{formatMoneySoles(Math.abs(discrepancia))}
               </h4>
             </CAlert>
           )}

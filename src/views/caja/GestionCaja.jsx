@@ -26,6 +26,7 @@ import ModalAdvertenciaSucursal from '../../components/common/ModalAdvertenciaSu
 import SelectGenerico from '../../components/common/SelectGenerico'
 import { useSession } from '../../hooks/useSession'
 import { cajaService } from '../../services/cajaService'
+import { formatMoneySoles } from '../../utils/validaciones'
 import PanelMovimientosCaja from './PanelMovimientosCaja'
 
 const GestionCaja = () => {
@@ -180,7 +181,7 @@ const GestionCaja = () => {
         const monto = parseFloat(esIngreso ? row.monto_ingreso : row.monto_salida);
         return (
           <span className={`fw-bold ${row.estado === 'ANULADO' ? 'text-muted text-decoration-line-through' : (esIngreso ? 'text-success' : 'text-danger')}`}>
-            {esIngreso ? '+' : '-'} S/ {monto.toFixed(2)}
+            {esIngreso ? '+ ' : '- '}{formatMoneySoles(Math.abs(monto))}
           </span>
         )
       },
@@ -246,7 +247,7 @@ const GestionCaja = () => {
           <CardGenerico className="h-100 border-start border-start-4 border-start-info">
             <CCardBody className="p-2">
               <div className="text-medium-emphasis small text-uppercase fw-semibold" style={{fontSize: '0.75rem'}}>Saldo Inicial</div>
-              <div className="fs-5 fw-bold">S/ {resumen.saldo_inicial.toFixed(2)}</div>
+              <div className="fs-5 fw-bold">{formatMoneySoles(resumen.saldo_inicial)}</div>
             </CCardBody>
           </CardGenerico>
         </CCol>
@@ -254,7 +255,7 @@ const GestionCaja = () => {
           <CardGenerico className="h-100 border-start border-start-4 border-start-success">
             <CCardBody className="p-2">
               <div className="text-medium-emphasis small text-uppercase fw-semibold" style={{fontSize: '0.75rem'}}>Total Ingresos</div>
-              <div className="fs-5 fw-bold text-success">+ S/ {resumen.ingresos.toFixed(2)}</div>
+              <div className="fs-5 fw-bold text-success">+ {formatMoneySoles(resumen.ingresos)}</div>
             </CCardBody>
           </CardGenerico>
         </CCol>
@@ -262,7 +263,7 @@ const GestionCaja = () => {
           <CardGenerico className="h-100 border-start border-start-4 border-start-danger">
             <CCardBody className="p-2">
               <div className="text-medium-emphasis small text-uppercase fw-semibold" style={{fontSize: '0.75rem'}}>Total Egresos</div>
-              <div className="fs-5 fw-bold text-danger">- S/ {resumen.egresos.toFixed(2)}</div>
+              <div className="fs-5 fw-bold text-danger">- {formatMoneySoles(resumen.egresos)}</div>
             </CCardBody>
           </CardGenerico>
         </CCol>
@@ -270,7 +271,7 @@ const GestionCaja = () => {
           <CardGenerico className="h-100 bg-primary text-white shadow-sm">
             <CCardBody className="p-2">
               <div className="small text-uppercase fw-semibold opacity-75" style={{fontSize: '0.75rem'}}>Saldo Físico Estimado</div>
-              <div className="fs-4 fw-bold">S/ {resumen.saldo_actual.toFixed(2)}</div>
+              <div className="fs-4 fw-bold">{formatMoneySoles(resumen.saldo_actual)}</div>
             </CCardBody>
           </CardGenerico>
         </CCol>

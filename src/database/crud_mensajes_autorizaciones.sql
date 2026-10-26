@@ -241,13 +241,14 @@ DECLARE
 BEGIN
     SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal FROM fn_validar_token(p_token) f;
 
-    -- Conteo de mensajes no leídos
+    -- Conteo de mensajes no leídos (solo del día calendario actual)
     SELECT COUNT(*) INTO v_total_no_leidos
     FROM mensajes m
     WHERE m.id_empleado_receptor = v_empleado 
-      AND m.leido = false;
+      AND m.leido = false
+      AND (m.created_at AT TIME ZONE 'America/Lima')::DATE = (CURRENT_TIMESTAMP AT TIME ZONE 'America/Lima')::DATE;
 
-    -- Obtener últimos 15 mensajes con datos del código de autorización si aplica
+    -- Obtener últimos 15 mensajes del día calendario actual con datos del código de autorización si aplica
     SELECT json_agg(t) INTO v_mensajes
     FROM (
         SELECT 
@@ -269,6 +270,7 @@ BEGIN
         JOIN empleados em ON em.id_empleado = m.id_empleado_emisor
         LEFT JOIN codigos_autorizacion ca ON ca.id_mensaje = m.id_mensaje
         WHERE m.id_empleado_receptor = v_empleado
+          AND (m.created_at AT TIME ZONE 'America/Lima')::DATE = (CURRENT_TIMESTAMP AT TIME ZONE 'America/Lima')::DATE
           AND (NOT p_solo_no_leidos OR m.leido = false)
         ORDER BY m.created_at DESC
         LIMIT 15
@@ -391,6 +393,13 @@ BEGIN
         referencia_operacion = p_referencia,
         updated_at = now()
     WHERE id_codigo = v_codigo_reg.id_codigo;
+
+    -- 9. Auto-marcar como leído el mensaje asociado para no sumar al badge de nuevos
+    UPDATE mensajes
+    SET leido = true,
+        fecha_leido = now()
+    WHERE id_mensaje = v_codigo_reg.id_mensaje
+      AND leido = false;
 
     RETURN json_build_object(
         'exito', true,

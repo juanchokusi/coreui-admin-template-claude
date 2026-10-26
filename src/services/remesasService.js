@@ -1,5 +1,11 @@
 import { supabase } from './supabase'
 
+const parseBigIntOrNull = (val) => {
+  if (val === null || val === undefined || val === '') return null
+  const num = Number(val)
+  return Number.isInteger(num) && num > 0 ? num : null
+}
+
 export const remesasService = {
   guardarRemesa: async (token, datosRemesa, fracciones = []) => {
     // [MODO DESARROLLO] Bypass temporal si no hay token (aunque ya tenemos token global)
@@ -21,8 +27,8 @@ export const remesasService = {
         p_monto: datosRemesa.monto,
         p_comision: datosRemesa.comision,
         p_modo_entrega: datosRemesa.modo_entrega,
-        p_id_cuenta_cliente: datosRemesa.id_cuenta_cliente || null,
-        p_id_billetera_digital: datosRemesa.id_billetera_digital || null,
+        p_id_cuenta_cliente: parseBigIntOrNull(datosRemesa.id_cuenta_cliente),
+        p_id_billetera_digital: parseBigIntOrNull(datosRemesa.id_billetera_digital),
         p_observacion: datosRemesa.observacion || null,
         p_moneda: datosRemesa.moneda || 'PEN',
         p_otros_gastos: datosRemesa.otros_gastos || 0,
@@ -46,8 +52,8 @@ export const remesasService = {
         p_monto: datosRemesa.monto,
         p_comision: datosRemesa.comision,
         p_modo_entrega: datosRemesa.modo_entrega,
-        p_id_cuenta_cliente: datosRemesa.id_cuenta_cliente || null,
-        p_id_billetera_digital: datosRemesa.id_billetera_digital || null,
+        p_id_cuenta_cliente: parseBigIntOrNull(datosRemesa.id_cuenta_cliente),
+        p_id_billetera_digital: parseBigIntOrNull(datosRemesa.id_billetera_digital),
         p_observacion: datosRemesa.observacion || null,
         p_moneda: datosRemesa.moneda || 'PEN',
         p_otros_gastos: datosRemesa.otros_gastos || 0,
@@ -164,8 +170,8 @@ export const remesasService = {
       p_comision: datosEdicion.comision,
       p_otros_gastos: datosEdicion.otros_gastos || 0,
       p_modo_entrega: datosEdicion.modo_entrega,
-      p_id_cuenta_cliente: datosEdicion.id_cuenta_cliente || null,
-      p_id_billetera_digital: datosEdicion.id_billetera_digital || null,
+      p_id_cuenta_cliente: parseBigIntOrNull(datosEdicion.id_cuenta_cliente),
+      p_id_billetera_digital: parseBigIntOrNull(datosEdicion.id_billetera_digital),
       p_observacion: datosEdicion.observacion || null,
       p_moneda_pago: datosEdicion.moneda_pago || 'PEN',
       p_tipo_cambio: datosEdicion.tipo_cambio || 0.00,

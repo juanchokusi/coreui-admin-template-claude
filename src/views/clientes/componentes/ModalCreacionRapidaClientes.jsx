@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useMemo } from 'react'
 import {
   CModal,
   CModalHeader,
@@ -13,6 +13,11 @@ import {
   CCol,
   CSpinner,
 } from '@coreui/react'
+import CIcon from '@coreui/icons-react'
+import { cilPencil } from '@coreui/icons'
+import CardGenerico from '../../../components/common/CardGenerico'
+import SelectGenerico from '../../../components/common/SelectGenerico'
+import LogoEntidad from '../../../components/common/LogoEntidad'
 
 import {
   isPartialDNI,
@@ -28,7 +33,7 @@ import {
   isPartialDigitoVerificador,
 } from '../../../utils/validaciones'
 
-import { guardarCliente } from '../../../services/clientesService'
+import { guardarCliente, editarDatosBasicosCliente, buscarCliente } from '../../../services/clientesService'
 import { cuentaClienteService } from '../../../services/cuentaClienteServices'
 import { billeteraService } from '../../../services/billeteraServices'
 import { useSession } from '../../../hooks/useSession'
@@ -48,6 +53,7 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
   const [digitoVerificador, setDigitoVerificador] = useState('')
   const [nombres, setNombres] = useState('')
   const [apellidos, setApellidos] = useState('')
+  const [modoEdicionDatosBasicos, setModoEdicionDatosBasicos] = useState(false)
 
   // 2. Listas de Billeteras y Cuentas
   const [bancosList, setBancosList] = useState([])
@@ -59,6 +65,23 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
   const [tempBilletera, setTempBilletera] = useState({ numero_telefono: '', id_billetera: '' })
   const [tempCuenta, setTempCuenta] = useState({ numero_cuenta: '', id_banco: '' })
 
+  const billeterasOptions = useMemo(() => {
+    return billeterasList.map((b) => ({
+      value: String(b.id_billetera),
+      label: b.nombre,
+      logo_url: b.logo_url,
+    }))
+  }, [billeterasList])
+
+  const bancosOptions = useMemo(() => {
+    return bancosList.map((b) => ({
+      value: String(b.id_banco),
+      label: b.abreviatura,
+      nombre_completo: b.nombre,
+      logo_url: b.logo_url,
+    }))
+  }, [bancosList])
+
   const [billeteraDuplicada, setBilleteraDuplicada] = useState(false)
   const [cuentaDuplicada, setCuentaDuplicada] = useState(false)
   const [isCheckingBilletera, setIsCheckingBilletera] = useState(false)
@@ -66,6 +89,7 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
 
   const [errorMensaje, setErrorMensaje] = useState('')
   const [cargando, setCargando] = useState(false)
+
   // Cargar lista de bancos y billeteras cuando el componente se monta
   useEffect(() => {
     async function fetchListas() {
@@ -94,14 +118,19 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
       setDigitoVerificador(clienteExistente.digito_verificador || '')
       setNombres(clienteExistente.nombres || clienteExistente.razon_social || '')
       setApellidos(clienteExistente.apellidos || '')
+      setModoEdicionDatosBasicos(false)
 
       setBilleteras(
         clienteExistente.billeteras
           ? clienteExistente.billeteras.map((b) => ({
+              id_billetera_digital:
+                Number.isInteger(Number(b.id_billetera_digital)) && Number(b.id_billetera_digital) > 0
+                  ? Number(b.id_billetera_digital)
+                  : undefined,
               id_billetera: b.id_billetera,
               numero_telefono: b.numero_telefono,
-              banco: b.nombre_billetera,
-              nombre_billetera: b.nombre_billetera,
+              banco: b.nombre_billetera || b.banco,
+              nombre_billetera: b.nombre_billetera || b.banco,
               logo_url: b.logo_url,
             }))
           : [],
@@ -109,12 +138,18 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
 
       setCuentas(
         clienteExistente.cuentas
-          ? clienteExistente.cuentas.map((c) => ({
-              id_cuenta: c.id_cuenta,
-              numero_cuenta: c.numero_cuenta,
-              banco: c.abreviatura_banco,
-              id_banco: c.id_banco,
-            }))
+          ? clienteExistente.cuentas.map((c) => {
+              const idVal = c.id_cuenta_cliente || c.id_cuenta
+              const validId = Number.isInteger(Number(idVal)) && Number(idVal) > 0 ? Number(idVal) : undefined
+              return {
+                id_cuenta_cliente: validId,
+                id_cuenta: validId,
+                numero_cuenta: c.numero_cuenta,
+                banco: c.abreviatura_banco || c.banco,
+                abreviatura_banco: c.abreviatura_banco || c.banco,
+                id_banco: c.id_banco,
+              }
+            })
           : [],
       )
     } else if (!clienteExistente && visible) {
@@ -123,6 +158,7 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
       setDigitoVerificador('')
       setNombres('')
       setApellidos('')
+      setModoEdicionDatosBasicos(false)
       setBilleteras([])
       setCuentas([])
     }
@@ -132,11 +168,13 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
       setCuentaDuplicada(false)
       setIsCheckingBilletera(false)
       setIsCheckingCuenta(false)
+      setModoEdicionDatosBasicos(false)
       setTempBilletera({ numero_telefono: '', id_billetera: '' })
       setTempCuenta({ numero_cuenta: '', id_banco: '' })
       setErrorMensaje('')
     }
   }, [clienteExistente, visible])
+
   const handleGuardar = async () => {
     // 1. Limpiamos cualquier error previo
     setErrorMensaje('')
@@ -167,8 +205,9 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
     try {
       setCargando(true)
 
-      // 3. Transformamos nuestros estados al formato que espera "guardarCliente"
       const esJuridica = tipoDocumento === 'RUC'
+
+      // Transformamos nuestros estados al formato que espera "guardarCliente"
       const datosCliente = {
         id_cliente: clienteExistente ? clienteExistente.id_cliente : null,
         tipo_cliente: esJuridica ? 'JURIDICA' : 'NATURAL',
@@ -178,41 +217,82 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
         nombres: esJuridica ? null : nombres,
         apellidos: esJuridica ? null : apellidos,
         razon_social: esJuridica ? nombres : null, // Si es RUC, asume el campo Nombres como Razón Social
-        billeteras: billeteras,
-        cuentas: cuentas,
+        billeteras: billeteras.map((b) => ({
+          ...(Number.isInteger(Number(b.id_billetera_digital)) && Number(b.id_billetera_digital) > 0
+            ? { id_billetera_digital: Number(b.id_billetera_digital) }
+            : {}),
+          id_billetera: b.id_billetera,
+          numero_telefono: b.numero_telefono,
+        })),
+        cuentas: cuentas.map((c) => {
+          const idVal = c.id_cuenta_cliente || c.id_cuenta
+          return {
+            ...(Number.isInteger(Number(idVal)) && Number(idVal) > 0
+              ? { id_cuenta_cliente: Number(idVal) }
+              : {}),
+            id_banco: c.id_banco,
+            numero_cuenta: c.numero_cuenta,
+          }
+        }),
       }
 
-      // 4. Llamamos al servicio de Supabase
+      // 5. Llamamos al servicio de Supabase
       const resultado = await guardarCliente(datosCliente, token)
 
       if (resultado.exito) {
-        // Armamos el objeto completo para que el BuscadorCliente pueda leerlo y mostrarlo
-        const clienteCreado = {
-          id_cliente: resultado.data, // Asumimos que el SP devuelve el ID
-          tipo_documento: tipoDocumento,
-          numero_documento: numeroDocumento,
-          nombres: nombres,
-          apellidos: apellidos,
-          razon_social: esJuridica ? nombres : null,
-          billeteras: billeteras.map((b) => ({
-            id_billetera_digital: 'temp-bill-' + Math.random(), // ID temporal para que React no falle
-            id_billetera: b.id_billetera, // Mantenemos el ID real de la billetera (tipo billetera)
-            numero_telefono: b.numero_telefono,
-            nombre_billetera: b.banco,
-          })),
-          cuentas: cuentas.map((c) => ({
-            id_cuenta_cliente: 'temp-cta-' + Math.random(),
-            id_banco: c.id_banco, // ID real del banco
-            numero_cuenta: c.numero_cuenta,
-            abreviatura_banco: c.banco,
-          })),
+        const idClienteFinal = clienteExistente ? clienteExistente.id_cliente : resultado.data
+
+        // Consultamos el cliente recién guardado en la base de datos para obtener los IDs reales (BIGINT)
+        let clienteFinal = null
+        try {
+          const clienteRefrescado = await buscarCliente(numeroDocumento, tipoDocumento, token)
+          if (clienteRefrescado) {
+            clienteFinal = {
+              ...clienteRefrescado,
+              id_cliente: clienteRefrescado.id_cliente || idClienteFinal,
+              tipo_documento: clienteRefrescado.tipo_documento || tipoDocumento,
+              numero_documento: clienteRefrescado.numero_documento || numeroDocumento,
+              digito_verificador: digitoVerificador || clienteRefrescado.digito_verificador || null,
+              razon_social: esJuridica ? nombres : (clienteRefrescado.razon_social || null),
+              cuentas: (clienteRefrescado.cuentas || []).map((c) => ({
+                ...c,
+                id_cuenta: c.id_cuenta || c.id_cuenta_cliente,
+                id_cuenta_cliente: c.id_cuenta_cliente || c.id_cuenta,
+              })),
+              billeteras: clienteRefrescado.billeteras || [],
+            }
+          }
+        } catch (fetchErr) {
+          console.error('Error al refrescar cliente tras guardar:', fetchErr)
         }
+
+        // Si por alguna razón de red falla el refresco inmediato, armamos el fallback pero SIN ids temporales
+        if (!clienteFinal) {
+          clienteFinal = {
+            id_cliente: idClienteFinal,
+            tipo_documento: tipoDocumento,
+            numero_documento: numeroDocumento,
+            digito_verificador: digitoVerificador,
+            nombres: nombres,
+            apellidos: apellidos,
+            razon_social: esJuridica ? nombres : null,
+            billeteras: billeteras.filter(
+              (b) => Number.isInteger(Number(b.id_billetera_digital)) && Number(b.id_billetera_digital) > 0
+            ),
+            cuentas: cuentas.filter((c) => {
+              const idVal = c.id_cuenta_cliente || c.id_cuenta
+              return Number.isInteger(Number(idVal)) && Number(idVal) > 0
+            }),
+          }
+        }
+
         // Si el padre nos pasó la función, le enviamos el objeto completo
         if (onGuardar) {
-          onGuardar(clienteCreado)
+          onGuardar(clienteFinal)
         }
 
         // Limpiamos todo al terminar
+        setModoEdicionDatosBasicos(false)
         setNumeroDocumento('')
         setDigitoVerificador('')
         setNombres('')
@@ -233,6 +313,7 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
 
   return (
     <CModal visible={visible} onClose={() => setVisible(false)} alignment="center">
+
       <CModalHeader>
         <CModalTitle>
           {clienteExistente ? 'Editar Cliente' : 'Creación Rápida de Cliente'}
@@ -246,7 +327,29 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
               {errorMensaje}
             </AutoDismissAlert>
           )}
-          <h6 className="text-muted mb-2 border-bottom pb-1 fs-6 mt-0">1. Datos Básicos</h6>
+          <div className="d-flex justify-content-between align-items-center border-bottom pb-1 mb-2">
+            <h6 className="text-muted fs-6 mt-0 mb-0">1. Datos Básicos</h6>
+            {clienteExistente && (
+              <CButton
+                type="button"
+                color={modoEdicionDatosBasicos ? 'warning' : 'primary'}
+                variant="outline"
+                size="sm"
+                className="py-0 px-2 small d-flex align-items-center gap-1"
+                onClick={() => {
+                  if (modoEdicionDatosBasicos) {
+                    setNombres(clienteExistente.nombres || clienteExistente.razon_social || '')
+                    setApellidos(clienteExistente.apellidos || '')
+                    setDigitoVerificador(clienteExistente.digito_verificador || '')
+                  }
+                  setModoEdicionDatosBasicos((prev) => !prev)
+                }}
+              >
+                <CIcon icon={cilPencil} size="sm" />
+                {modoEdicionDatosBasicos ? 'Cancelar Edición' : 'Editar Datos'}
+              </CButton>
+            )}
+          </div>
           <CRow className="mb-2">
             <CCol xs={12} md={4}>
               <CFormSelect
@@ -286,7 +389,7 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
                 label="Dígito"
                 size="sm"
                 value={digitoVerificador}
-                disabled={!!clienteExistente}
+                disabled={!!clienteExistente && !modoEdicionDatosBasicos}
                 maxLength="1"
                 onChange={(e) => {
                   const val = e.target.value
@@ -298,10 +401,10 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
           <CRow className="mb-2">
             <CCol xs={12} md={6}>
               <CFormInput
-                label="Nombres"
+                label={tipoDocumento === 'RUC' ? 'Razón Social' : 'Nombres'}
                 size="sm"
                 value={nombres}
-                disabled={!!clienteExistente}
+                disabled={!!clienteExistente && !modoEdicionDatosBasicos}
                 onChange={(e) => {
                   const val = e.target.value
                   if (isPartialNameOrLastName(val)) setNombres(toUpperCaseText(val))
@@ -313,7 +416,7 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
                 label="Apellidos"
                 size="sm"
                 value={apellidos}
-                disabled={!!clienteExistente && tipoDocumento !== 'RUC'}
+                disabled={(!!clienteExistente && !modoEdicionDatosBasicos) || tipoDocumento === 'RUC'}
                 onChange={(e) => {
                   const val = e.target.value
                   if (isPartialNameOrLastName(val)) setApellidos(toUpperCaseText(val))
@@ -357,24 +460,39 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
             ))}
 
             {/* Formulario temporal para añadir */}
-            <div className="p-2 rounded mb-2 border bg-light">
+            <CardGenerico className="p-2 mb-2 border">
               <span className="fw-semibold d-block mb-2 text-primary">Añadir nueva billetera</span>
               <CRow>
                 <CCol xs={12} md={6} className="mb-2 mb-md-0">
-                  <CFormSelect
-                    size="sm"
-                    value={tempBilletera.id_billetera}
-                    onChange={(e) =>
-                      setTempBilletera({ ...tempBilletera, id_billetera: e.target.value })
+                  <SelectGenerico
+                    placeholder="Seleccione Billetera..."
+                    options={billeterasOptions}
+                    value={
+                      billeterasOptions.find(
+                        (opt) => String(opt.value) === String(tempBilletera.id_billetera),
+                      ) || null
                     }
-                  >
-                    <option value="">Seleccione Billetera...</option>
-                    {billeterasList.map((b) => (
-                      <option key={b.id_billetera} value={b.id_billetera}>
-                        {b.nombre}
-                      </option>
-                    ))}
-                  </CFormSelect>
+                    onChange={(selected) =>
+                      setTempBilletera({
+                        ...tempBilletera,
+                        id_billetera: selected ? selected.value : '',
+                      })
+                    }
+                    isClearable
+                    isSearchable
+                    formatOptionLabel={(option) => (
+                      <div className="d-flex align-items-center gap-2">
+                        <LogoEntidad
+                          tipo="billetera"
+                          src={option.logo_url}
+                          nombre={option.label}
+                          size={20}
+                          shape="circle"
+                        />
+                        <span className="small">{option.label}</span>
+                      </div>
+                    )}
+                  />
                 </CCol>
                 <CCol xs={12} md={6}>
                   <CFormInput
@@ -446,7 +564,7 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
                   Añadir a la lista
                 </CButton>
               </div>
-            </div>
+            </CardGenerico>
           </div>
           {/* --- 3. CUENTAS BANCARIAS --- */}
           <div className="mt-2">
@@ -458,9 +576,18 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
                 key={index}
                 className="d-flex justify-content-between align-items-center mb-1 p-1 px-2 rounded border"
               >
-                <span className="fw-semibold small">
-                  {(c.abreviatura_banco || c.banco || 'BANCO').toUpperCase()}-{c.numero_cuenta}
-                </span>
+                <div className="d-flex align-items-center gap-2">
+                  <LogoEntidad
+                    tipo="banco"
+                    src={c.logo_url}
+                    nombre={c.abreviatura_banco || c.banco}
+                    size={24}
+                    shape="circle"
+                  />
+                  <span className="fw-semibold small">
+                    {(c.abreviatura_banco || c.banco || 'BANCO').toUpperCase()}-{c.numero_cuenta}
+                  </span>
+                </div>
                 <CButton
                   color="danger"
                   variant="ghost"
@@ -477,22 +604,39 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
             ))}
 
             {/* Formulario temporal para añadir cuenta */}
-            <div className="p-2 rounded mb-2 border bg-light">
+            <CardGenerico className="p-2 mb-2 border">
               <span className="fw-semibold d-block mb-2 text-primary">Añadir nueva cuenta</span>
               <CRow>
                 <CCol xs={12} md={6} className="mb-2 mb-md-0">
-                  <CFormSelect
-                    size="sm"
-                    value={tempCuenta.id_banco}
-                    onChange={(e) => setTempCuenta({ ...tempCuenta, id_banco: e.target.value })}
-                  >
-                    <option value="">Seleccione Banco...</option>
-                    {bancosList.map((b) => (
-                      <option key={b.id_banco} value={b.id_banco}>
-                        {b.abreviatura}
-                      </option>
-                    ))}
-                  </CFormSelect>
+                  <SelectGenerico
+                    placeholder="Seleccione Banco..."
+                    options={bancosOptions}
+                    value={
+                      bancosOptions.find(
+                        (opt) => String(opt.value) === String(tempCuenta.id_banco),
+                      ) || null
+                    }
+                    onChange={(selected) =>
+                      setTempCuenta({
+                        ...tempCuenta,
+                        id_banco: selected ? selected.value : '',
+                      })
+                    }
+                    isClearable
+                    isSearchable
+                    formatOptionLabel={(option) => (
+                      <div className="d-flex align-items-center gap-2">
+                        <LogoEntidad
+                          tipo="banco"
+                          src={option.logo_url}
+                          nombre={option.label || option.nombre_completo}
+                          size={20}
+                          shape="circle"
+                        />
+                        <span className="small">{option.label}</span>
+                      </div>
+                    )}
+                  />
                 </CCol>
                 <CCol xs={12} md={6}>
                   <CFormInput
@@ -546,7 +690,8 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
 
                     const bancoObj = bancosList.find((b) => String(b.id_banco) === String(tempCuenta.id_banco))
                     const nombreBanco = bancoObj ? bancoObj.abreviatura : ''
-                    const nuevaCuenta = { ...tempCuenta, abreviatura_banco: nombreBanco, banco: nombreBanco }
+                    const logoUrl = bancoObj ? bancoObj.logo_url : null
+                    const nuevaCuenta = { ...tempCuenta, abreviatura_banco: nombreBanco, banco: nombreBanco, logo_url: logoUrl }
 
                     setCuentas([...cuentas, nuevaCuenta])
                     setTempCuenta({ numero_cuenta: '', id_banco: '' })
@@ -557,7 +702,7 @@ const ModalCreacionRapidaCliente = ({ visible, setVisible, onGuardar, clienteExi
                   Añadir Cuenta
                 </CButton>
               </div>
-            </div>
+            </CardGenerico>
           </div>
         </CForm>
       </CModalBody>

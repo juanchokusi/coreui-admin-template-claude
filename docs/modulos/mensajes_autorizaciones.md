@@ -45,10 +45,13 @@ El PIN posee 4 estados: `ACTIVO`, `CONSUMIDO`, `REVOCADO` y `EXPIRADO`.
 - **Expiración de Seguridad (Fin de Día):** A las 23:59:59 del día de emisión, cualquier código que permanezca activo expira sin excepción.
 - **Revocación Manual:** El Supervisor puede cancelar/revocar un código emitido que no haya sido utilizado aún.
 
-### RN-PIN-05: Recepción en Tiempo Real y Dropdown
+### RN-PIN-05: Recepción en Tiempo Real y Dropdown (Día Calendario Actual)
 - El centro de notificaciones se ubica en el ícono de sobre del encabezado ([`AppHeader.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/components/AppHeader.jsx)).
+- **Límite de Día Calendario:** El dropdown muestra y totaliza en el badge rojo únicamente los mensajes y códigos de autorización generados en el día calendario actual (`(m.created_at AT TIME ZONE 'America/Lima')::DATE = CURRENT_DATE`). Los mensajes o autorizaciones del día anterior no se muestran al día siguiente.
+- **Auto-marcado de PINs Consumidos:** Al ser consumido un PIN en ventanilla, el mensaje asociado se auto-marca como leído en la base de datos (`leido = true`). Permanece visible durante el día con badge `CONSUMIDO` a modo de constancia, pero sin sumar al badge rojo de nuevos ni mostrar el indicador azul de no leído.
+- **Alcance del Límite:** El límite de día calendario aplica exclusivamente al Dropdown del usuario. El Panel de Emisión y Auditoría de PINs del Supervisor (`/autorizaciones`) mantiene todo el historial histórico para auditorías y consultas operativas.
 - Posee un contador (badge rojo) de mensajes no leídos y PINs activos.
-- Los nuevos códigos se reciben en tiempo real mediante suscripción de Supabase Realtime.
+- Los nuevos códigos y actualizaciones de estado se reciben en tiempo real mediante suscripción de Supabase Realtime (`INSERT` y `UPDATE`).
 - La tarjeta del PIN en el dropdown incluye un botón de copiado rápido al portapapeles.
 
 ---
@@ -102,4 +105,5 @@ El PIN posee 4 estados: `ACTIVO`, `CONSUMIDO`, `REVOCADO` y `EXPIRADO`.
 - [x] Modal común de validación de PIN ([`src/components/common/ModalAutorizacionPin.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/components/common/ModalAutorizacionPin.jsx)).
 - [x] Corrección de reglas de hooks en [`DataTableGenerico.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/components/common/DataTableGenerico.jsx) (reubicación de `useRef` al nivel superior y delegación del spinner a `progressPending`) para evitar caídas en React 19.
 - [x] Normalización de valores en [`SelectGenerico.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/components/common/SelectGenerico.jsx) y adición de `ErrorBoundary` local para blindaje de vista.
+- [x] Regla de día calendario actual (mensajes del día anterior no se muestran al día siguiente) y auto-marcado como leído al consumir PIN en `fn_listar_mensajes_usuario`, `fn_validar_y_consumir_pin` y [`MessagesDropdown.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/components/header/MessagesDropdown.jsx).
 - [x] Verificación de compilación Vite y compatibilidad con modo oscuro y temas.

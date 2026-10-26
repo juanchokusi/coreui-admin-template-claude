@@ -36,7 +36,14 @@ El proyecto es un Panel Administrativo SPA diseñado para operar dos líneas de 
 
 ## 3. Últimas Tareas Completadas
 
-1. **Modularización y Desacoplamiento de Procedimientos Almacenados (Base de Datos):**
+1. **Corrección de IDs de Billeteras/Cuentas y Blindaje en `sp_guardar_remesa`:**
+   - **Causa Raíz:** Se eliminaron las cadenas temporales (`'temp-bill-'` y `'temp-cta-'`) en [`ModalCreacionRapidaClientes.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/clientes/componentes/ModalCreacionRapidaClientes.jsx) que provocaban `invalid input syntax for type bigint` al registrar remesas hacia billeteras digitales recién creadas.
+   - **Refresco Automático con BD:** Al guardar el cliente, el modal consulta inmediatamente a PostgreSQL con `buscarCliente()` para obtener los `id_billetera_digital` e `id_cuenta_cliente` reales autogenerados por el motor de base de datos.
+   - **Remoción de Modal Duplicado:** Se eliminó la instancia duplicada de `ModalCreacionRapidaClientes` en el JSX de [`FormularioNuevaRemesa.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/remesas/componentes/FormularioNuevaRemesa.jsx).
+   - **Blindaje Defensivo:** Se agregó la función `parseBigIntOrNull` en [`remesasService.js`](file:///d:/Proys/coreui-admin-template-antigravity/src/services/remesasService.js) para forzar coerción estricta a enteros positivos o `null` antes de invocar `sp_guardar_remesa`, `sp_registrar_remesa_fraccionada` o `sp_actualizar_remesa`.
+   - **SelectGenerico con Logotipos:** Se migraron los selects de Billeteras y Bancos en el modal a [`SelectGenerico`](file:///d:/Proys/coreui-admin-template-antigravity/src/components/common/SelectGenerico.jsx) con renderizado dinámico de logotipos (`LogoEntidad`), mostrando `logo + nombre_billetera` y `logo + abreviatura_banco`.
+
+2. **Modularización y Desacoplamiento de Procedimientos Almacenados (Base de Datos):**
    - **Desacoplamiento Monolítico:** Se reemplazó el archivo monolítico histórico [`funciones_remesas.sql`](file:///d:/Proys/coreui-admin-template-antigravity/src/database/old/funciones_remesas.sql) por 11 archivos temáticos `crud_[modulo].sql` en [`src/database/`](file:///d:/Proys/coreui-admin-template-antigravity/src/database/).
    - **Resolución Estricta de Duplicados (135 Procedimientos):** Se analizaron todas las versiones de funciones repetidas en el proyecto, descartando versiones antiguas y preservando siempre las implementaciones más recientes (parches de logotipos de bancos/billeteras, blindaje multi-empresa RN-NAT-04/RN-NAT-05 y pago desde agente bancario).
    - **Respaldo Histórico:** Los archivos anteriores (`funciones_remesas.sql` y `modulo_mensajes_autorizaciones.sql`) se preservaron en [`src/database/old/`](file:///d:/Proys/coreui-admin-template-antigravity/src/database/old/) como histórico inmutable.
@@ -141,4 +148,5 @@ El proyecto es un Panel Administrativo SPA diseñado para operar dos líneas de 
 - **Inmutabilidad Absoluta:** No se realizan borrados físicos (`DELETE`). Toda corrección se efectúa mediante cambio de estado o contra-asiento con auditoría obligatoria.
 - **Aislamiento Cuentas Empresa:** Las transacciones de cuentas corporativas no impactan `movimientos_caja` ni requieren apertura manual diaria; operan 24/7 con detección automática de saldo inicial diario.
 - **Menú Dinámico:** El sidebar de opciones se construye dinámicamente según los permisos del empleado asignados en la base de datos.
+- **Límite de Día Calendario en Mensajería y Autorizaciones:** El Dropdown de notificaciones del Header solo muestra y contabiliza mensajes y PINs creados en el día calendario actual (`(created_at AT TIME ZONE 'America/Lima')::DATE = CURRENT_DATE`). Mensajes del día anterior no se muestran al día siguiente. Al consumirse un PIN, se auto-marca como leído para no engrosar el badge rojo, manteniéndose el historial completo en el panel del supervisor para auditoría.
 

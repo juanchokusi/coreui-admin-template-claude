@@ -250,3 +250,41 @@ export const cambiarEstadoClienteEmpresa = async (idCliente, estado, observacion
   }
 }
 
+// Función para editar únicamente los datos básicos de un cliente existente
+export const editarDatosBasicosCliente = async ({ idCliente, digitoVerificador, nombres, apellidos, razonSocial = null, token = null }) => {
+  try {
+    const { data, error } = await supabase.rpc('sp_editar_datos_basicos_cliente', {
+      p_token: token,
+      p_id_cliente: idCliente,
+      p_digito_verificador: digitoVerificador || null,
+      p_nombres: nombres || null,
+      p_apellidos: apellidos || null,
+      p_razon_social: razonSocial || null,
+    })
+
+    if (error) {
+      console.error('Error desde Supabase al editar datos básicos del cliente:', error)
+      return { exito: false, mensaje: error.message }
+    }
+
+    let parsedData = data
+    if (typeof data === 'string' && data.startsWith('{')) {
+      try {
+        parsedData = JSON.parse(data)
+      } catch (e) {
+        console.error('Error parseando respuesta JSON de Supabase:', e)
+      }
+    }
+
+    if (parsedData && parsedData.exito === false) {
+      return { exito: false, mensaje: parsedData.mensaje || 'Error al editar datos básicos del cliente.' }
+    }
+
+    return { exito: true, data: parsedData }
+  } catch (error) {
+    console.error('Error de red al editar datos básicos del cliente:', error)
+    return { exito: false, mensaje: error.message || 'Error inesperado de red.' }
+  }
+}
+
+

@@ -42,6 +42,7 @@ flowchart TD
 3. **Soporte Multidivisa:** Permite fijar moneda en Soles o Dólares, ingresando el tipo de cambio pactado cuando aplica conversión.
 4. **Fraccionamiento de Envío:** Posibilidad de fraccionar una remesa en múltiples cuotas (`p_fracciones`), facilitando cobros parciales por parte del beneficiario.
 5. **Bandeja de Envíos del Día:** Tabla interactiva inferior (`TablaRemesasDia.jsx`) que lista las operaciones efectuadas durante el turno, con opciones para reimprimir ticket, anular remesa o adjuntar voucher.
+6. **Gestión In Situ de Cuentas/Billeteras del Beneficiario:** Mediante el modal [`ModalCreacionRapidaClientes.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/clientes/componentes/ModalCreacionRapidaClientes.jsx) y [`CardGenerico.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/components/common/CardGenerico.jsx), el operador puede registrar nuevas cuentas bancarias o billeteras digitales y editar datos básicos filiatorios (`sp_editar_datos_basicos_cliente`) del beneficiario en tiempo real.
 
 ---
 
@@ -58,3 +59,22 @@ flowchart TD
 
 - **Código de Remesa:** Cada envío recibe un código único alfanumérico para su cobro.
 - **Canal Exclusivo por Remesa:** El beneficiario debe tener definido con precisión cómo cobrará (Efectivo en ventanilla, depósito en cuenta bancaria registrada o abono a billetera digital).
+
+---
+
+## 6. Casuísticas y Correcciones Técnicas
+
+### 6.1 Corrección de Sintaxis BigInt (`p_id_billetera_digital` y `p_id_cuenta_cliente`)
+- **Problema Detectado:** Al agregar una nueva billetera o cuenta desde `ModalCreacionRapidaClientes.jsx`, se generaban IDs sintéticos (`'temp-bill-' + Math.random()`), provocando el error `invalid input syntax for type bigint` en `sp_guardar_remesa`.
+- **Solución Implementada:**
+  1. En `ModalCreacionRapidaClientes.jsx`: se eliminaron los IDs temporales y se implementó el refresco automático inmediato invocando `buscarCliente()` tras guardar, obteniendo los identificadores `bigint` reales autogenerados por PostgreSQL.
+  2. En `FormularioNuevaRemesa.jsx`: se eliminó una instancia duplicada de `ModalCreacionRapidaClientes` en el JSX y se forzó la coerción a números enteros positivos antes de armar el payload.
+  3. En `remesasService.js`: se incorporó la función utilitaria `parseBigIntOrNull` para blindar `p_id_billetera_digital` y `p_id_cuenta_cliente` tanto en `guardarRemesa` (estándar y fraccionada) como en `actualizarRemesa`.
+
+### 6.2 Modernización con `SelectGenerico` y Logotipos en Modal Rápido
+- **Implementación:** Se reemplazaron los selects nativos (`CFormSelect`) en [`ModalCreacionRapidaClientes.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/clientes/componentes/ModalCreacionRapidaClientes.jsx) por [`SelectGenerico`](file:///d:/Proys/coreui-admin-template-antigravity/src/components/common/SelectGenerico.jsx).
+- **Logotipos Dinámicos y Vectoriales:** Mediante [`LogoEntidad`](file:///d:/Proys/coreui-admin-template-antigravity/src/components/common/LogoEntidad.jsx) y `formatOptionLabel`:
+  - **Billeteras:** Muestra `LogoEntidad` (URL remota o vector SVG) + `nombre` de la billetera.
+  - **Bancos:** Muestra `LogoEntidad` (URL remota o vector SVG) + `abreviatura` del banco.
+- **Portabilidad Modal:** Gracias a `menuPortalTarget={document.body}` en `SelectGenerico`, el desplegable no se recorta con el overflow del modal.
+

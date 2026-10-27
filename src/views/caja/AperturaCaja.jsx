@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from 'react'
 import { CCardBody, CCardHeader, CCol, CRow, CButton, CFormInput, CAlert, CSpinner } from '@coreui/react'
+import CIcon from '@coreui/icons-react'
+import { cilLockLocked, cilWarning } from '@coreui/icons'
 import CardGenerico from '../../components/common/CardGenerico'
 import { useSession } from '../../hooks/useSession'
-import { supabase } from '../../services/supabase'
+import { cajaService } from '../../services/cajaService'
 import { useNavigate } from 'react-router-dom'
 import { formatMoneySoles } from '../../utils/validaciones'
 
 const AperturaCaja = () => {
-  // 1. AQUÍ ESTÁ LA LÓGICA QUE FALTABA
   const [denominaciones, setDenominaciones] = useState({
     billetes200: 0,
     billetes100: 0,
@@ -22,7 +23,7 @@ const AperturaCaja = () => {
     monedas010: 0,
   })
 
-  const { token } = useSession()
+  const { token, id_sucursal: sessionBranchId, sucursal } = useSession()
   const navigate = useNavigate()
   
   // Estados adicionales
@@ -32,36 +33,41 @@ const AperturaCaja = () => {
   const [errorMsg, setErrorMsg] = useState(null)
   const [codigoSupervisor, setCodigoSupervisor] = useState('')
   const [cajaYaAbierta, setCajaYaAbierta] = useState(false)
+  const [cajaPendiente, setCajaPendiente] = useState(null)
 
   useEffect(() => {
     const fetchDatosIniciales = async () => {
       try {
-        // 1. Verificar si la caja ya está abierta
-        const { data: abierta, error: errorEstado } = await supabase.rpc('fn_verificar_caja_abierta', {
-          p_token: token
-        })
-        if (errorEstado) throw errorEstado
+        // 1. Verificar estado de caja en esta sucursal (RN-CAJA-09)
+        const estadoCaja = await cajaService.verificarEstadoCaja(token, sessionBranchId)
         
-        setCajaYaAbierta(abierta)
-
-        if (!abierta) {
-          // 2. Si no está abierta, cargamos el saldo anterior para el arqueo
-          const { data, error } = await supabase.rpc('fn_obtener_ultimo_saldo_caja', {
-            p_token: token
-          });
-          if (error) throw error;
-          setSaldoAnterior(data || 0);
+        if (estadoCaja?.estado_caja === 'PENDIENTE_CIERRE') {
+          setCajaPendiente(estadoCaja)
+          setCajaYaAbierta(false)
+          return
         }
+
+        if (estadoCaja?.estado_caja === 'ABIERTA_HOY') {
+          setCajaYaAbierta(true)
+          setCajaPendiente(null)
+          return
+        }
+
+        // Si es SIN_CAJA_HOY:
+        setCajaPendiente(null)
+        setCajaYaAbierta(false)
+        const ultimoSaldo = await cajaService.obtenerUltimoSaldoCaja(token, sessionBranchId)
+        setSaldoAnterior(ultimoSaldo || 0)
       } catch (err) {
-        console.error('Error al cargar datos iniciales:', err);
-        setErrorMsg('No se pudo verificar el estado de la caja.');
+        console.error('Error al cargar datos iniciales:', err)
+        setErrorMsg('No se pudo verificar el estado de la caja.')
       }
     }
 
     if (token) {
       fetchDatosIniciales()
     }
-  }, [token])
+  }, [token, sessionBranchId])
 
   const handleInputChange = (e) => {
     const { name, value } = e.target
@@ -69,30 +75,33 @@ const AperturaCaja = () => {
 
     setDenominaciones((prev) => ({
       ...prev,
-      [name]: cantidad,
+      [name]: cantidad >= 0 ? cantidad : 0,
     }))
   }
 
-  // Cálculo automático del total basado en el estado actual
-  const totalArqueo = (
-    (denominaciones.billetes200 * 200) +
-    (denominaciones.billetes100 * 100) +
-    (denominaciones.billetes50 * 50) +
-    (denominaciones.billetes20 * 20) +
-    (denominaciones.billetes10 * 10) +
-    (denominaciones.monedas5 * 5) +
-    (denominaciones.monedas2 * 2) +
-    (denominaciones.monedas1 * 1) +
-    (denominaciones.monedas050 * 0.50) +
-    (denominaciones.monedas020 * 0.20) +
-    (denominaciones.monedas010 * 0.10)
+  // Cálculo en centavos enteros para evitar errores de precisión de punto flotante en JS
+  const totalCentavos = (
+    (denominaciones.billetes200 * 20000) +
+    (denominaciones.billetes100 * 10000) +
+    (denominaciones.billetes50 * 5000) +
+    (denominaciones.billetes20 * 2000) +
+    (denominaciones.billetes10 * 1000) +
+    (denominaciones.monedas5 * 500) +
+    (denominaciones.monedas2 * 200) +
+    (denominaciones.monedas1 * 100) +
+    (denominaciones.monedas050 * 50) +
+    (denominaciones.monedas020 * 20) +
+    (denominaciones.monedas010 * 10)
   )
 
-  // Validación de Discrepancias (Hook useEffect)
+  const totalArqueo = Number((totalCentavos / 100).toFixed(2))
+
+  // Validación de Discrepancias
   useEffect(() => {
-    const dif = totalArqueo - saldoAnterior
-    setDiscrepancia(dif)
-  }, [totalArqueo, saldoAnterior])
+    const saldoAnteriorCentavos = Math.round((Number(saldoAnterior) || 0) * 100)
+    const difCentavos = totalCentavos - saldoAnteriorCentavos
+    setDiscrepancia(Number((difCentavos / 100).toFixed(2)))
+  }, [totalCentavos, saldoAnterior])
 
   const handleAperturarCaja = async () => {
     try {
@@ -104,34 +113,32 @@ const AperturaCaja = () => {
       setCargando(true)
       setErrorMsg(null)
 
-      // Preparar el array de detalles
+      // Preparar el array de detalles con cálculo exacto
       const detalles = [
-        { denominacion: 200, cantidad: denominaciones.billetes200, subtotal: denominaciones.billetes200 * 200 },
-        { denominacion: 100, cantidad: denominaciones.billetes100, subtotal: denominaciones.billetes100 * 100 },
-        { denominacion: 50, cantidad: denominaciones.billetes50, subtotal: denominaciones.billetes50 * 50 },
-        { denominacion: 20, cantidad: denominaciones.billetes20, subtotal: denominaciones.billetes20 * 20 },
-        { denominacion: 10, cantidad: denominaciones.billetes10, subtotal: denominaciones.billetes10 * 10 },
-        { denominacion: 5, cantidad: denominaciones.monedas5, subtotal: denominaciones.monedas5 * 5 },
-        { denominacion: 2, cantidad: denominaciones.monedas2, subtotal: denominaciones.monedas2 * 2 },
-        { denominacion: 1, cantidad: denominaciones.monedas1, subtotal: denominaciones.monedas1 * 1 },
-        { denominacion: 0.50, cantidad: denominaciones.monedas050, subtotal: denominaciones.monedas050 * 0.50 },
-        { denominacion: 0.20, cantidad: denominaciones.monedas020, subtotal: denominaciones.monedas020 * 0.20 },
-        { denominacion: 0.10, cantidad: denominaciones.monedas010, subtotal: denominaciones.monedas010 * 0.10 },
-      ].filter(d => d.cantidad > 0) // Solo enviamos los que tienen cantidad > 0
+        { denominacion: 200, cantidad: denominaciones.billetes200, subtotal: Number(((denominaciones.billetes200 * 20000) / 100).toFixed(2)) },
+        { denominacion: 100, cantidad: denominaciones.billetes100, subtotal: Number(((denominaciones.billetes100 * 10000) / 100).toFixed(2)) },
+        { denominacion: 50, cantidad: denominaciones.billetes50, subtotal: Number(((denominaciones.billetes50 * 5000) / 100).toFixed(2)) },
+        { denominacion: 20, cantidad: denominaciones.billetes20, subtotal: Number(((denominaciones.billetes20 * 2000) / 100).toFixed(2)) },
+        { denominacion: 10, cantidad: denominaciones.billetes10, subtotal: Number(((denominaciones.billetes10 * 1000) / 100).toFixed(2)) },
+        { denominacion: 5, cantidad: denominaciones.monedas5, subtotal: Number(((denominaciones.monedas5 * 500) / 100).toFixed(2)) },
+        { denominacion: 2, cantidad: denominaciones.monedas2, subtotal: Number(((denominaciones.monedas2 * 200) / 100).toFixed(2)) },
+        { denominacion: 1, cantidad: denominaciones.monedas1, subtotal: Number(((denominaciones.monedas1 * 100) / 100).toFixed(2)) },
+        { denominacion: 0.50, cantidad: denominaciones.monedas050, subtotal: Number(((denominaciones.monedas050 * 50) / 100).toFixed(2)) },
+        { denominacion: 0.20, cantidad: denominaciones.monedas020, subtotal: Number(((denominaciones.monedas020 * 20) / 100).toFixed(2)) },
+        { denominacion: 0.10, cantidad: denominaciones.monedas010, subtotal: Number(((denominaciones.monedas010 * 10) / 100).toFixed(2)) },
+      ].filter(d => d.cantidad > 0)
 
-      const { data, error } = await supabase.rpc('sp_aperturar_caja', {
-        p_token: token,
-        p_saldo_inicial_efectivo: totalArqueo,
-        p_diferencia: discrepancia,
-        p_detalles: detalles,
-        p_codigo_supervisor: codigoSupervisor || null
+      const data = await cajaService.aperturarCaja({
+        token,
+        saldoInicial: totalArqueo,
+        diferencia: discrepancia,
+        detalles,
+        codigoSupervisor: codigoSupervisor || null,
+        idSucursal: sessionBranchId,
       })
 
-      if (error) throw error
-
       if (data.exito) {
-        // Redirigir al dashboard u otra pantalla al éxito
-        navigate('/dashboard')
+        navigate('/caja/cajas')
       } else {
         setErrorMsg(data.mensaje)
       }
@@ -141,6 +148,29 @@ const AperturaCaja = () => {
     } finally {
       setCargando(false)
     }
+  }
+
+  if (cajaPendiente) {
+    return (
+      <CardGenerico className="border-warning shadow-sm text-center p-5 mb-4">
+        <CCardBody>
+          <div className="mb-3 text-warning">
+            <CIcon icon={cilLockLocked} size="3xl" />
+          </div>
+          <h3 className="text-danger fw-bold mb-2">Caja Pendiente de Cierre de Fecha Anterior</h3>
+          <p className="text-muted fs-6 mx-auto mb-4" style={{ maxWidth: '600px' }}>
+            No se permite aperturar una nueva caja porque tienes un turno abierto de fecha{' '}
+            <strong>{cajaPendiente.fecha_apertura ? new Date(cajaPendiente.fecha_apertura).toLocaleDateString() : 'anterior'}</strong> en esta sucursal.
+            <br />
+            Por estricta regla contable y de seguridad, debes realizar el arqueo y cierre del turno anterior antes de iniciar la jornada de hoy.
+          </p>
+          <CButton color="danger" size="lg" className="fw-bold px-4 py-2 text-white shadow-sm" onClick={() => navigate('/caja/cajas')}>
+            <CIcon icon={cilLockLocked} className="me-2" />
+            Ir a Gestión de Caja para Cerrar Turno Anterior
+          </CButton>
+        </CCardBody>
+      </CardGenerico>
+    )
   }
 
   if (cajaYaAbierta) {

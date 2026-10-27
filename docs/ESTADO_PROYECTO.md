@@ -1,6 +1,6 @@
 # Estado del Proyecto — Panel Administrativo (Remesas & Agente Bancario)
 
-**Última actualización:** 2026-10-24  
+**Última actualización:** 2026-10-27  
 **Entorno:** React 19 + CoreUI 5 + Vite 8 | PostgreSQL (Supabase)
 
 ---
@@ -22,7 +22,7 @@ El proyecto es un Panel Administrativo SPA diseñado para operar dos líneas de 
 | **Remesas — Recepción** | **Operativo** | 95% | Formulario de registro con comisiones, soporte multimoneda (PEN/USD), fracciones, asignación de canal de entrega e impresión de tickets. |
 | **Remesas — Entrega / Pago** | **Operativo** | 100% | Bandeja de remesas pendientes, liquidación en efectivo, modalidad *"Pago Desde Asociado"* y nueva modalidad *"Pago Desde Agente"* (débito de cuenta de agente corresponsal, tipo 42, selección por doble clic, validación de turno activo y anti-duplicados). |
 | **Remesas — Historial** | **Pendiente** | 10% | La vista `/remesas/historial` apunta a marcador de posición (`Blank`). |
-| **Control de Caja Diaria** | **En desarrollo** | 75% | Layout de arqueo listo; integración post-login implementada para derivar automáticamente al cajero según el estado de su caja física. |
+| **Control de Caja Diaria** | **Operativo** | 100% | Apertura con denominaciones, blindaje estricto de fecha actual (`CURRENT_DATE`), bloqueo dedicado por caja pendiente anterior con pantalla única, Arqueo Ciego al Cierre directo, redirección post-cierre a apertura de hoy, y traslados sincronizados entre sucursales y agentes. |
 | **Cuentas Empresa (Asociados)** | **Operativo** | 100% | Catálogo y asignaciones operativos. Submódulo de Operaciones/Movimientos diarios 24/7 (`/cuentas/operaciones`) implementado con visor, offcanvas, ticket térmico y reversión de saldo. |
 | **Agentes Bancarios** | **Operativo (Multi-Tenant)** | 100% | Catálogo administrativo ([`AgentesBancariosAdmin.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/admin/AgentesBancariosAdmin.jsx)) 100% aislado por empresa de la sesión, unicidad compuesta por `(id_empresa, id_banco, numero_cuenta)`, soporte de agentes sin sucursal asignada (inventario), y consola de ventanilla ([`OperacionesAgentes.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/agentes/OperacionesAgentes.jsx)) corregida y blindada. |
 | **Administración & Catálogos** | **Operativo** | 95% | Empresas, sucursales, empleados, bancos, billeteras, tipos de transacción, conceptos de caja y plantilla de tickets. |
@@ -30,6 +30,34 @@ El proyecto es un Panel Administrativo SPA diseñado para operar dos líneas de 
 | **Recursos Humanos (RH)** | **Pendiente UI**| 25% | Tablas y lógica de marcaciones y pagos existen en `schema_RH.sql`. Las vistas de usuario (`/rh/*`) son marcadores (`Blank`). |
 | **Reportes y Auditoría** | **Pendiente** | 15% | Rutas registradas hacia `Blank`. La auditoría opera a nivel de base de datos vía triggers y tabla `auditoria_sesiones`. |
 | **Mensajería y Códigos de Autorización** | **En desarrollo** | 20% | Especificación y reglas acordadas (RN-PIN-01 a RN-PIN-05); en desarrollo script SQL de base de datos, servicio y componentes de UI (Dropdown en Header y panel de supervisor). |
+
+---
+
+## 3. Últimas Tareas Completadas
+
+1. **Blindaje Estricto de Fecha y Bloqueo Dedicado por Caja de Fecha Anterior (RN-CAJ-05, RN-CAJ-06):**
+   - **Prohibición de Movimientos Extemporáneos:** Blindaje en PostgreSQL ([`crud_caja.sql`](file:///d:/Proys/coreui-admin-template-antigravity/src/database/crud_caja.sql)) en `sp_registrar_movimiento_caja`, `sp_registrar_traslado_efectivo_sucursales` y `sp_registrar_traslado_efectivo_agente` validando que `fecha_apertura::date = CURRENT_DATE`. Se rechaza todo registro en cajas con fecha anterior o posterior.
+   - **Bloqueo Dedicado en Pantalla de Gestión de Caja ([`GestionCaja.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/caja/GestionCaja.jsx)):** Si se detecta una caja abierta del día anterior (`es_caja_hoy === false`), la interfaz oculta los controles operativos (ingresos, egresos, traslados y libro diario) y muestra una tarjeta de bloqueo dedicada con resumen de saldos y acción única: *"Realizar Arqueo y Cerrar Caja Anterior"*.
+   - **Bloqueo en Formulario de Apertura ([`AperturaCaja.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/caja/AperturaCaja.jsx)):** Se valida `verificarEstadoCaja` para que ante `PENDIENTE_CIERRE` impida completar una nueva apertura y muestre el acceso directo al cierre del turno previo. Además, `sp_aperturar_caja` en BD rechaza aperturas si existe una caja previa de días anteriores sin cerrar.
+   - **Flujo Post-Cierre en [`ModalCierreCaja.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/caja/ModalCierreCaja.jsx):** Cierre directo mediante Arqueo Ciego sin exigir PIN de supervisor. Al finalizar la visualización del resumen de cierre, el modal redirige de forma automática a `/caja/apertura` para iniciar el turno de la jornada actual.
+
+1. **Aislamiento Estricto de Cajas por Sucursal y Modo Auditoría (RN-CAJA-07, RN-CAJA-08):**
+   - **Corrección de Cruce Multisede:** Se corrigieron los procedimientos `sp_obtener_resumen_caja_activa`, `sp_aperturar_caja`, `sp_registrar_movimiento_caja`, `sp_cerrar_caja` y `fn_verificar_caja_abierta` en [`crud_caja.sql`](file:///d:/Proys/coreui-admin-template-antigravity/src/database/crud_caja.sql) para filtrar estrictamente por `id_sucursal = v_sucursal`, eliminando la herencia errónea de movimientos entre sedes.
+   - **Cajas Independientes por Sucursal:** Un usuario asignado a múltiples sucursales puede tener cajas abiertas independientes en cada una de ellas, manteniendo saldos y libros diarios 100% aislados.
+   - **Vista Limpia sin Caja Abierta:** Si el operador entra a una sucursal sin caja abierta hoy, el frontend ([`GestionCaja.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/caja/GestionCaja.jsx)) despliega la tarjeta de apertura local para esa sede específica sin mostrar movimientos de otras agencias.
+   - **Selector de Auditoría para Administrador y Supervisor:** Implementación de `sp_listar_cajas_activas_sucursal` y barra de auditoría superior para auditar en tiempo real cualquier caja abierta en la sucursal activa con modo protegido contra registros accidentales.
+
+2. **Traslado de Efectivo entre Sucursales (MOD-07 / Caja Diaria):**
+   - **Procedimiento `sp_registrar_traslado_efectivo_sucursales`:** Generación simultánea y atómica del movimiento de EGRESO en la caja de la sucursal origen (`id_concepto = 7`) y del movimiento de INGRESO en la caja abierta de la sucursal destino (`id_concepto = 22`).
+   - **Enlace Bidireccional y Anulación en Cadena:** Se incorporó el campo `id_movimiento_vinculado` en `movimientos_caja`. Si cualquiera de los dos movimientos es anulado mediante `sp_anular_movimiento_caja`, el sistema anula automáticamente su movimiento hermano, restableciendo los saldos en ambas cajas de forma inmediata y manteniendo la trazabilidad e inmutabilidad (`RN-AUD-02`).
+   - **Formulario Interactivo ([`PanelMovimientosCaja.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/caja/PanelMovimientosCaja.jsx)):** Detección automática del concepto de traslado, despliegue del selector de sucursales destino activas (excluyendo la propia sucursal), campo de responsable obligatorio, y campo opcional de descripción con concatenación automática del detalle de traslado.
+   - **Permiso de Sobregiro Operativo:** Se permite que el monto a trasladar supere el saldo físico en caja de origen para no frenar la logística de ventanilla entre agencias.
+
+2. **Implementación de Cierre de Caja, Arqueo Ciego y Blindaje Numérico (MOD-06, MOD-07, MOD-08):**
+   - **Arqueo Ciego y Cierre de Turno (`ModalCierreCaja.jsx` y `sp_cerrar_caja`):** Interfaz modal interactiva en ventanilla que permite al cajero ingresar el conteo físico de billetes y monedas sin revelar el saldo del sistema. Permite el cierre con diferencias (faltante o sobrante) registrando la justificación para auditoría, sellando `saldo_final_efectivo`, cambiando el estado a `'CERRADA'` y caducando automáticamente cualquier PIN temporal activo vía `sp_expirar_pins_turno`.
+   - **Control de Cajas Huérfanas de Fecha Anterior:** Detección en [`GestionCaja.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/caja/GestionCaja.jsx) mediante `es_caja_hoy` devuelto por `sp_obtener_resumen_caja_activa`, desplegando un banner de advertencia para forzar el arqueo y cierre del turno anterior antes de operar la jornada actual.
+   - **Cálculo Exacto en Centavos Enteros:** Se blindó tanto la apertura ([`AperturaCaja.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/caja/AperturaCaja.jsx)) como el cierre para calcular subtotales y totales en centavos enteros (`RN-FIN-01`), evitando imprecisiones de punto flotante en JavaScript.
+   - **Desacoplamiento Arquitectónico en [`cajaService.js`](file:///d:/Proys/coreui-admin-template-antigravity/src/services/cajaService.js):** Centralización de `aperturarCaja`, `cerrarCaja`, `obtenerUltimoSaldoCaja`, `verificarCajaAbierta` y `anularMovimiento` con captura de motivo de auditoría (`RN-AUD-02`).
 
 ---
 
@@ -124,19 +152,20 @@ El proyecto es un Panel Administrativo SPA diseñado para operar dos líneas de 
    - Integración de SPs `sp_pagar_remesa_asociado` y `sp_pagar_remesa_asociado_fraccion` con validación anti-duplicados de número de operación.
    - Emisión de doble ticket: Ticket de Entrega (Cliente) y Ticket Control Interno (Firma y huella).
 
-3. **Módulo de Inicio de Turno (Apertura de Caja):**
-   - Diseño del formulario de arqueo de caja física ([`AperturaCaja.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/caja/AperturaCaja.jsx)) con desglose por denominaciones (billetes de 200, 100, 50, 20, 10 y monedas de 5, 2, 1, 0.50, 0.20, 0.10).
-   - Manejo de estado local dinámico y cálculo del saldo total en tiempo real sin desfases.
-   - Funciones SQL de arrastre de saldos del turno anterior (`fn_obtener_ultimo_saldo_cuenta`, `fn_obtener_ultimo_saldo_agente`).
+3. **Módulo de Control de Caja Diaria y Traslados (Operativo al 100%):**
+   - **Apertura de Caja y Arqueo Físico:** Formulario de arqueo físico ([`AperturaCaja.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/caja/AperturaCaja.jsx)) con desglose por billetes y monedas, cálculo en centavos enteros y validación de PIN de supervisor ante descuadre inicial.
+   - **Arqueo Ciego y Cierre de Turno:** [`ModalCierreCaja.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/caja/ModalCierreCaja.jsx) implementando conteo a ciegas sin mostrar el saldo teórico del sistema, cierre con diferencias permitido para auditoría, sellado de saldos y caducidad automática de autorizaciones temporales.
+   - **Aislamiento Estricto por Sucursal y Auditoría Supervisor:** Aislamiento total de saldos y movimientos por `(id_empleado, id_sucursal, id_empresa)`. Barra selectora para Administradores y Supervisores en [`GestionCaja.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/caja/GestionCaja.jsx) (`sp_listar_cajas_activas_sucursal`) para auditar en tiempo real a otros cajeros de la sede sin vulnerar la custodia de la caja personal.
+   - **Traslado de Efectivo entre Sucursales:** Procedimiento `sp_registrar_traslado_efectivo_sucursales` para salida en sucursal origen e ingreso inmediato en sucursal destino de forma atómica y anulación en cadena bidireccional.
+   - **Traslado de Efectivo a Agente Bancario:** Procedimiento `sp_registrar_traslado_efectivo_agente` y `sp_listar_agentes_por_sucursal`. Select de sucursales activas (incluyendo origen), select de agente destino dependiente con validación obligatoria de turno abierto, campo Responsable deshabilitado y asignado automáticamente al cajero emisor, observaciones concatenadas y anulación en cadena con descuento directo en el agente.
 
 ---
 
 ## 4. Tarea Prioritaria Inmediata
 
-- **Fase 4 del Módulo de Apertura de Caja:**
-  - Conectar el formulario de [`AperturaCaja.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/caja/AperturaCaja.jsx) con la base de datos Supabase mediante [`cajaService.js`](file:///d:/Proys/coreui-admin-template-antigravity/src/services/cajaService.js) llamando a `sp_aperturar_caja`.
-  - Integrar la solicitud y validación de PIN/Código de supervisor si el arqueo presenta descuadre (`p_diferencia != 0.00`).
-  - Mostrar feedback visual (Toast/Alerta) y redireccionar al Dashboard o panel de caja tras la apertura exitosa.
+- **Continuación del Módulo de Caja / Pruebas Transaccionales:**
+  - Validación de los flujos de traslados a agentes bancarios y sucursales en entorno de pruebas.
+  - Continuar con las siguientes funcionalidades operativas de caja y reportería transaccional.
 
 ---
 

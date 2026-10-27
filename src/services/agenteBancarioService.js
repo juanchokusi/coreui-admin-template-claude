@@ -55,6 +55,22 @@ export const agenteBancarioService = {
   },
 
   /**
+   * Obtiene la lista de agentes asignados a una sucursal específica con su estado de turno.
+   */
+  listarAgentesPorSucursal: async (token, idSucursal) => {
+    const { data, error } = await supabase.rpc('sp_listar_agentes_por_sucursal', {
+      p_token: token,
+      p_id_sucursal: Number(idSucursal),
+    })
+
+    if (error) {
+      throw new Error(error.message || 'Error al listar los agentes de la sucursal.')
+    }
+
+    return data || []
+  },
+
+  /**
    * Apertura un nuevo turno de agente con saldos iniciales de cuenta y efectivo.
    */
   aperturarTurnoAgente: async (token, idAgente, saldoCuentaInicial, saldoEfectivoInicial) => {

@@ -324,7 +324,8 @@ BEGIN
         c.naturaleza::VARCHAR, 
         c.activo
     FROM conceptos c
-    ORDER BY c.nombre ASC;
+    WHERE c.activo = true
+    ORDER BY c.naturaleza, c.nombre ASC;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 

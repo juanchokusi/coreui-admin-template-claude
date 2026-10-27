@@ -80,10 +80,11 @@ El panel implementa un diseño adaptativo basado en la estructura de Sidebar (na
 ## 2. Documentación funcional
 
 - Utiliza archivos Markdown dentro de `docs/`.
-- Mantén actualizado `ESTADO_PROYECTO.md` con el avance real.
-- Mantén actualizado `MODULOS.md` con los módulos y su estado.
-- Registra las reglas generales en `REGLAS_NEGOCIO.md`.
-- Crea o actualiza `docs/modulos/nombre-del-modulo.md` para cada módulo trabajado.
+- Mantén actualizado `ESTADO_PROYECTO.md` con el avance real, regitra cada avance de forma incremental y actualiza el archivo con fecha y hora de cada adición.
+- Mantén actualizado `MODULOS.md` con los módulos y su estado, regitra cada avance de forma incremental y actualiza el archivo con fecha y hora de cada adición.
+- Registra las reglas generales en `REGLAS_NEGOCIO.md`, regitra cada avance de forma incremental y actualiza el archivo con fecha y hora de cada adición.
+- Crea o actualiza `docs/modulos/nombre-del-modulo.md` para cada módulo trabajado, DE FORMA INCREMENTAL (una por una) y actualiza el archivo con fecha y hora de cada adición.
+- Regsitra las tareas pendientes en 'PENDIENTES.md', DE FORMA INCREMENTAL (una por una) y actualiza el archivo con fecha y hora de cada adición.
 - No inventes requisitos ni presentes decisiones pendientes como definitivas.
 
 ## 3. Antes de programar
@@ -106,8 +107,9 @@ El panel implementa un diseño adaptativo basado en la estructura de Sidebar (na
 - Ejecuta las pruebas que sean posibles.
 - Indica qué se implementó y qué falta verificar.
 - Actualiza los archivos Markdown afectados.
-- Enumera los archivos de código y documentación modificados.
+- Enumera los archivos de código y documentación modificados(incluye fecha y hora).
 - Registra errores, dudas y tareas pendientes.
+- si modificas archivos .sql, muestra solo el procedimeinto afectado para poder ejecutarlo en supabase e incluye el comando adecuado para eliminar y/o actualizar el procedimeinto.
 
 ## 6. Continuidad del proyecto
 
@@ -126,6 +128,6 @@ El panel implementa un diseño adaptativo basado en la estructura de Sidebar (na
 7. Compara el plan de implementación con lo que realmente se desarrolló e indica las diferencias relevantes.
 8. Incluye las pruebas realizadas y sus resultados; no afirmes que una prueba pasó si no se ejecutó.
 9. Identifica las limitaciones, dudas y tareas pendientes.
-10. Actualiza el documento Markdown del módulo y los índices relacionados, evitando duplicar información.
+10. Actualiza el documento Markdown del módulo y los índices relacionados, evitando duplicar información, incluye la fecha.
 
 No inventes decisiones ni casuísticas. Si una regla no está definida, consúltamela. Prioriza explicar cómo funciona el módulo y por qué se resolvió de esa manera, para que podamos mantenerlo o ampliarlo en el futuro.

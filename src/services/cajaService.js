@@ -2,10 +2,84 @@ import { supabase } from './supabase'
 
 export const cajaService = {
   /**
-   * Obtiene el resumen de la caja activa y sus saldos.
+   * Obtiene el resumen de la caja activa y sus saldos en la sucursal activa.
    */
-  obtenerResumenCajaActiva: async (token) => {
-    const { data, error } = await supabase.rpc('sp_obtener_resumen_caja_activa', { p_token: token })
+  obtenerResumenCajaActiva: async (token, idCaja = null, idSucursal = null) => {
+    const { data, error } = await supabase.rpc('sp_obtener_resumen_caja_activa', {
+      p_token: token,
+      p_id_caja: idCaja ? Number(idCaja) : null,
+      p_id_sucursal: idSucursal ? Number(idSucursal) : null,
+    })
+    if (error) throw error
+    return data
+  },
+
+  /**
+   * Verifica si el empleado ya cuenta con una caja abierta en la sucursal activa.
+   */
+  verificarCajaAbierta: async (token, idSucursal = null) => {
+    const { data, error } = await supabase.rpc('fn_verificar_caja_abierta', {
+      p_token: token,
+      p_id_sucursal: idSucursal ? Number(idSucursal) : null,
+    })
+    if (error) throw error
+    return data
+  },
+
+  /**
+   * Obtiene el saldo final del último turno de caja cerrado en la sucursal activa.
+   */
+  obtenerUltimoSaldoCaja: async (token, idSucursal = null) => {
+    const { data, error } = await supabase.rpc('fn_obtener_ultimo_saldo_caja', {
+      p_token: token,
+      p_id_sucursal: idSucursal ? Number(idSucursal) : null,
+    })
+    if (error) throw error
+    return data != null ? Number(data) : 0
+  },
+
+  /**
+   * Realiza la apertura de turno con arqueo físico por denominaciones en la sucursal activa.
+   */
+  aperturarCaja: async ({
+    token,
+    saldoInicial,
+    diferencia,
+    detalles,
+    codigoSupervisor,
+    idSucursal = null,
+  }) => {
+    const { data, error } = await supabase.rpc('sp_aperturar_caja', {
+      p_token: token,
+      p_saldo_inicial_efectivo: Number(Number(saldoInicial).toFixed(2)),
+      p_diferencia: Number(Number(diferencia).toFixed(2)),
+      p_detalles: detalles,
+      p_codigo_supervisor: codigoSupervisor ? String(codigoSupervisor).trim() : null,
+      p_id_sucursal: idSucursal ? Number(idSucursal) : null,
+    })
+    if (error) throw error
+    return data
+  },
+
+  /**
+   * Realiza el Arqueo Ciego y Cierre de Caja del turno en la sucursal activa.
+   */
+  cerrarCaja: async ({
+    token,
+    montoFisico,
+    detalles,
+    idCaja = null,
+    observaciones = null,
+    idSucursal = null,
+  }) => {
+    const { data, error } = await supabase.rpc('sp_cerrar_caja', {
+      p_token: token,
+      p_monto_fisico_contado: Number(Number(montoFisico).toFixed(2)),
+      p_detalles: detalles,
+      p_id_caja: idCaja ? Number(idCaja) : null,
+      p_observaciones: observaciones ? String(observaciones).trim() : null,
+      p_id_sucursal: idSucursal ? Number(idSucursal) : null,
+    })
     if (error) throw error
     return data
   },
@@ -16,7 +90,7 @@ export const cajaService = {
   obtenerMovimientosCaja: async (token, id_caja) => {
     const { data, error } = await supabase.rpc('sp_obtener_movimientos_caja', {
       p_token: token,
-      p_id_caja: id_caja
+      p_id_caja: Number(id_caja),
     })
     if (error) throw error
     return data
@@ -27,7 +101,7 @@ export const cajaService = {
    */
   obtenerConceptos: async (token) => {
     const { data, error } = await supabase.rpc('sp_obtener_conceptos_caja', {
-      p_token: token
+      p_token: token,
     })
 
     if (error) throw error
@@ -35,25 +109,114 @@ export const cajaService = {
   },
 
   /**
-   * Registra un nuevo ingreso o egreso en la caja.
+   * Registra un nuevo ingreso o egreso en la caja de la sucursal activa.
    */
   registrarMovimiento: async (params) => {
-    // params: { p_token, p_naturaleza, p_monto, p_categoria, p_descripcion, p_responsable }
+    // params: { p_token, p_monto, p_id_concepto, p_descripcion, p_responsable, p_id_sucursal }
     const { data, error } = await supabase.rpc('sp_registrar_movimiento_caja', params)
     if (error) throw error
     return data
   },
 
   /**
-   * Anula un movimiento de caja (genera contra-asiento).
+   * Registra un traslado de efectivo entre sucursales (egreso origen + ingreso destino).
    */
-  anularMovimiento: async (token, id_movimiento) => {
-    const { data, error } = await supabase.rpc('sp_anular_movimiento_caja', {
+  registrarTrasladoEfectivo: async ({
+    token,
+    idSucursalDestino,
+    monto,
+    responsable,
+    descripcion,
+    idConceptoEgreso = 7,
+    idConceptoIngreso = 22,
+  }) => {
+    const { data, error } = await supabase.rpc('sp_registrar_traslado_efectivo_sucursales', {
       p_token: token,
-      p_id_movimiento: id_movimiento,
+      p_id_sucursal_destino: Number(idSucursalDestino),
+      p_monto: Number(Number(monto).toFixed(2)),
+      p_responsable: String(responsable).trim(),
+      p_descripcion: descripcion ? String(descripcion).trim() : null,
+      p_id_concepto_egreso: Number(idConceptoEgreso),
+      p_id_concepto_ingreso: Number(idConceptoIngreso),
     })
     if (error) throw error
     return data
+  },
+
+  /**
+   * Registra un traslado de efectivo desde caja hacia un agente bancario (egreso en caja + ingreso en agente).
+   */
+  registrarTrasladoEfectivoAgente: async ({
+    token,
+    idSucursalDestino,
+    idAgenteDestino,
+    monto,
+    observaciones,
+    idConcepto = 21,
+    idTipoTransaccion = 43,
+  }) => {
+    const { data, error } = await supabase.rpc('sp_registrar_traslado_efectivo_agente', {
+      p_token: token,
+      p_id_sucursal_destino: Number(idSucursalDestino),
+      p_id_agente_destino: Number(idAgenteDestino),
+      p_monto: Number(Number(monto).toFixed(2)),
+      p_observaciones: observaciones ? String(observaciones).trim() : null,
+      p_id_concepto: Number(idConcepto),
+      p_id_tipo_transaccion: Number(idTipoTransaccion),
+    })
+    if (error) throw error
+    return data
+  },
+
+  /**
+   * Anula un movimiento ordinario de caja registrando el motivo de auditoría.
+   */
+  anularMovimiento: async (token, id_movimiento, motivo = null) => {
+    const { data, error } = await supabase.rpc('sp_anular_movimiento_caja', {
+      p_token: token,
+      p_id_movimiento: Number(id_movimiento),
+      p_motivo: motivo ? String(motivo).trim() : null,
+    })
+    if (error) throw error
+    return data
+  },
+
+  /**
+   * Anula un traslado de efectivo entre sucursales (origen y destino en cadena).
+   */
+  anularTrasladoSucursales: async (token, id_movimiento, motivo = null) => {
+    const { data, error } = await supabase.rpc('sp_anular_traslado_efectivo_sucursales', {
+      p_token: token,
+      p_id_movimiento: Number(id_movimiento),
+      p_motivo: motivo ? String(motivo).trim() : null,
+    })
+    if (error) throw error
+    return data
+  },
+
+  /**
+   * Anula un traslado de efectivo hacia un agente bancario (revierte y descuenta del agente).
+   */
+  anularTrasladoAgente: async (token, id_movimiento, motivo = null) => {
+    const { data, error } = await supabase.rpc('sp_anular_traslado_efectivo_agente', {
+      p_token: token,
+      p_id_movimiento: Number(id_movimiento),
+      p_motivo: motivo ? String(motivo).trim() : null,
+    })
+    if (error) throw error
+    return data
+  },
+
+  /**
+   * Lista las cajas activas en una sucursal para auditoría (Admin / Supervisor).
+   */
+  listarCajasActivasSucursal: async (token, idSucursal = null) => {
+    const { data, error } = await supabase.rpc('sp_listar_cajas_activas_sucursal', {
+      p_token: token,
+      p_id_sucursal: idSucursal ? Number(idSucursal) : null,
+    })
+    if (error) throw error
+    return data?.cajas || []
   },
 
   /**
@@ -75,6 +238,7 @@ export const cajaService = {
     try {
       const { data: tieneCaja, error } = await supabase.rpc('fn_verificar_caja_abierta', {
         p_token: token,
+        p_id_sucursal: id_sucursal ? Number(id_sucursal) : null,
       })
       if (!error) {
         return {

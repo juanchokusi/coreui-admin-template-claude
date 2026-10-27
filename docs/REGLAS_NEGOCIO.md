@@ -76,13 +76,32 @@ Este documento compila las directrices, restricciones lógicas y reglas financie
 - Cada empleado debe abrir **una caja por turno y día** asociada a su sucursal de trabajo antes de poder operar en ventanilla en efectivo.
 - Una vez cerrada la caja, queda bloqueada para nuevos movimientos.
 
-### RN-CAJ-02: Arqueo por Denominaciones
+### RN-CAJ-02: Arqueo por Denominaciones y Precisión Exacta
 - La apertura de caja exige el conteo físico (arqueo) detallado de billetes (200, 100, 50, 20, 10) y monedas (5, 2, 1, 0.50, 0.20, 0.10).
+- Todos los cálculos se efectúan en centavos enteros para garantizar precisión exacta de 2 decimales (`RN-FIN-01`).
 - El sistema compara el total arqueado contra el saldo final del turno anterior.
 
-### RN-CAJ-03: Autorización de Descuadre por Supervisor
-- Si en la apertura o cierre existe una discrepancia (`diferencia != 0.00`), la operación queda registrada para auditoría.
-- Para proceder con un arqueo que presente diferencia, el sistema requiere la introducción de un **Código o PIN de Supervisor** (parámetro `p_codigo_supervisor`), impidiendo la apertura no autorizada.
+### RN-CAJ-03: Autorización de Descuadre por Supervisor en Apertura
+- Si en la apertura existe una discrepancia (`diferencia != 0.00`), la operación queda registrada para auditoría.
+- Para aperturar con diferencia respecto al cierre anterior, el sistema requiere la introducción y consumo de un **Código o PIN de Supervisor** (parámetro `p_codigo_supervisor`), impidiendo la apertura no autorizada.
+
+### RN-CAJ-04: Arqueo Ciego y Cierre de Turno
+- El cierre de caja se efectúa bajo el principio de **Arqueo Ciego**: el cajero cuenta billetes y monedas sin que la interfaz revele el saldo teórico del sistema.
+- **Sin Bloqueo por Descuadre:** No se exige PIN de supervisor para cerrar con diferencia. Se permite el cierre registrando el faltante o sobrante junto con las observaciones del cajero para auditoría.
+- Al cerrar la caja (`sp_cerrar_caja`), los códigos de autorización temporales activos del turno se marcan como `EXPIRADO`.
+
+### RN-CAJ-05: Control de Cajas Huérfanas de Días Anteriores y Bloqueo Dedicado
+- Si el empleado tiene una caja abierta de días anteriores (`PENDIENTE_CIERRE`):
+  1. El sistema advierte de forma explícita que existe una caja abierta del día anterior.
+  2. Se bloquea completamente el módulo de Caja (`/caja/cajas` y `/caja/apertura`), ocultando e inhabilitando los controles operativos (ingresos, egresos, traslados y libro diario de movimientos).
+  3. La única acción permitida en el módulo es *"Realizar Arqueo y Cerrar Caja Anterior"*.
+  4. El cierre se realiza de forma directa mediante Arqueo Ciego sin exigir PIN de supervisor, sellando la fecha y hora de cierre real para trazabilidad.
+  5. Una vez concluido el cierre y presentado el resumen, el sistema redirige automáticamente al operador a `/caja/apertura` para habilitar el inicio de su jornada de hoy.
+
+### RN-CAJ-06: Prohibición Estricta de Movimientos con Fecha Anterior o Posterior
+- Por ningún motivo se permite registrar movimientos (ingresos, egresos o traslados de efectivo) en una caja con fecha distinta al día de hoy (`cajas.fecha_apertura::date != CURRENT_DATE`).
+- Blindaje transaccional a nivel de procedimientos almacenados en PostgreSQL: `sp_registrar_movimiento_caja`, `sp_registrar_traslado_efectivo_sucursales` y `sp_registrar_traslado_efectivo_agente`.
+- Si se detecta un intento de registro extemporáneo, el motor de base de datos revierte la operación y retorna un error descriptivo exigiendo el cierre respectivo del turno.
 
 ---
 

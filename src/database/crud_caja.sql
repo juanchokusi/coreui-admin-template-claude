@@ -17,7 +17,8 @@ CREATE OR REPLACE FUNCTION sp_aperturar_caja(
     p_saldo_inicial_efectivo NUMERIC(12,2),
     p_diferencia NUMERIC(12,2),
     p_detalles JSONB, -- Ejemplo: [{"denominacion": 200, "cantidad": 1, "subtotal": 200}, ...]
-    p_codigo_supervisor VARCHAR DEFAULT NULL
+    p_codigo_supervisor VARCHAR DEFAULT NULL,
+    p_id_sucursal BIGINT DEFAULT NULL
 ) RETURNS JSON AS $function$
 DECLARE
     v_empleado BIGINT;
@@ -26,21 +27,33 @@ DECLARE
     v_id_caja BIGINT;
     v_id_arqueo BIGINT;
     v_estado_caja VARCHAR;
+    v_fecha_caja TIMESTAMP WITH TIME ZONE;
     v_detalle JSONB;
 BEGIN
     -- 1. Validar sesión
     SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal FROM fn_validar_token(p_token) f;
     SELECT e.id_empresa INTO v_empresa FROM empleados e WHERE e.id_empleado = v_empleado;
 
-    -- 2. Validar que no tenga ya una caja abierta
-    SELECT estado INTO v_estado_caja 
+    IF p_id_sucursal IS NOT NULL THEN
+        v_sucursal := p_id_sucursal;
+    END IF;
+
+    -- 2. Validar que no tenga ya una caja abierta en esta sucursal específica
+    SELECT estado, fecha_apertura INTO v_estado_caja, v_fecha_caja 
     FROM cajas 
     WHERE id_empleado = v_empleado 
+      AND id_sucursal = v_sucursal
+      AND id_empresa = v_empresa
       AND estado = 'ABIERTA' 
+    ORDER BY fecha_apertura DESC
     LIMIT 1;
 
     IF FOUND THEN
-        RETURN json_build_object('exito', false, 'mensaje', 'Ya tienes una caja abierta actualmente.');
+        IF v_fecha_caja::date < CURRENT_DATE THEN
+            RETURN json_build_object('exito', false, 'mensaje', 'Tiene una caja abierta pendiente de cierre de una fecha anterior. Debe realizar el cierre antes de aperturar un nuevo turno.');
+        ELSE
+            RETURN json_build_object('exito', false, 'mensaje', 'Ya tienes una caja abierta en esta sucursal hoy.');
+        END IF;
     END IF;
 
     -- 2.5 Validar Código de Supervisor si hay descuadre
@@ -101,19 +114,24 @@ BEGIN
         END LOOP;
     END IF;
 
-    RETURN json_build_object('exito', true, 'mensaje', 'Caja aperturada exitosamente.', 'id_caja', v_id_caja);
+    RETURN json_build_object('exito', true, 'mensaje', 'Caja aperturada exitosamente en esta sucursal.', 'id_caja', v_id_caja);
 EXCEPTION WHEN OTHERS THEN
     RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
 END;
 $function$ LANGUAGE plpgsql SECURITY DEFINER;
 
+GRANT EXECUTE ON FUNCTION sp_aperturar_caja(UUID, NUMERIC, NUMERIC, JSONB, VARCHAR, BIGINT) TO anon, authenticated;
+
 -- ============================================================================
 -- fn_obtener_ultimo_saldo_caja (Fuente: funciones_remesas.sql)
 -- ============================================================================
 -- ============================================================================
--- Función para obtener el saldo anterior de la Caja
+-- Función para obtener el saldo anterior de la Caja en la sucursal activa
 -- ============================================================================
-CREATE OR REPLACE FUNCTION fn_obtener_ultimo_saldo_caja(p_token UUID)
+CREATE OR REPLACE FUNCTION fn_obtener_ultimo_saldo_caja(
+    p_token UUID,
+    p_id_sucursal BIGINT DEFAULT NULL
+)
 RETURNS NUMERIC(12,2) AS $function$
 DECLARE
     v_empleado BIGINT;
@@ -121,6 +139,10 @@ DECLARE
     v_saldo NUMERIC(12,2);
 BEGIN
     SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal FROM fn_validar_token(p_token) f;
+
+    IF p_id_sucursal IS NOT NULL THEN
+        v_sucursal := p_id_sucursal;
+    END IF;
 
     -- Traemos el saldo_final_efectivo de la última caja cerrada por este empleado en esta sucursal
     SELECT saldo_final_efectivo INTO v_saldo
@@ -133,27 +155,73 @@ BEGIN
 END;
 $function$ LANGUAGE plpgsql SECURITY DEFINER;
 
+GRANT EXECUTE ON FUNCTION fn_obtener_ultimo_saldo_caja(UUID, BIGINT) TO anon, authenticated;
+
 -- ============================================================================
 -- sp_obtener_resumen_caja_activa (Fuente: funciones_remesas.sql)
 -- ============================================================================
 -- ============================================================================
 -- sp_obtener_resumen_caja_activa
 -- ============================================================================
-CREATE OR REPLACE FUNCTION sp_obtener_resumen_caja_activa(p_token UUID)
+CREATE OR REPLACE FUNCTION sp_obtener_resumen_caja_activa(
+    p_token UUID,
+    p_id_caja BIGINT DEFAULT NULL,
+    p_id_sucursal BIGINT DEFAULT NULL
+)
 RETURNS JSON AS $function$
 DECLARE
     v_empleado BIGINT;
+    v_sucursal BIGINT;
+    v_empresa BIGINT;
+    v_rol rol_empleado;
     v_caja RECORD;
+    v_nombre_cajero VARCHAR;
+    v_nombre_sucursal VARCHAR;
     v_ingresos NUMERIC(12,2) := 0;
     v_egresos NUMERIC(12,2) := 0;
 BEGIN
-    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal FROM fn_validar_token(p_token) f;
+    SELECT e.id_empresa, e.rol INTO v_empresa, v_rol FROM empleados e WHERE e.id_empleado = v_empleado;
 
-    SELECT * INTO v_caja FROM cajas WHERE id_empleado = v_empleado AND estado = 'ABIERTA' LIMIT 1;
-
-    IF NOT FOUND THEN
-        RETURN json_build_object('exito', false, 'mensaje', 'No hay caja abierta.');
+    IF p_id_sucursal IS NOT NULL THEN
+        v_sucursal := p_id_sucursal;
     END IF;
+
+    IF p_id_caja IS NOT NULL THEN
+        -- Si viene un id_caja específico (ej. auditoría por Admin/Supervisor o cierre de turno puntual)
+        IF v_rol IN ('ADMIN', 'SUPERVISOR') THEN
+            SELECT * INTO v_caja 
+            FROM cajas 
+            WHERE id_caja = p_id_caja AND id_empresa = v_empresa 
+            LIMIT 1;
+        ELSE
+            SELECT * INTO v_caja 
+            FROM cajas 
+            WHERE id_caja = p_id_caja AND id_empleado = v_empleado AND id_empresa = v_empresa
+            LIMIT 1;
+        END IF;
+    ELSE
+        -- Buscar la caja abierta del empleado en la sucursal activa
+        SELECT * INTO v_caja 
+        FROM cajas 
+        WHERE id_empleado = v_empleado 
+          AND id_sucursal = v_sucursal 
+          AND id_empresa = v_empresa 
+          AND estado = 'ABIERTA' 
+        ORDER BY fecha_apertura DESC 
+        LIMIT 1;
+    END IF;
+
+    IF NOT FOUND OR v_caja.id_caja IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'No hay caja abierta en esta sucursal.');
+    END IF;
+
+    -- Obtener nombre del cajero titular y nombre de la sucursal
+    SELECT (e.nombres || ' ' || e.apellidos) INTO v_nombre_cajero 
+    FROM empleados e WHERE e.id_empleado = v_caja.id_empleado;
+
+    SELECT s.nombre INTO v_nombre_sucursal 
+    FROM sucursales s WHERE s.id_sucursal = v_caja.id_sucursal;
 
     -- Calcular ingresos y egresos (EFECTIVO) (Sumatoria bruta real)
     SELECT COALESCE(SUM(monto_ingreso), 0) INTO v_ingresos
@@ -167,6 +235,14 @@ BEGIN
     RETURN json_build_object(
         'exito', true,
         'id_caja', v_caja.id_caja,
+        'id_sucursal', v_caja.id_sucursal,
+        'nombre_sucursal', v_nombre_sucursal,
+        'id_empleado', v_caja.id_empleado,
+        'nombre_cajero', v_nombre_cajero,
+        'es_mi_caja', (v_caja.id_empleado = v_empleado),
+        'fecha_apertura', v_caja.fecha_apertura,
+        'es_caja_hoy', (v_caja.fecha_apertura::date = CURRENT_DATE),
+        'estado', v_caja.estado,
         'saldo_inicial', v_caja.saldo_inicial_efectivo,
         'ingresos', v_ingresos,
         'egresos', v_egresos,
@@ -174,6 +250,8 @@ BEGIN
     );
 END;
 $function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION sp_obtener_resumen_caja_activa(UUID, BIGINT, BIGINT) TO anon, authenticated;
 
 -- ============================================================================
 -- sp_registrar_movimiento_caja (Fuente: funciones_remesas.sql)
@@ -186,20 +264,39 @@ CREATE OR REPLACE FUNCTION sp_registrar_movimiento_caja(
     p_monto NUMERIC(12,2),
     p_id_concepto BIGINT,
     p_descripcion TEXT,
-    p_responsable VARCHAR
+    p_responsable VARCHAR,
+    p_id_sucursal BIGINT DEFAULT NULL
 ) RETURNS JSON AS $function$
 DECLARE
     v_empleado BIGINT;
+    v_sucursal BIGINT;
     v_id_caja BIGINT;
+    v_fecha_apertura TIMESTAMP WITH TIME ZONE;
     v_naturaleza VARCHAR;
     v_monto_ingreso NUMERIC(12,2) := NULL;
     v_monto_salida NUMERIC(12,2) := NULL;
 BEGIN
-    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal FROM fn_validar_token(p_token) f;
 
-    SELECT id_caja INTO v_id_caja FROM cajas WHERE id_empleado = v_empleado AND estado = 'ABIERTA' LIMIT 1;
+    IF p_id_sucursal IS NOT NULL THEN
+        v_sucursal := p_id_sucursal;
+    END IF;
+
+    SELECT id_caja, fecha_apertura INTO v_id_caja, v_fecha_apertura 
+    FROM cajas 
+    WHERE id_empleado = v_empleado AND id_sucursal = v_sucursal AND estado = 'ABIERTA' 
+    LIMIT 1;
+
     IF v_id_caja IS NULL THEN
-        RETURN json_build_object('exito', false, 'mensaje', 'Debes aperturar la caja primero.');
+        RETURN json_build_object('exito', false, 'mensaje', 'Debes aperturar la caja en esta sucursal primero.');
+    END IF;
+
+    -- Validar que la caja corresponda estrictamente a la fecha actual (RN-CAJA-10)
+    IF v_fecha_apertura::date != CURRENT_DATE THEN
+        RETURN json_build_object(
+            'exito', false, 
+            'mensaje', 'No se permite registrar movimientos en una caja con fecha distinta al día de hoy. Debe realizar el cierre respectivo.'
+        );
     END IF;
 
     -- Obtener la naturaleza del concepto
@@ -221,35 +318,63 @@ BEGIN
 END;
 $function$ LANGUAGE plpgsql SECURITY DEFINER;
 
+GRANT EXECUTE ON FUNCTION sp_registrar_movimiento_caja(UUID, NUMERIC, BIGINT, TEXT, VARCHAR, BIGINT) TO anon, authenticated;
+
 -- ============================================================================
 -- sp_anular_movimiento_caja (Fuente: funciones_remesas.sql)
 -- ============================================================================
 -- ============================================================================
--- sp_anular_movimiento_caja (Anulación Directa)
+-- sp_anular_movimiento_caja (Anulación Directa con Auditoría)
 -- ============================================================================
 CREATE OR REPLACE FUNCTION sp_anular_movimiento_caja(
     p_token UUID,
-    p_id_movimiento BIGINT
+    p_id_movimiento BIGINT,
+    p_motivo VARCHAR DEFAULT NULL
 ) RETURNS JSON AS $function$
 DECLARE
     v_empleado BIGINT;
+    v_sucursal BIGINT;
+    v_empresa BIGINT;
+    v_rol rol_empleado;
     v_mov RECORD;
-    v_id_caja BIGINT;
 BEGIN
-    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal FROM fn_validar_token(p_token) f;
+    SELECT e.rol, e.id_empresa INTO v_rol, v_empresa FROM empleados e WHERE e.id_empleado = v_empleado;
 
-    SELECT id_caja INTO v_id_caja FROM cajas WHERE id_empleado = v_empleado AND estado = 'ABIERTA' LIMIT 1;
-    IF v_id_caja IS NULL THEN
-        RETURN json_build_object('exito', false, 'mensaje', 'Debes aperturar la caja primero.');
-    END IF;
+    SELECT m.*, c.id_sucursal as caja_sucursal, c.id_empresa as caja_empresa, c.id_empleado as caja_empleado, c.estado as caja_estado
+    INTO v_mov 
+    FROM movimientos_caja m
+    JOIN cajas c ON c.id_caja = m.id_caja
+    WHERE m.id_movimiento_caja = p_id_movimiento;
 
-    SELECT * INTO v_mov FROM movimientos_caja WHERE id_movimiento_caja = p_id_movimiento;
     IF NOT FOUND THEN
         RETURN json_build_object('exito', false, 'mensaje', 'Movimiento no encontrado.');
     END IF;
 
-    IF v_mov.id_caja != v_id_caja THEN
-        RETURN json_build_object('exito', false, 'mensaje', 'El movimiento no pertenece a la caja actual abierta.');
+    IF v_mov.caja_empresa != v_empresa THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'El movimiento no pertenece a tu empresa.');
+    END IF;
+
+    -- Validar que no sea un traslado entre sucursales ni a agente
+    IF v_mov.id_movimiento_vinculado IS NOT NULL THEN
+        RETURN json_build_object(
+            'exito', false, 
+            'mensaje', 'Este registro corresponde a un traslado entre sucursales. Utilice el procedimiento específico sp_anular_traslado_efectivo_sucursales.'
+        );
+    END IF;
+
+    IF v_mov.id_transaccion_agente IS NOT NULL THEN
+        RETURN json_build_object(
+            'exito', false, 
+            'mensaje', 'Este registro corresponde a un traslado a agente bancario. Utilice el procedimiento específico sp_anular_traslado_efectivo_agente.'
+        );
+    END IF;
+
+    -- Si no es ADMIN o SUPERVISOR, solo puede anular movimientos de su propia caja
+    IF v_rol NOT IN ('ADMIN', 'SUPERVISOR') THEN
+        IF v_mov.caja_empleado != v_empleado THEN
+            RETURN json_build_object('exito', false, 'mensaje', 'Solo puedes anular movimientos de tu propia caja.');
+        END IF;
     END IF;
 
     IF DATE(v_mov.created_at) != CURRENT_DATE THEN
@@ -260,14 +385,225 @@ BEGIN
         RETURN json_build_object('exito', false, 'mensaje', 'Este movimiento ya se encuentra anulado.');
     END IF;
 
-    -- Anulación directa cambiando el estado
+    -- Anulación directa cambiando el estado y registrando motivo de auditoría
     UPDATE movimientos_caja 
-    SET estado = 'ANULADO' 
+    SET estado = 'ANULADO',
+        descripcion = CASE 
+            WHEN p_motivo IS NOT NULL AND TRIM(p_motivo) != '' 
+            THEN COALESCE(descripcion, '') || ' [ANULADO: ' || TRIM(p_motivo) || ']'
+            ELSE descripcion
+        END
     WHERE id_movimiento_caja = p_id_movimiento;
 
-    RETURN json_build_object('exito', true, 'mensaje', 'Movimiento anulado correctamente.');
+    RETURN json_build_object('exito', true, 'mensaje', 'Movimiento de caja anulado correctamente.');
 END;
 $function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION sp_anular_movimiento_caja(UUID, BIGINT, VARCHAR) TO anon, authenticated;
+
+-- ============================================================================
+-- sp_anular_traslado_efectivo_sucursales (Traslado Sucursal a Sucursal)
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_anular_traslado_efectivo_sucursales(
+    p_token UUID,
+    p_id_movimiento BIGINT,
+    p_motivo VARCHAR DEFAULT NULL
+)
+RETURNS JSON AS $function$
+DECLARE
+    v_empleado BIGINT;
+    v_sucursal BIGINT;
+    v_empresa BIGINT;
+    v_rol rol_empleado;
+    v_mov RECORD;
+BEGIN
+    SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal FROM fn_validar_token(p_token) f;
+    SELECT e.rol, e.id_empresa INTO v_rol, v_empresa FROM empleados e WHERE e.id_empleado = v_empleado;
+
+    IF v_empleado IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Sesión no válida o expirada.');
+    END IF;
+
+    SELECT m.*, c.id_sucursal as caja_sucursal, c.id_empresa as caja_empresa, c.id_empleado as caja_empleado, c.estado as caja_estado
+    INTO v_mov 
+    FROM movimientos_caja m
+    JOIN cajas c ON c.id_caja = m.id_caja
+    WHERE m.id_movimiento_caja = p_id_movimiento;
+
+    IF NOT FOUND THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Movimiento no encontrado.');
+    END IF;
+
+    IF v_mov.caja_empresa != v_empresa THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'El movimiento no pertenece a tu empresa.');
+    END IF;
+
+    IF v_mov.id_movimiento_vinculado IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'El movimiento seleccionado no corresponde a un traslado entre sucursales.');
+    END IF;
+
+    -- Si no es ADMIN o SUPERVISOR, solo puede anular movimientos de su propia caja
+    IF v_rol NOT IN ('ADMIN', 'SUPERVISOR') THEN
+        IF v_mov.caja_empleado != v_empleado THEN
+            RETURN json_build_object('exito', false, 'mensaje', 'Solo puedes anular movimientos de tu propia caja.');
+        END IF;
+    END IF;
+
+    IF DATE(v_mov.created_at) != CURRENT_DATE THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Solo se pueden anular traslados del día actual.');
+    END IF;
+
+    IF v_mov.estado = 'ANULADO' THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Este traslado ya se encuentra anulado.');
+    END IF;
+
+    -- 1. Anular el movimiento actual
+    UPDATE movimientos_caja 
+    SET estado = 'ANULADO',
+        descripcion = CASE 
+            WHEN p_motivo IS NOT NULL AND TRIM(p_motivo) != '' 
+            THEN COALESCE(descripcion, '') || ' [ANULADO (TRASLADO SUCURSAL): ' || TRIM(p_motivo) || ']'
+            ELSE COALESCE(descripcion, '') || ' [ANULADO (TRASLADO SUCURSAL)]'
+        END
+    WHERE id_movimiento_caja = p_id_movimiento;
+
+    -- 2. Anular el movimiento contraparte vinculado en la otra sucursal
+    UPDATE movimientos_caja 
+    SET estado = 'ANULADO',
+        descripcion = CASE 
+            WHEN p_motivo IS NOT NULL AND TRIM(p_motivo) != '' 
+            THEN COALESCE(descripcion, '') || ' [ANULADO EN CADENA (TRASLADO SUCURSAL): ' || TRIM(p_motivo) || ']'
+            ELSE COALESCE(descripcion, '') || ' [ANULADO EN CADENA (TRASLADO)]'
+        END
+    WHERE id_movimiento_caja = v_mov.id_movimiento_vinculado 
+      AND estado != 'ANULADO';
+
+    RETURN json_build_object(
+        'exito', true, 
+        'mensaje', 'Traslado entre sucursales anulado correctamente en ambas cajas (origen y destino).'
+    );
+EXCEPTION WHEN OTHERS THEN
+    RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION sp_anular_traslado_efectivo_sucursales(UUID, BIGINT, VARCHAR) TO anon, authenticated;
+
+-- ============================================================================
+-- sp_anular_traslado_efectivo_agente (Traslado Sucursal a Agente)
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_anular_traslado_efectivo_agente(
+    p_token UUID,
+    p_id_movimiento BIGINT,
+    p_motivo VARCHAR DEFAULT NULL
+)
+RETURNS JSON AS $function$
+DECLARE
+    v_empleado BIGINT;
+    v_sucursal BIGINT;
+    v_empresa BIGINT;
+    v_rol rol_empleado;
+    v_mov RECORD;
+    v_trans_agente RECORD;
+    v_monto_revertir NUMERIC(12,2);
+BEGIN
+    SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal FROM fn_validar_token(p_token) f;
+    SELECT e.rol, e.id_empresa INTO v_rol, v_empresa FROM empleados e WHERE e.id_empleado = v_empleado;
+
+    IF v_empleado IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Sesión no válida o expirada.');
+    END IF;
+
+    SELECT m.*, c.id_sucursal as caja_sucursal, c.id_empresa as caja_empresa, c.id_empleado as caja_empleado, c.estado as caja_estado
+    INTO v_mov 
+    FROM movimientos_caja m
+    JOIN cajas c ON c.id_caja = m.id_caja
+    WHERE m.id_movimiento_caja = p_id_movimiento;
+
+    IF NOT FOUND THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Movimiento no encontrado.');
+    END IF;
+
+    IF v_mov.caja_empresa != v_empresa THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'El movimiento no pertenece a tu empresa.');
+    END IF;
+
+    IF v_mov.id_transaccion_agente IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'El movimiento seleccionado no corresponde a un traslado a agente bancario.');
+    END IF;
+
+    -- Si no es ADMIN o SUPERVISOR, solo puede anular movimientos de su propia caja
+    IF v_rol NOT IN ('ADMIN', 'SUPERVISOR') THEN
+        IF v_mov.caja_empleado != v_empleado THEN
+            RETURN json_build_object('exito', false, 'mensaje', 'Solo puedes anular movimientos de tu propia caja.');
+        END IF;
+    END IF;
+
+    IF DATE(v_mov.created_at) != CURRENT_DATE THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Solo se pueden anular traslados del día actual.');
+    END IF;
+
+    IF v_mov.estado = 'ANULADO' THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Este traslado ya se encuentra anulado.');
+    END IF;
+
+    -- 1. Obtener la transacción del agente asociada
+    SELECT * INTO v_trans_agente 
+    FROM transacciones_agente 
+    WHERE id_transaccion_agente = v_mov.id_transaccion_agente;
+
+    IF NOT FOUND THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'No se encontró la transacción de agente asociada al traslado.');
+    END IF;
+
+    v_monto_revertir := COALESCE(v_trans_agente.monto_efectivo_ing, v_mov.monto_salida);
+
+    -- 2. Anular el movimiento de egreso en caja
+    UPDATE movimientos_caja 
+    SET estado = 'ANULADO',
+        descripcion = CASE 
+            WHEN p_motivo IS NOT NULL AND TRIM(p_motivo) != '' 
+            THEN COALESCE(descripcion, '') || ' [ANULADO (TRASLADO AGENTE): ' || TRIM(p_motivo) || ']'
+            ELSE COALESCE(descripcion, '') || ' [ANULADO (TRASLADO AGENTE)]'
+        END
+    WHERE id_movimiento_caja = p_id_movimiento;
+
+    -- 3. Anular la transacción en el agente bancario
+    UPDATE transacciones_agente 
+    SET estado = 'ANULADO',
+        observacion = CASE 
+            WHEN p_motivo IS NOT NULL AND TRIM(p_motivo) != '' 
+            THEN SUBSTRING(COALESCE(observacion, '') || ' [ANULADO EN CADENA: ' || TRIM(p_motivo) || ']' FROM 1 FOR 100)
+            ELSE SUBSTRING(COALESCE(observacion, '') || ' [ANULADO EN CADENA (TRASLADO CAJA)]' FROM 1 FOR 100)
+        END,
+        updated_by = v_empleado,
+        updated_at = now()
+    WHERE id_transaccion_agente = v_mov.id_transaccion_agente 
+      AND estado != 'ANULADO';
+
+    -- 4. Descontar directamente el efectivo del turno del agente y del saldo permanente
+    UPDATE turnos_agente 
+    SET saldo_efectivo_actual = saldo_efectivo_actual - v_monto_revertir,
+        updated_by = v_empleado,
+        updated_at = now()
+    WHERE id_turno_agente = v_trans_agente.id_turno_agente;
+
+    UPDATE agentes_bancarios 
+    SET saldo_efectivo_actual = saldo_efectivo_actual - v_monto_revertir,
+        updated_by = v_empleado,
+        updated_at = now()
+    WHERE id_agente = v_trans_agente.id_agente;
+
+    RETURN json_build_object(
+        'exito', true, 
+        'mensaje', 'Traslado a agente bancario anulado correctamente. Se reversó la transacción y se descontó el efectivo del agente.'
+    );
+EXCEPTION WHEN OTHERS THEN
+    RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION sp_anular_traslado_efectivo_agente(UUID, BIGINT, VARCHAR) TO anon, authenticated;
 
 -- ============================================================================
 -- sp_obtener_movimientos_caja (Fuente: funciones_remesas.sql)
@@ -314,31 +650,41 @@ $function$ LANGUAGE plpgsql SECURITY DEFINER;
 -- fn_verificar_caja_abierta (Fuente: funciones_remesas.sql)
 -- ============================================================================
 -- ============================================================================
--- Función para verificar si el empleado ya tiene una caja abierta
+-- Función para verificar si el empleado ya tiene una caja abierta en la sucursal activa
 -- ============================================================================
-CREATE OR REPLACE FUNCTION fn_verificar_caja_abierta(p_token UUID)
+CREATE OR REPLACE FUNCTION fn_verificar_caja_abierta(
+    p_token UUID,
+    p_id_sucursal BIGINT DEFAULT NULL
+)
 RETURNS BOOLEAN AS $function$
 DECLARE
     v_empleado BIGINT;
+    v_sucursal BIGINT;
     v_existe BOOLEAN;
 BEGIN
-    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal FROM fn_validar_token(p_token) f;
+
+    IF p_id_sucursal IS NOT NULL THEN
+        v_sucursal := p_id_sucursal;
+    END IF;
 
     SELECT EXISTS (
         SELECT 1 FROM cajas
-        WHERE id_empleado = v_empleado AND estado = 'ABIERTA'
+        WHERE id_empleado = v_empleado AND id_sucursal = v_sucursal AND estado = 'ABIERTA'
     ) INTO v_existe;
 
     RETURN v_existe;
 END;
 $function$ LANGUAGE plpgsql SECURITY DEFINER;
 
+GRANT EXECUTE ON FUNCTION fn_verificar_caja_abierta(UUID, BIGINT) TO anon, authenticated;
+
 -- ============================================================================
 -- fn_verificar_estado_caja (Fuente: fase4_control_caja_postlogin.sql)
 -- ============================================================================
 -- ============================================================================
 -- FASE 4: Control Estricto de Caja Post-Login (RN-LOG-10)
--- Verifica si el operador tiene caja pendiente de cierre o debe aperturar turno
+-- Verifica si el operador tiene caja pendiente de cierre o debe aperturar turno en la sucursal activa
 -- ============================================================================
 CREATE OR REPLACE FUNCTION fn_verificar_estado_caja(
     p_token       UUID,
@@ -368,8 +714,8 @@ BEGIN
         );
     END IF;
 
-    -- Si es ADMIN, no está obligado a operar una caja física de ventanilla
-    IF v_rol = 'ADMIN' THEN
+    -- Si es ADMIN sin sucursal seleccionada aún (nivel 0), no restringe
+    IF v_rol = 'ADMIN' AND (v_sucursal IS NULL OR v_sucursal = 0) THEN
         RETURN json_build_object(
             'exito', true,
             'estado_caja', 'ABIERTA_HOY',
@@ -377,11 +723,12 @@ BEGIN
         );
     END IF;
 
-    -- 1. Verificar si hay alguna caja abierta de fechas anteriores (caja huérfana de días pasados)
+    -- 1. Verificar si hay alguna caja abierta de fechas anteriores en ESTA sucursal
     SELECT * INTO v_caja_previa
     FROM cajas
     WHERE id_empleado = v_empleado
       AND id_empresa = v_empresa
+      AND (v_sucursal IS NULL OR id_sucursal = v_sucursal)
       AND estado = 'ABIERTA'
       AND fecha_apertura::date < CURRENT_DATE
     ORDER BY fecha_apertura DESC
@@ -394,7 +741,7 @@ BEGIN
             'id_caja', v_caja_previa.id_caja,
             'fecha_apertura', v_caja_previa.fecha_apertura,
             'id_sucursal', v_caja_previa.id_sucursal,
-            'mensaje', 'Tiene una caja pendiente de cierre del día anterior. Debe realizar el arqueo y cierre antes de continuar.'
+            'mensaje', 'Tiene una caja pendiente de cierre del día anterior en esta sucursal. Debe realizar el arqueo y cierre antes de continuar.'
         );
     END IF;
 
@@ -416,7 +763,7 @@ BEGIN
             'id_caja', v_caja_hoy.id_caja,
             'fecha_apertura', v_caja_hoy.fecha_apertura,
             'id_sucursal', v_caja_hoy.id_sucursal,
-            'mensaje', 'Caja del día activa y operativa.'
+            'mensaje', 'Caja del día activa y operativa en esta sucursal.'
         );
     END IF;
 
@@ -425,7 +772,7 @@ BEGIN
         'exito', true,
         'estado_caja', 'SIN_CAJA_HOY',
         'id_sucursal', v_sucursal,
-        'mensaje', 'No cuenta con una caja abierta para su jornada de hoy. Debe realizar la apertura de turno.'
+        'mensaje', 'No cuenta con una caja abierta para su jornada de hoy en esta sucursal. Debe realizar la apertura de turno.'
     );
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
@@ -433,3 +780,723 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 COMMENT ON FUNCTION fn_verificar_estado_caja IS 'Verifica si el operador tiene caja de días anteriores pendiente de cierre o debe aperturar caja hoy (RN-LOG-10).';
 
 GRANT EXECUTE ON FUNCTION fn_verificar_estado_caja(UUID, BIGINT) TO anon, authenticated;
+
+-- ============================================================================
+-- Asegurar columna 'observaciones' en arqueo_caja
+-- ============================================================================
+DO $$ 
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns 
+        WHERE table_name = 'arqueo_caja' AND column_name = 'observaciones'
+    ) THEN
+        ALTER TABLE arqueo_caja ADD COLUMN observaciones TEXT;
+    END IF;
+END $$;
+
+-- ============================================================================
+-- sp_cerrar_caja (MOD-08: Arqueo Ciego y Cierre de Turno de Caja)
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_cerrar_caja(
+    p_token UUID,
+    p_monto_fisico_contado NUMERIC(12,2),
+    p_detalles JSONB, -- Ejemplo: [{"denominacion": 200, "cantidad": 2, "subtotal": 400}, ...]
+    p_id_caja BIGINT DEFAULT NULL,
+    p_observaciones TEXT DEFAULT NULL,
+    p_id_sucursal BIGINT DEFAULT NULL
+) RETURNS JSON AS $function$
+DECLARE
+    v_empleado BIGINT;
+    v_sucursal BIGINT;
+    v_empresa BIGINT;
+    v_caja RECORD;
+    v_id_caja BIGINT;
+    v_id_arqueo BIGINT;
+    v_ingresos NUMERIC(12,2) := 0;
+    v_egresos NUMERIC(12,2) := 0;
+    v_saldo_sistema NUMERIC(12,2) := 0;
+    v_diferencia NUMERIC(12,2) := 0;
+    v_detalle JSONB;
+BEGIN
+    -- 1. Validar sesión
+    SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal FROM fn_validar_token(p_token) f;
+    SELECT e.id_empresa INTO v_empresa FROM empleados e WHERE e.id_empleado = v_empleado;
+
+    IF p_id_sucursal IS NOT NULL THEN
+        v_sucursal := p_id_sucursal;
+    END IF;
+
+    IF v_empleado IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Sesión no válida o expirada.');
+    END IF;
+
+    -- 2. Identificar la caja a cerrar
+    IF p_id_caja IS NOT NULL THEN
+        SELECT * INTO v_caja 
+        FROM cajas 
+        WHERE id_caja = p_id_caja 
+          AND id_empleado = v_empleado 
+          AND id_empresa = v_empresa
+          AND estado = 'ABIERTA';
+    ELSE
+        SELECT * INTO v_caja 
+        FROM cajas 
+        WHERE id_empleado = v_empleado 
+          AND id_sucursal = v_sucursal
+          AND id_empresa = v_empresa 
+          AND estado = 'ABIERTA'
+        ORDER BY fecha_apertura DESC 
+        LIMIT 1;
+    END IF;
+
+    IF v_caja.id_caja IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'No se encontró una caja abierta en esta sucursal para cerrar.');
+    END IF;
+
+    v_id_caja := v_caja.id_caja;
+
+    -- 3. Calcular ingresos y egresos en efectivo activos del sistema
+    SELECT COALESCE(SUM(monto_ingreso), 0) INTO v_ingresos
+    FROM movimientos_caja
+    WHERE id_caja = v_id_caja AND medio = 'EFECTIVO' AND estado = 'ACTIVO';
+
+    SELECT COALESCE(SUM(monto_salida), 0) INTO v_egresos
+    FROM movimientos_caja
+    WHERE id_caja = v_id_caja AND medio = 'EFECTIVO' AND estado = 'ACTIVO';
+
+    v_saldo_sistema := v_caja.saldo_inicial_efectivo + v_ingresos - v_egresos;
+    v_diferencia := p_monto_fisico_contado - v_saldo_sistema;
+
+    -- 4. Registrar Cabecera del Arqueo (CIERRE_TURNO)
+    INSERT INTO arqueo_caja (
+        id_caja, 
+        tipo, 
+        moneda, 
+        monto_fisico_contado, 
+        diferencia, 
+        observaciones,
+        created_by
+    ) VALUES (
+        v_id_caja, 
+        'CIERRE_TURNO', 
+        'PEN', 
+        p_monto_fisico_contado, 
+        v_diferencia, 
+        p_observaciones,
+        v_empleado
+    ) RETURNING id_arqueo INTO v_id_arqueo;
+
+    -- 5. Registrar el Detalle del Arqueo por Denominaciones
+    IF p_detalles IS NOT NULL AND jsonb_array_length(p_detalles) > 0 THEN
+        FOR v_detalle IN SELECT * FROM jsonb_array_elements(p_detalles)
+        LOOP
+            IF (v_detalle->>'cantidad')::INTEGER > 0 THEN
+                INSERT INTO detalle_arqueo (
+                    id_arqueo, 
+                    denominacion, 
+                    cantidad, 
+                    subtotal, 
+                    created_by
+                ) VALUES (
+                    v_id_arqueo, 
+                    (v_detalle->>'denominacion')::NUMERIC(12,2), 
+                    (v_detalle->>'cantidad')::INTEGER, 
+                    (v_detalle->>'subtotal')::NUMERIC(12,2),
+                    v_empleado
+                );
+            END IF;
+        END LOOP;
+    END IF;
+
+    -- 6. Actualizar y Cerrar la Caja
+    UPDATE cajas 
+    SET saldo_final_efectivo = p_monto_fisico_contado,
+        fecha_cierre = now(),
+        estado = 'CERRADA',
+        updated_by = v_empleado,
+        updated_at = now()
+    WHERE id_caja = v_id_caja;
+
+    -- 7. Expirar PINs de autorización pendientes del turno cerrado
+    BEGIN
+        PERFORM sp_expirar_pins_turno(v_empleado, v_caja.id_sucursal);
+    EXCEPTION WHEN OTHERS THEN
+        NULL;
+    END;
+
+    RETURN json_build_object(
+        'exito', true,
+        'mensaje', 'Caja cerrada exitosamente.',
+        'id_caja', v_id_caja,
+        'id_arqueo', v_id_arqueo,
+        'fecha_apertura', v_caja.fecha_apertura,
+        'fecha_cierre', now(),
+        'saldo_inicial', v_caja.saldo_inicial_efectivo,
+        'total_ingresos', v_ingresos,
+        'total_egresos', v_egresos,
+        'saldo_sistema', v_saldo_sistema,
+        'monto_fisico_contado', p_monto_fisico_contado,
+        'diferencia', v_diferencia,
+        'tipo_diferencia', CASE 
+            WHEN v_diferencia = 0 THEN 'CUADRADO' 
+            WHEN v_diferencia > 0 THEN 'SOBRANTE' 
+            ELSE 'FALTANTE' 
+        END
+    );
+EXCEPTION WHEN OTHERS THEN
+    RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION sp_cerrar_caja(UUID, NUMERIC, JSONB, BIGINT, TEXT, BIGINT) TO anon, authenticated;
+
+-- ============================================================================
+-- sp_listar_cajas_activas_sucursal (Auditoría para Admin / Supervisor)
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_listar_cajas_activas_sucursal(
+    p_token UUID,
+    p_id_sucursal BIGINT DEFAULT NULL
+)
+RETURNS JSON AS $function$
+DECLARE
+    v_empleado BIGINT;
+    v_sucursal BIGINT;
+    v_empresa BIGINT;
+    v_rol rol_empleado;
+    v_resultado JSON;
+BEGIN
+    SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal FROM fn_validar_token(p_token) f;
+    SELECT e.id_empresa, e.rol INTO v_empresa, v_rol FROM empleados e WHERE e.id_empleado = v_empleado;
+
+    IF p_id_sucursal IS NOT NULL THEN
+        v_sucursal := p_id_sucursal;
+    END IF;
+
+    -- Validar permisos de auditoría (Admin o Supervisor)
+    IF v_rol NOT IN ('ADMIN', 'SUPERVISOR') THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'No tienes permisos de auditoría para consultar cajas de la sucursal.');
+    END IF;
+
+    SELECT json_agg(cajas_info) INTO v_resultado
+    FROM (
+        SELECT 
+            c.id_caja,
+            c.id_empleado,
+            (e.nombres || ' ' || e.apellidos) AS nombre_cajero,
+            e.rol AS rol_cajero,
+            c.fecha_apertura,
+            c.estado,
+            c.saldo_inicial_efectivo,
+            COALESCE(
+                (c.saldo_inicial_efectivo + 
+                 COALESCE((SELECT SUM(m.monto_ingreso) FROM movimientos_caja m WHERE m.id_caja = c.id_caja AND m.medio = 'EFECTIVO' AND m.estado = 'ACTIVO'), 0) -
+                 COALESCE((SELECT SUM(m.monto_salida) FROM movimientos_caja m WHERE m.id_caja = c.id_caja AND m.medio = 'EFECTIVO' AND m.estado = 'ACTIVO'), 0)
+                ), c.saldo_inicial_efectivo
+            ) AS saldo_actual,
+            (c.id_empleado = v_empleado) AS es_mi_caja
+        FROM cajas c
+        JOIN empleados e ON e.id_empleado = c.id_empleado
+        WHERE c.id_sucursal = v_sucursal 
+          AND c.id_empresa = v_empresa 
+          AND c.estado = 'ABIERTA'
+        ORDER BY (c.id_empleado = v_empleado) DESC, c.fecha_apertura ASC
+    ) cajas_info;
+
+    RETURN json_build_object(
+        'exito', true,
+        'cajas', COALESCE(v_resultado, '[]'::json)
+    );
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION sp_listar_cajas_activas_sucursal(UUID, BIGINT) TO anon, authenticated;
+
+-- ============================================================================
+-- Asegurar columna 'id_movimiento_vinculado' en movimientos_caja
+-- ============================================================================
+DO $$ 
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns 
+        WHERE table_name = 'movimientos_caja' AND column_name = 'id_movimiento_vinculado'
+    ) THEN
+        ALTER TABLE movimientos_caja ADD COLUMN id_movimiento_vinculado BIGINT REFERENCES movimientos_caja(id_movimiento_caja);
+    END IF;
+END $$;
+
+-- ============================================================================
+-- sp_registrar_traslado_efectivo_sucursales (Traslado de Efectivo entre Sucursales)
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_registrar_traslado_efectivo_sucursales(
+    p_token UUID,
+    p_id_sucursal_destino BIGINT,
+    p_monto NUMERIC(12,2),
+    p_responsable VARCHAR,
+    p_descripcion TEXT DEFAULT NULL,
+    p_id_concepto_egreso BIGINT DEFAULT 7,
+    p_id_concepto_ingreso BIGINT DEFAULT 22
+) RETURNS JSON AS $function$
+DECLARE
+    v_empleado BIGINT;
+    v_sucursal_origen BIGINT;
+    v_empresa BIGINT;
+    v_nombre_empleado VARCHAR;
+    v_nombre_sucursal_origen VARCHAR;
+    v_nombre_sucursal_destino VARCHAR;
+    v_id_caja_origen BIGINT;
+    v_fecha_caja_origen TIMESTAMP WITH TIME ZONE;
+    v_id_caja_destino BIGINT;
+    v_fecha_caja_destino TIMESTAMP WITH TIME ZONE;
+    v_id_concepto_egreso BIGINT;
+    v_id_concepto_ingreso BIGINT;
+    v_desc_egreso TEXT;
+    v_desc_ingreso TEXT;
+    v_id_mov_egreso BIGINT;
+    v_id_mov_ingreso BIGINT;
+BEGIN
+    -- 1. Validar sesión
+    SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal_origen FROM fn_validar_token(p_token) f;
+    SELECT e.id_empresa, (e.nombres || ' ' || e.apellidos) INTO v_empresa, v_nombre_empleado FROM empleados e WHERE e.id_empleado = v_empleado;
+
+    IF v_empleado IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Sesión no válida o expirada.');
+    END IF;
+
+    -- 2. Validaciones básicas de entrada
+    IF p_monto IS NULL OR p_monto <= 0 THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'El monto a trasladar debe ser mayor a 0.00.');
+    END IF;
+
+    IF p_responsable IS NULL OR TRIM(p_responsable) = '' THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'El campo Responsable es obligatorio.');
+    END IF;
+
+    IF p_id_sucursal_destino IS NULL OR p_id_sucursal_destino = v_sucursal_origen THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Debe seleccionar una sucursal destino diferente a la sucursal de origen.');
+    END IF;
+
+    -- 3. Obtener y validar nombres de sucursales dentro de la misma empresa
+    SELECT s.nombre INTO v_nombre_sucursal_origen 
+    FROM sucursales s 
+    WHERE s.id_sucursal = v_sucursal_origen AND s.id_empresa = v_empresa;
+
+    SELECT s.nombre INTO v_nombre_sucursal_destino 
+    FROM sucursales s 
+    WHERE s.id_sucursal = p_id_sucursal_destino AND s.id_empresa = v_empresa AND s.activo = true;
+
+    IF v_nombre_sucursal_destino IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'La sucursal destino no existe, está inactiva o no pertenece a tu empresa.');
+    END IF;
+
+    -- 4. Validar caja abierta en sucursal de origen
+    SELECT id_caja, fecha_apertura INTO v_id_caja_origen, v_fecha_caja_origen 
+    FROM cajas 
+    WHERE id_empleado = v_empleado AND id_sucursal = v_sucursal_origen AND id_empresa = v_empresa AND estado = 'ABIERTA' 
+    LIMIT 1;
+
+    IF v_id_caja_origen IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Debes tener una caja abierta en la sucursal de origen.');
+    END IF;
+
+    IF v_fecha_caja_origen::date != CURRENT_DATE THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'La caja origen tiene fecha distinta al día de hoy. Debe realizar el cierre respectivo antes de realizar traslados.');
+    END IF;
+
+    -- 5. Validar que exista al menos una caja abierta en la sucursal destino (Opción A)
+    SELECT id_caja, fecha_apertura INTO v_id_caja_destino, v_fecha_caja_destino 
+    FROM cajas 
+    WHERE id_sucursal = p_id_sucursal_destino AND id_empresa = v_empresa AND estado = 'ABIERTA' 
+    ORDER BY fecha_apertura DESC 
+    LIMIT 1;
+
+    IF v_id_caja_destino IS NULL THEN
+        RETURN json_build_object(
+            'exito', false, 
+            'mensaje', 'La sucursal destino (' || v_nombre_sucursal_destino || ') no tiene ninguna caja abierta en este momento para recibir el efectivo.'
+        );
+    END IF;
+
+    IF v_fecha_caja_destino::date != CURRENT_DATE THEN
+        RETURN json_build_object(
+            'exito', false, 
+            'mensaje', 'La caja receptora en ' || v_nombre_sucursal_destino || ' tiene fecha anterior sin cerrar. Debe regularizarse antes de recibir traslados.'
+        );
+    END IF;
+
+    -- 6. Resolver IDs de conceptos (con fallback defensivo a 7 y 22 o por nombre)
+    v_id_concepto_egreso := p_id_concepto_egreso;
+    v_id_concepto_ingreso := p_id_concepto_ingreso;
+
+    IF NOT EXISTS (SELECT 1 FROM conceptos WHERE id_concepto = v_id_concepto_egreso) THEN
+        SELECT id_concepto INTO v_id_concepto_egreso FROM conceptos WHERE nombre ILIKE '%TRASLADO%SUCURSAL%' AND naturaleza = 'EGRESO' LIMIT 1;
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM conceptos WHERE id_concepto = v_id_concepto_ingreso) THEN
+        SELECT id_concepto INTO v_id_concepto_ingreso FROM conceptos WHERE id_concepto = 22;
+        IF v_id_concepto_ingreso IS NULL THEN
+            SELECT id_concepto INTO v_id_concepto_ingreso FROM conceptos WHERE naturaleza = 'INGRESO' LIMIT 1;
+        END IF;
+    END IF;
+
+    -- 7. Construir descripciones concatenadas (Sugerencias solicitadas por el usuario)
+    v_desc_egreso := CASE 
+        WHEN p_descripcion IS NOT NULL AND TRIM(p_descripcion) != '' 
+        THEN TRIM(p_descripcion) || ' [TRASLADO A SUCURSAL: ' || v_nombre_sucursal_destino || ']'
+        ELSE 'TRASLADO DE EFECTIVO A SUCURSAL: ' || v_nombre_sucursal_destino
+    END;
+
+    v_desc_ingreso := CASE 
+        WHEN p_descripcion IS NOT NULL AND TRIM(p_descripcion) != '' 
+        THEN TRIM(p_descripcion) || ' [TRASLADO DESDE SUCURSAL: ' || v_nombre_sucursal_origen || ' (Por: ' || v_nombre_empleado || ')]'
+        ELSE 'RECEPCIÓN DE EFECTIVO DESDE SUCURSAL: ' || v_nombre_sucursal_origen || ' (Por: ' || v_nombre_empleado || ')'
+    END;
+
+    -- 8. Registrar movimiento de EGRESO en sucursal origen
+    INSERT INTO movimientos_caja (
+        id_caja, id_concepto, medio, monto_salida, descripcion, responsable, estado, created_by
+    ) VALUES (
+        v_id_caja_origen, v_id_concepto_egreso, 'EFECTIVO', p_monto, v_desc_egreso, TRIM(p_responsable), 'ACTIVO', v_empleado
+    ) RETURNING id_movimiento_caja INTO v_id_mov_egreso;
+
+    -- 9. Registrar movimiento de INGRESO en sucursal destino (vinculado al egreso)
+    INSERT INTO movimientos_caja (
+        id_caja, id_concepto, medio, monto_ingreso, descripcion, responsable, estado, created_by, id_movimiento_vinculado
+    ) VALUES (
+        v_id_caja_destino, v_id_concepto_ingreso, 'EFECTIVO', p_monto, v_desc_ingreso, TRIM(p_responsable), 'ACTIVO', v_empleado, v_id_mov_egreso
+    ) RETURNING id_movimiento_caja INTO v_id_mov_ingreso;
+
+    -- 10. Actualizar el egreso con el id vinculado del ingreso
+    UPDATE movimientos_caja 
+    SET id_movimiento_vinculado = v_id_mov_ingreso 
+    WHERE id_movimiento_caja = v_id_mov_egreso;
+
+    RETURN json_build_object(
+        'exito', true,
+        'mensaje', 'Traslado de efectivo realizado correctamente a ' || v_nombre_sucursal_destino || '.',
+        'id_movimiento_egreso', v_id_mov_egreso,
+        'id_movimiento_ingreso', v_id_mov_ingreso,
+        'sucursal_origen', v_nombre_sucursal_origen,
+        'sucursal_destino', v_nombre_sucursal_destino,
+        'monto', p_monto
+    );
+EXCEPTION WHEN OTHERS THEN
+    RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION sp_registrar_traslado_efectivo_sucursales(UUID, BIGINT, NUMERIC, VARCHAR, TEXT, BIGINT, BIGINT) TO anon, authenticated;
+
+-- ============================================================================
+-- sp_listar_agentes_por_sucursal
+-- Lista los agentes bancarios asignados a una sucursal específica con su estado de turno
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_listar_agentes_por_sucursal(
+    p_token UUID,
+    p_id_sucursal BIGINT
+)
+RETURNS TABLE (
+    id_agente BIGINT,
+    nombre_agente VARCHAR,
+    id_banco BIGINT,
+    banco_nombre VARCHAR,
+    banco_abreviatura VARCHAR,
+    numero_cuenta VARCHAR,
+    id_turno_agente BIGINT,
+    estado_turno VARCHAR,
+    saldo_efectivo_actual NUMERIC(12,2),
+    id_empleado_turno BIGINT,
+    empleado_turno_nombre VARCHAR
+) AS $$
+DECLARE
+    v_empleado BIGINT;
+    v_empresa BIGINT;
+BEGIN
+    SELECT f.id_empleado, f.id_empresa INTO v_empleado, v_empresa 
+    FROM fn_validar_token(p_token) f;
+
+    IF v_empleado IS NULL THEN
+        RETURN;
+    END IF;
+
+    RETURN QUERY
+    SELECT 
+        a.id_agente,
+        a.nombre_agente,
+        b.id_banco,
+        b.nombre AS banco_nombre,
+        b.abreviatura AS banco_abreviatura,
+        a.numero_cuenta,
+        t_act.id_turno_agente,
+        COALESCE(t_act.estado::VARCHAR, 'SIN_TURNO') AS estado_turno,
+        COALESCE(t_act.saldo_efectivo_actual, a.saldo_efectivo_actual, 0.00) AS saldo_efectivo_actual,
+        t_act.id_empleado AS id_empleado_turno,
+        (emp.nombres || ' ' || emp.apellidos)::VARCHAR AS empleado_turno_nombre
+    FROM asignacion_agentes_sucursales aas
+    JOIN agentes_bancarios a ON aas.id_agente = a.id_agente AND a.activo = TRUE
+    JOIN bancos b ON a.id_banco = b.id_banco
+    LEFT JOIN LATERAL (
+        SELECT ta.*
+        FROM turnos_agente ta
+        WHERE ta.id_agente = a.id_agente 
+          AND ta.estado = 'ABIERTA'
+        ORDER BY ta.fecha_apertura DESC
+        LIMIT 1
+    ) t_act ON TRUE
+    LEFT JOIN empleados emp ON t_act.id_empleado = emp.id_empleado
+    WHERE aas.id_sucursal = p_id_sucursal
+      AND aas.estado = 'ACTIVO'
+      AND a.id_empresa = v_empresa
+    ORDER BY a.nombre_agente ASC;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION sp_listar_agentes_por_sucursal(UUID, BIGINT) TO anon, authenticated;
+
+-- ============================================================================
+-- sp_registrar_traslado_efectivo_agente (Traslado de Efectivo a Agente)
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_registrar_traslado_efectivo_agente(
+    p_token UUID,
+    p_id_sucursal_destino BIGINT,
+    p_id_agente_destino BIGINT,
+    p_monto NUMERIC(12,2),
+    p_observaciones TEXT DEFAULT NULL,
+    p_id_concepto BIGINT DEFAULT 21,
+    p_id_tipo_transaccion BIGINT DEFAULT 43
+) RETURNS JSON AS $function$
+DECLARE
+    v_empleado BIGINT;
+    v_sucursal_origen BIGINT;
+    v_empresa BIGINT;
+    v_nombre_empleado VARCHAR;
+    v_nombre_sucursal_origen VARCHAR;
+    v_nombre_sucursal_destino VARCHAR;
+    v_id_caja_origen BIGINT;
+    v_fecha_caja_origen TIMESTAMP WITH TIME ZONE;
+    v_id_turno_agente BIGINT;
+    v_nombre_agente VARCHAR;
+    v_nombre_banco VARCHAR;
+    v_numero_cuenta VARCHAR;
+    v_empleado_turno_nombre VARCHAR;
+    v_desc_caja TEXT;
+    v_desc_agente VARCHAR(100);
+    v_id_mov_egreso BIGINT;
+    v_id_transaccion_agente BIGINT;
+    v_id_concepto_final BIGINT;
+    v_id_tipo_tran_final BIGINT;
+BEGIN
+    -- 1. Validar sesión
+    SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal_origen FROM fn_validar_token(p_token) f;
+    SELECT e.id_empresa, (e.nombres || ' ' || e.apellidos) INTO v_empresa, v_nombre_empleado 
+    FROM empleados e WHERE e.id_empleado = v_empleado;
+
+    IF v_empleado IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Sesión no válida o expirada.');
+    END IF;
+
+    -- 2. Validaciones de entrada
+    IF p_monto IS NULL OR p_monto <= 0 THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'El monto a trasladar debe ser mayor a 0.00.');
+    END IF;
+
+    IF p_id_sucursal_destino IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Debe seleccionar una sucursal de destino.');
+    END IF;
+
+    IF p_id_agente_destino IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Debe seleccionar el agente bancario destino.');
+    END IF;
+
+    -- 3. Validar sucursales dentro de la empresa
+    SELECT s.nombre INTO v_nombre_sucursal_origen 
+    FROM sucursales s 
+    WHERE s.id_sucursal = v_sucursal_origen AND s.id_empresa = v_empresa;
+
+    SELECT s.nombre INTO v_nombre_sucursal_destino 
+    FROM sucursales s 
+    WHERE s.id_sucursal = p_id_sucursal_destino AND s.id_empresa = v_empresa AND s.activo = true;
+
+    IF v_nombre_sucursal_destino IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'La sucursal destino no existe, está inactiva o no pertenece a tu empresa.');
+    END IF;
+
+    -- 4. Validar caja abierta en la sucursal de origen del cajero
+    SELECT id_caja, fecha_apertura INTO v_id_caja_origen, v_fecha_caja_origen 
+    FROM cajas 
+    WHERE id_empleado = v_empleado AND id_sucursal = v_sucursal_origen AND id_empresa = v_empresa AND estado = 'ABIERTA' 
+    LIMIT 1;
+
+    IF v_id_caja_origen IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Debes tener una caja abierta en tu sucursal de origen para realizar traslados.');
+    END IF;
+
+    IF v_fecha_caja_origen::date != CURRENT_DATE THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'La caja de origen tiene fecha distinta al día de hoy. Debe realizar el cierre respectivo antes de realizar traslados.');
+    END IF;
+
+    -- 5. Validar existencia y asignación del agente en la sucursal destino
+    SELECT a.nombre_agente, b.nombre, a.numero_cuenta
+    INTO v_nombre_agente, v_nombre_banco, v_numero_cuenta
+    FROM agentes_bancarios a
+    JOIN bancos b ON a.id_banco = b.id_banco
+    JOIN asignacion_agentes_sucursales aas ON a.id_agente = aas.id_agente AND aas.estado = 'ACTIVO'
+    WHERE a.id_agente = p_id_agente_destino 
+      AND a.id_empresa = v_empresa 
+      AND a.activo = true 
+      AND aas.id_sucursal = p_id_sucursal_destino;
+
+    IF v_nombre_agente IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'El agente seleccionado no está asignado activamente a la sucursal seleccionada.');
+    END IF;
+
+    -- 6. Validar turno abierto en el agente destino (Opción A: Obligatorio)
+    SELECT ta.id_turno_agente, (e.nombres || ' ' || e.apellidos)
+    INTO v_id_turno_agente, v_empleado_turno_nombre
+    FROM turnos_agente ta
+    JOIN empleados e ON ta.id_empleado = e.id_empleado
+    WHERE ta.id_agente = p_id_agente_destino 
+      AND ta.estado = 'ABIERTA'
+    ORDER BY ta.fecha_apertura DESC 
+    LIMIT 1;
+
+    IF v_id_turno_agente IS NULL THEN
+        RETURN json_build_object(
+            'exito', false, 
+            'mensaje', 'El agente seleccionado (' || v_nombre_agente || ') no cuenta con un turno abierto en este momento para recibir efectivo.'
+        );
+    END IF;
+
+    -- 7. Resolver Concepto y Tipo de Transacción
+    v_id_concepto_final := p_id_concepto;
+    IF NOT EXISTS (SELECT 1 FROM conceptos WHERE id_concepto = v_id_concepto_final) THEN
+        SELECT id_concepto INTO v_id_concepto_final 
+        FROM conceptos 
+        WHERE nombre ILIKE '%TRASLADO%AGENTE%' AND naturaleza = 'EGRESO' 
+        LIMIT 1;
+        IF v_id_concepto_final IS NULL THEN
+            v_id_concepto_final := 21;
+        END IF;
+    END IF;
+
+    v_id_tipo_tran_final := p_id_tipo_transaccion;
+    IF NOT EXISTS (SELECT 1 FROM tipos_transaccion WHERE id_tipo_transaccion = v_id_tipo_tran_final) THEN
+        SELECT id_tipo_transaccion INTO v_id_tipo_tran_final 
+        FROM tipos_transaccion 
+        WHERE (nombre ILIKE '%TRASLADO%AGENTE%' OR nombre ILIKE '%TRASLADO EFECTIVO SUCURSAL%AGENTE%')
+          AND naturaleza = 'INGRESO'
+        LIMIT 1;
+        IF v_id_tipo_tran_final IS NULL THEN
+            v_id_tipo_tran_final := 43;
+        END IF;
+    END IF;
+
+    -- 8. Construir descripciones y observaciones
+    v_desc_caja := CASE 
+        WHEN p_observaciones IS NOT NULL AND TRIM(p_observaciones) != '' 
+        THEN TRIM(p_observaciones) || ' [TRASLADO A AGENTE: ' || v_nombre_agente || ' (' || v_nombre_banco || ') - SUCURSAL: ' || v_nombre_sucursal_destino || ']'
+        ELSE 'TRASLADO DE EFECTIVO A AGENTE: ' || v_nombre_agente || ' (' || v_nombre_banco || ') - SUCURSAL: ' || v_nombre_sucursal_destino
+    END;
+
+    v_desc_agente := SUBSTRING(
+        CASE 
+            WHEN p_observaciones IS NOT NULL AND TRIM(p_observaciones) != '' 
+            THEN TRIM(p_observaciones) || ' [RECEPCIÓN EFECTIVO DE CAJA ' || v_nombre_sucursal_origen || ' (Por: ' || v_nombre_empleado || ')]'
+            ELSE 'RECEPCIÓN EFECTIVO DE CAJA: ' || v_nombre_sucursal_origen || ' (Por: ' || v_nombre_empleado || ')'
+        END
+        FROM 1 FOR 100
+    );
+
+    -- 9. Registrar ingreso de efectivo en transacciones_agente
+    INSERT INTO transacciones_agente (
+        id_turno_agente,
+        id_agente,
+        id_tipo_transaccion,
+        fecha_tran,
+        nro_cuenta,
+        nro_operacion,
+        naturaleza,
+        monto_ing,
+        monto_sal,
+        monto_cuenta_ing,
+        monto_cuenta_sal,
+        monto_efectivo_ing,
+        monto_efectivo_sal,
+        observacion,
+        created_by,
+        id_empresa,
+        estado
+    ) VALUES (
+        v_id_turno_agente,
+        p_id_agente_destino,
+        v_id_tipo_tran_final,
+        now(),
+        v_numero_cuenta,
+        NULL,
+        'INGRESO',
+        p_monto,
+        0.00,
+        0.00,
+        0.00,
+        p_monto,
+        0.00,
+        v_desc_agente,
+        v_empleado,
+        v_empresa,
+        'ACTIVO'
+    ) RETURNING id_transaccion_agente INTO v_id_transaccion_agente;
+
+    -- 10. Actualizar saldo de efectivo en el turno del agente y en el agente permanente
+    UPDATE turnos_agente
+    SET saldo_efectivo_actual = saldo_efectivo_actual + p_monto,
+        updated_by = v_empleado,
+        updated_at = now()
+    WHERE id_turno_agente = v_id_turno_agente;
+
+    UPDATE agentes_bancarios
+    SET saldo_efectivo_actual = saldo_efectivo_actual + p_monto,
+        updated_by = v_empleado,
+        updated_at = now()
+    WHERE id_agente = p_id_agente_destino;
+
+    -- 11. Registrar egreso en movimientos_caja (vinculado a id_transaccion_agente)
+    -- Responsable: Cajero de la sesión (Opción C solicitada por el usuario)
+    INSERT INTO movimientos_caja (
+        id_caja,
+        id_concepto,
+        id_tipo_transaccion,
+        id_transaccion_agente,
+        medio,
+        monto_salida,
+        descripcion,
+        responsable,
+        estado,
+        created_by
+    ) VALUES (
+        v_id_caja_origen,
+        v_id_concepto_final,
+        v_id_tipo_tran_final,
+        v_id_transaccion_agente,
+        'EFECTIVO',
+        p_monto,
+        v_desc_caja,
+        v_nombre_empleado,
+        'ACTIVO',
+        v_empleado
+    ) RETURNING id_movimiento_caja INTO v_id_mov_egreso;
+
+    RETURN json_build_object(
+        'exito', true,
+        'mensaje', 'Traslado de efectivo realizado correctamente al agente ' || v_nombre_agente || ' (' || v_nombre_sucursal_destino || ').',
+        'id_movimiento_caja', v_id_mov_egreso,
+        'id_transaccion_agente', v_id_transaccion_agente,
+        'agente_destino', v_nombre_agente,
+        'sucursal_destino', v_nombre_sucursal_destino,
+        'operador_agente', v_empleado_turno_nombre,
+        'monto', p_monto
+    );
+EXCEPTION WHEN OTHERS THEN
+    RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION sp_registrar_traslado_efectivo_agente(UUID, BIGINT, BIGINT, NUMERIC, TEXT, BIGINT, BIGINT) TO anon, authenticated;

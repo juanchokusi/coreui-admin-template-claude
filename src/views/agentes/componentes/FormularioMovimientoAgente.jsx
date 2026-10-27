@@ -9,7 +9,6 @@ import {
   CBadge,
   CAlert,
   CSpinner,
-  CCard,
   CCardBody,
 } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
@@ -24,6 +23,7 @@ import {
   cilCreditCard,
   cilSwapVertical,
 } from '@coreui/icons'
+import CardGenerico from '../../../components/common/CardGenerico'
 import SelectGenerico from '../../../components/common/SelectGenerico'
 import { agenteBancarioService } from '../../../services/agenteBancarioService'
 import { isPartialNumeroOperacion, isValidNumeroOperacion } from '../../../utils/validaciones'
@@ -67,16 +67,19 @@ const FormularioMovimientoAgente = ({
     setErrorMsg('')
   }
 
+  const moneda = agenteSeleccionado?.moneda || 'PEN'
+  const simboloMoneda = moneda === 'USD' ? '$' : 'S/.'
+
   const formatMoneda = (val) => {
     const num = Number(val) || 0
-    return `S/. ${num.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    return `${simboloMoneda} ${num.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
   }
 
   if (!agenteSeleccionado) {
     return (
-      <div className="text-center py-4 bg-light rounded border text-muted">
+      <div className="text-center py-4 bg-body-tertiary rounded border text-muted">
         <CIcon icon={cilBank} size="xxl" className="mb-2 text-secondary opacity-50" />
-        <p className="mb-0 fw-semibold">Seleccione un agente bancario en la lista superior.</p>
+        <p className="mb-0 fw-semibold text-body">Seleccione un agente bancario en la lista superior.</p>
         <small className="text-muted">Haga clic sobre un agente para cargar sus datos y registrar movimientos.</small>
       </div>
     )
@@ -86,10 +89,10 @@ const FormularioMovimientoAgente = ({
 
   if (!tieneTurnoAbierto) {
     return (
-      <CCard className="border-warning shadow-sm bg-light">
+      <CardGenerico className="border-warning shadow-sm bg-light">
         <CCardBody className="text-center py-4">
           <CIcon icon={cilLockLocked} size="xxl" className="text-warning mb-2" />
-          <h6 className="fw-bold text-dark">Turno Cerrado / Sin Apertura</h6>
+          <h6 className="fw-bold text-body">Turno Cerrado / Sin Apertura</h6>
           <p className="small text-muted mb-3">
             El agente <strong>{agenteSeleccionado.nombre_agente}</strong> no tiene un turno abierto activo en esta sucursal.
             Para registrar operaciones (depósitos, retiros o pagos), debe aperturar el turno primero.
@@ -103,7 +106,7 @@ const FormularioMovimientoAgente = ({
             Aperturar Turno de Agente
           </CButton>
         </CCardBody>
-      </CCard>
+      </CardGenerico>
     )
   }
 
@@ -219,14 +222,14 @@ const FormularioMovimientoAgente = ({
   return (
     <div className="formulario-movimiento-agente">
       {/* Resumen de Agente Activo y Saldos */}
-      <CCard className="mb-3 border-primary shadow-sm bg-light">
+      <CardGenerico className="mb-3 border-primary shadow-sm bg-light">
         <CCardBody className="py-2 px-3">
           <div className="d-flex justify-content-between align-items-center mb-2">
             <div>
               <span className="badge bg-primary me-2">
                 {agenteSeleccionado.banco_abreviatura || agenteSeleccionado.banco_nombre}
               </span>
-              <strong className="text-dark">{agenteSeleccionado.nombre_agente}</strong>
+              <strong className="text-body">{agenteSeleccionado.nombre_agente}</strong>
               <div className="text-muted small font-monospace">
                 Cuenta: {agenteSeleccionado.numero_cuenta}
               </div>
@@ -237,7 +240,7 @@ const FormularioMovimientoAgente = ({
           </div>
 
           <div className="d-flex justify-content-between gap-2 pt-2 border-top">
-            <div className="flex-fill bg-white p-2 rounded border text-center">
+            <CardGenerico className="flex-fill p-2 rounded border text-center">
               <span className="text-muted d-block" style={{ fontSize: '0.72rem' }}>
                 <CIcon icon={cilCreditCard} className="me-1 text-primary" />
                 Saldo Cuenta POS
@@ -245,9 +248,9 @@ const FormularioMovimientoAgente = ({
               <strong className={`fs-6 ${saldoCuentaActual < 0 ? 'text-danger' : 'text-primary'}`}>
                 {formatMoneda(saldoCuentaActual)}
               </strong>
-            </div>
+            </CardGenerico>
 
-            <div className="flex-fill bg-white p-2 rounded border text-center">
+            <CardGenerico className="flex-fill p-2 rounded border text-center">
               <span className="text-muted d-block" style={{ fontSize: '0.72rem' }}>
                 <CIcon icon={cilCash} className="me-1 text-success" />
                 Saldo Efectivo Cajón
@@ -255,10 +258,10 @@ const FormularioMovimientoAgente = ({
               <strong className={`fs-6 ${saldoEfectivoActual < 0 ? 'text-danger' : 'text-success'}`}>
                 {formatMoneda(saldoEfectivoActual)}
               </strong>
-            </div>
+            </CardGenerico>
           </div>
         </CCardBody>
-      </CCard>
+      </CardGenerico>
 
       {errorMsg && (
         <CAlert color="danger" dismissible onClose={() => setErrorMsg('')} className="py-2 small">
@@ -306,11 +309,11 @@ const FormularioMovimientoAgente = ({
           />
         </div>
 
-        {/* Monto en Soles */}
+        {/* Monto */}
         <div className="mb-3">
-          <CFormLabel className="fw-semibold">Monto en S/. (*)</CFormLabel>
+          <CFormLabel className="fw-semibold">Monto en {simboloMoneda} (*)</CFormLabel>
           <div className="input-group">
-            <span className="input-group-text fw-bold bg-light">S/.</span>
+            <span className="input-group-text fw-bold bg-body-secondary">{simboloMoneda}</span>
             <CFormInput
               type="number"
               step="0.01"
@@ -327,7 +330,7 @@ const FormularioMovimientoAgente = ({
 
         {/* Previsualización dinámica de doble impacto */}
         {tipoSeleccionado && montoNum > 0 && (
-          <div className="p-2 mb-3 bg-white rounded border border-info border-opacity-50">
+          <CardGenerico className="p-2 mb-3 rounded border border-info border-opacity-50">
             <div className="small fw-bold text-info d-flex align-items-center mb-1">
               <CIcon icon={cilSwapVertical} className="me-1" />
               Impacto Simultáneo en Agente:
@@ -336,7 +339,7 @@ const FormularioMovimientoAgente = ({
               {descripcionImpacto}
             </div>
             <div className="d-flex justify-content-between gap-2">
-              <div className="flex-fill p-1 bg-light rounded text-center small">
+              <CardGenerico className="flex-fill p-1 bg-light rounded text-center small">
                 <span className="text-muted d-block" style={{ fontSize: '0.70rem' }}>
                   Cuenta POS Resultante:
                 </span>
@@ -346,9 +349,9 @@ const FormularioMovimientoAgente = ({
                 <span className={`d-block ${impactoCuenta >= 0 ? 'text-success' : 'text-danger'}`} style={{ fontSize: '0.68rem' }}>
                   ({impactoCuenta >= 0 ? `+${formatMoneda(impactoCuenta)}` : formatMoneda(impactoCuenta)})
                 </span>
-              </div>
+              </CardGenerico>
 
-              <div className="flex-fill p-1 bg-light rounded text-center small">
+              <CardGenerico className="flex-fill p-1 bg-light rounded text-center small">
                 <span className="text-muted d-block" style={{ fontSize: '0.70rem' }}>
                   Efectivo Resultante:
                 </span>
@@ -358,9 +361,9 @@ const FormularioMovimientoAgente = ({
                 <span className={`d-block ${impactoEfectivo >= 0 ? 'text-success' : 'text-danger'}`} style={{ fontSize: '0.68rem' }}>
                   ({impactoEfectivo >= 0 ? `+${formatMoneda(impactoEfectivo)}` : formatMoneda(impactoEfectivo)})
                 </span>
-              </div>
+              </CardGenerico>
             </div>
-          </div>
+          </CardGenerico>
         )}
 
         {/* Advertencias de Sobregiro Permisivo */}

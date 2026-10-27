@@ -1,6 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import {
-  CCard,
   CCardBody,
   CCardHeader,
   CCol,
@@ -29,6 +28,8 @@ import ModalCerrarTurnoAgente from './componentes/ModalCerrarTurnoAgente'
 import ModalAnularMovimientoAgente from './componentes/ModalAnularMovimientoAgente'
 import TicketMovimientoAgente from './componentes/TicketMovimientoAgente'
 import AutoDismissAlert from '../../components/common/AutoDismissAlert'
+import CardGenerico from '../../components/common/CardGenerico'
+import SelectGenerico from '../../components/common/SelectGenerico'
 
 const OperacionesAgentes = () => {
   const limaHoy = getFechaActualLima()
@@ -153,7 +154,26 @@ const OperacionesAgentes = () => {
     }
   }, [token, idAgenteActivo, fechaSeleccionada, cargarMovimientos])
 
-  // Manejar selección de agente desde la lista
+  // Opciones formateadas para SelectGenerico de agentes
+  const opcionesAgentes = useMemo(() => {
+    return agentes.map((a) => {
+      const saldoCta = Number(a.saldo_cuenta_actual || 0)
+      const saldoEfe = Number(a.saldo_efectivo_actual || 0)
+      const sim = a.moneda === 'USD' ? '$' : 'S/.'
+      return {
+        value: a.id_agente,
+        label: `${a.banco_abreviatura || a.banco_nombre} - ${a.nombre_agente} (${a.numero_cuenta}) [${sim} ${(saldoCta + saldoEfe).toFixed(2)}]`,
+        agente: a,
+      }
+    })
+  }, [agentes])
+
+  const agenteOptionSeleccionado = useMemo(() => {
+    if (!agenteSeleccionado) return null
+    return opcionesAgentes.find((o) => o.value === agenteSeleccionado.id_agente) || null
+  }, [agenteSeleccionado, opcionesAgentes])
+
+  // Manejar selección de agente desde la lista o SelectGenerico
   const handleSelectAgente = (agente) => {
     setAgenteSeleccionado(agente)
   }
@@ -224,9 +244,12 @@ const OperacionesAgentes = () => {
     setModalTicketVisible(true)
   }
 
+  const monedaActiva = agenteSeleccionado?.moneda || 'PEN'
+  const simboloMoneda = monedaActiva === 'USD' ? '$' : 'S/.'
+
   const formatMoneda = (val) => {
     const num = Number(val) || 0
-    return `S/. ${num.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    return `${simboloMoneda} ${num.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
   }
 
   const saldoCuentaNum = Number(agenteSeleccionado?.saldo_cuenta_actual) || 0
@@ -238,10 +261,10 @@ const OperacionesAgentes = () => {
     <>
       <CRow>
         <CCol xs={12}>
-          <CCard className="mb-4 shadow-sm border-top-primary border-top-3">
-            <CCardHeader className="d-flex justify-content-between align-items-center flex-wrap gap-2 py-3 bg-white">
+          <CardGenerico className="mb-4 shadow-sm border-top-primary border-top-3">
+            <CCardHeader className="d-flex justify-content-between align-items-center flex-wrap gap-3 py-3 border-bottom">
               <div>
-                <h5 className="mb-0 fw-bold text-dark d-flex align-items-center">
+                <h5 className="mb-0 fw-bold text-body d-flex align-items-center">
                   <CIcon icon={cilBank} className="me-2 text-primary" />
                   Operaciones Cuentas/Agente
                 </h5>
@@ -253,8 +276,20 @@ const OperacionesAgentes = () => {
               </div>
 
               <div className="d-flex gap-2 align-items-center flex-wrap">
+                {/* Selector rápido de agente con SelectGenerico */}
+                <div style={{ minWidth: '260px' }}>
+                  <SelectGenerico
+                    options={opcionesAgentes}
+                    value={agenteOptionSeleccionado}
+                    onChange={(opcion) => handleSelectAgente(opcion ? opcion.agente : null)}
+                    placeholder="Seleccionar agente bancario..."
+                    isClearable
+                    isLoading={loadingAgentes}
+                  />
+                </div>
+
                 {/* Selector de fecha para auditoría de días pasados */}
-                <div className="d-flex align-items-center gap-1 me-2">
+                <div className="d-flex align-items-center gap-1">
                   <span className="small text-muted me-1">Fecha:</span>
                   <input
                     type="date"
@@ -268,7 +303,7 @@ const OperacionesAgentes = () => {
                         ? 'Solo Supervisores o Administradores pueden consultar fechas pasadas'
                         : 'Seleccionar fecha de consulta'
                     }
-                    style={{ width: '145px' }}
+                    style={{ width: '135px' }}
                   />
                 </div>
 
@@ -305,7 +340,7 @@ const OperacionesAgentes = () => {
                   className="text-nowrap d-flex align-items-center shadow-sm"
                 >
                   <CIcon icon={cilList} className="me-2" />
-                  {agenteSeleccionado ? 'Cambiar / Operar Agente' : 'Seleccionar Agente'}
+                  {agenteSeleccionado ? 'Operar / Cambiar' : 'Seleccionar Agente'}
                 </CButton>
               </div>
             </CCardHeader>
@@ -331,13 +366,13 @@ const OperacionesAgentes = () => {
 
               {/* Ficha resumen del agente activo con doble saldo */}
               {agenteSeleccionado && (
-                <div className="p-3 mb-3 bg-light rounded border border-primary border-opacity-25 d-flex justify-content-between align-items-center flex-wrap gap-3">
+                <CardGenerico className="p-3 mb-3 bg-light rounded border border-primary border-opacity-25 d-flex justify-content-between align-items-center flex-wrap gap-3">
                   <div>
                     <div className="d-flex align-items-center gap-2 flex-wrap">
                       <span className="badge bg-primary fs-6">
                         {agenteSeleccionado.banco_abreviatura || agenteSeleccionado.banco_nombre}
                       </span>
-                      <h5 className="mb-0 fw-bold text-dark">
+                      <h5 className="mb-0 fw-bold text-body">
                         {agenteSeleccionado.nombre_agente}
                       </h5>
                       <span className="font-monospace text-muted small">
@@ -369,7 +404,7 @@ const OperacionesAgentes = () => {
 
                   {/* Bloques de Saldo: Cuenta, Efectivo y Liquidez Total */}
                   <div className="d-flex gap-3 align-items-center flex-wrap">
-                    <div className="bg-white p-2 px-3 rounded border text-center shadow-sm">
+                    <CardGenerico className="p-2 px-3 border text-center shadow-sm" style={{ minWidth: '140px' }}>
                       <span className="text-muted small d-block">
                         <CIcon icon={cilCreditCard} className="me-1 text-primary" />
                         Saldo Cuenta POS
@@ -377,9 +412,9 @@ const OperacionesAgentes = () => {
                       <h5 className={`mb-0 fw-bold ${saldoCuentaNum < 0 ? 'text-danger' : 'text-primary'}`}>
                         {formatMoneda(saldoCuentaNum)}
                       </h5>
-                    </div>
+                    </CardGenerico>
 
-                    <div className="bg-white p-2 px-3 rounded border text-center shadow-sm">
+                    <CardGenerico className="p-2 px-3 border text-center shadow-sm" style={{ minWidth: '140px' }}>
                       <span className="text-muted small d-block">
                         <CIcon icon={cilCash} className="me-1 text-success" />
                         Saldo Efectivo Cajón
@@ -387,19 +422,19 @@ const OperacionesAgentes = () => {
                       <h5 className={`mb-0 fw-bold ${saldoEfectivoNum < 0 ? 'text-danger' : 'text-success'}`}>
                         {formatMoneda(saldoEfectivoNum)}
                       </h5>
-                    </div>
+                    </CardGenerico>
 
-                    <div className="bg-white p-2 px-3 rounded border border-info text-center shadow-sm">
+                    <CardGenerico className="p-2 px-3 border border-info text-center shadow-sm" style={{ minWidth: '140px' }}>
                       <span className="text-muted small d-block">
                         <CIcon icon={cilWallet} className="me-1 text-info" />
                         Liquidez Total
                       </span>
-                      <h5 className={`mb-0 fw-bold ${liquidezTotal < 0 ? 'text-danger' : 'text-dark'}`}>
+                      <h5 className={`mb-0 fw-bold ${liquidezTotal < 0 ? 'text-danger' : 'text-body'}`}>
                         {formatMoneda(liquidezTotal)}
                       </h5>
-                    </div>
+                    </CardGenerico>
                   </div>
-                </div>
+                </CardGenerico>
               )}
 
               {/* Tabla de Movimientos del Agente */}
@@ -413,7 +448,7 @@ const OperacionesAgentes = () => {
                 onRefresh={cargarMovimientos}
               />
             </CCardBody>
-          </CCard>
+          </CardGenerico>
         </CCol>
       </CRow>
 

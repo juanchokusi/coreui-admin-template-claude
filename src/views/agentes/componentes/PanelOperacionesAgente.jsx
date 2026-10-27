@@ -41,10 +41,10 @@ const PanelOperacionesAgente = ({
         {/* SECCIÓN 1: Selección de Agente Asignado a Sucursal */}
         <div className="mb-4">
           <div className="d-flex justify-content-between align-items-center mb-2">
-            <h6 className="mb-0 fw-bold text-dark">
+            <h6 className="mb-0 fw-bold text-body">
               1. Seleccione un Agente Bancario
             </h6>
-            <span className="badge bg-light text-dark border">
+            <span className="badge bg-body-secondary text-body border">
               Paso 1
             </span>
           </div>
@@ -61,10 +61,10 @@ const PanelOperacionesAgente = ({
         {/* SECCIÓN 2: Formulario de Operación / Movimiento */}
         <div>
           <div className="d-flex justify-content-between align-items-center mb-2">
-            <h6 className="mb-0 fw-bold text-dark">
+            <h6 className="mb-0 fw-bold text-body">
               2. Generar Movimiento sobre el Agente
             </h6>
-            <span className="badge bg-light text-dark border">
+            <span className="badge bg-body-secondary text-body border">
               Paso 2
             </span>
           </div>

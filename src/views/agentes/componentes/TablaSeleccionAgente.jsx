@@ -39,7 +39,7 @@ const TablaSeleccionAgente = ({ agentes, agenteSeleccionado, onSelectAgente, loa
     <div className="tabla-seleccion-agente">
       <div className="mb-2">
         <div className="input-group input-group-sm">
-          <span className="input-group-text bg-light">
+          <span className="input-group-text bg-body-secondary">
             <CIcon icon={cilSearch} size="sm" />
           </span>
           <CFormInput
@@ -53,7 +53,7 @@ const TablaSeleccionAgente = ({ agentes, agenteSeleccionado, onSelectAgente, loa
 
       <div className="table-responsive border rounded" style={{ maxHeight: '250px', overflowY: 'auto' }}>
         <CTable hover small className="mb-0 align-middle">
-          <CTableHead color="light" className="sticky-top">
+          <CTableHead className="sticky-top">
             <CTableRow style={{ fontSize: '0.78rem' }}>
               <CTableHeaderCell>Agente / Banco</CTableHeaderCell>
               <CTableHeaderCell className="text-center" style={{ width: '85px' }}>Turno</CTableHeaderCell>

@@ -236,4 +236,28 @@ sequenceDiagram
   - `componentes/ModalAnularMovimientoAgente.jsx`: Modal de captura de motivo de anulación para Supervisor/Admin.
   - `componentes/TicketMovimientoAgente.jsx`: Constancia térmica imprimible.
 
+---
+
+## 8. Estandarización UI y Soporte de Modo Oscuro (2026-10-27 07:22:00-05:00)
+
+Se completó la refactorización integral del módulo para soporte nativo de modo oscuro (dark mode) y estandarización con los componentes genéricos del proyecto:
+
+1. **CardGenerico ([`CardGenerico.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/components/common/CardGenerico.jsx)):**
+   - Implementado en el contenedor principal de [`OperacionesAgentes.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/agentes/OperacionesAgentes.jsx).
+   - Reemplazo de bloques de saldo en la Ficha Resumen (Cuenta POS, Efectivo Gaveta, Liquidez Total) por tarjetas `CardGenerico`.
+   - Reemplazo de tarjetas de estado en [`FormularioMovimientoAgente.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/agentes/componentes/FormularioMovimientoAgente.jsx) (bloque de turno cerrado, ficha de agente y preview de impacto proyectado).
+   - Eliminación de clases fijas `bg-white`, `bg-light` y `text-dark` sustituyéndolas por clases contextuales y semánticas (`bg-body-secondary`, `text-body`).
+
+2. **DataTableGenerico ([`DataTableGenerico.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/components/common/DataTableGenerico.jsx)):**
+   - Migración completa de [`TablaMovimientosAgente.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/agentes/componentes/TablaMovimientosAgente.jsx).
+   - Detección automática del tema (`theme={isDark ? 'dark' : 'default'}`) y eliminación de `CTableHead color="light"`.
+   - Incorporación de buscador reactivo en vivo (`buscador={true}`) filtrando en todos los campos (número de operación, tipo, observación, usuario).
+   - Paginación dinámica estándar (15 por página) y opción de exportación a CSV (`exportar={true}`).
+   - Formato visual de impactos (`+` verde / `-` rojo) y estado tachado para movimientos anulados.
+
+3. **SelectGenerico ([`SelectGenerico.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/components/common/SelectGenerico.jsx)):**
+   - Incorporado en la cabecera principal de [`OperacionesAgentes.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/agentes/OperacionesAgentes.jsx) para conmutación inmediata de agentes asignados sin necesidad de abrir el Offcanvas.
+   - Opciones con formato `[BANCO] Nombre - Cuenta [Saldo Total]`.
+   - Soporte dinámico multi-divisa (`PEN` / `USD`).
+
 

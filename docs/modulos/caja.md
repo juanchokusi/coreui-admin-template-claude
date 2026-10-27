@@ -1,16 +1,16 @@
 # Módulo: Control de Caja Diaria, Arqueos y Cierre de Turno
 
-**Última actualización:** 2026-10-27 06:17:00-05:00  
-**Estado:** Operativo (Apertura, Movimientos, Arqueo Ciego y Cierre de Turno)  
+**Última actualización:** 2026-10-27 16:55:00-05:00  
+**Estado:** Operativo (Apertura, Movimientos, Arqueo Ciego y Cierre de Turno con soporte completo Dark Mode)  
 **Ruta Frontend:** `/caja/apertura`, `/caja/cajas`  
 **Vistas y Componentes:** 
-- [`AperturaCaja.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/caja/AperturaCaja.jsx)
-- [`GestionCaja.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/caja/GestionCaja.jsx)
-- [`ModalCierreCaja.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/caja/ModalCierreCaja.jsx)
-- [`PanelMovimientosCaja.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/caja/PanelMovimientosCaja.jsx)  
-**Servicio Principal:** [`src/services/cajaService.js`](file:///d:/Proys/coreui-admin-template-antigravity/src/services/cajaService.js)  
+- [`AperturaCaja.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/caja/AperturaCaja.jsx)
+- [`GestionCaja.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/caja/GestionCaja.jsx)
+- [`ModalCierreCaja.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/caja/ModalCierreCaja.jsx)
+- [`PanelMovimientosCaja.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/caja/PanelMovimientosCaja.jsx) (Offcanvas lateral estandarizado con `CardGenerico` y `SelectGenerico`)  
+**Servicio Principal:** [`src/services/cajaService.js`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/services/cajaService.js)  
 **Tablas BD:** `cajas`, `movimientos_caja`, `arqueo_caja`, `detalle_arqueo`, `conceptos`  
-**Archivo SQL Modular:** [`crud_caja.sql`](file:///d:/Proys/coreui-admin-template-antigravity/src/database/crud_caja.sql)
+**Archivo SQL Modular:** [`crud_caja.sql`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/database/crud_caja.sql)
 
 ---
 
@@ -47,6 +47,11 @@ Durante el turno, el cajero registra transacciones manuales complementarias a la
 - **Conceptos Catalogados:** Cargas operativas asociadas a la tabla `conceptos` (refrigerios, útiles, pago de servicios locales, etc.).
 - **Aislamiento de Saldos:** Solo impacta efectivo físico (`medio = 'EFECTIVO'`). No se mezclan transacciones de cuentas bancarias corporativas (`RN-AIS-01`).
 - **Anulaciones con Auditoría:** Toda anulación se ejecuta mediante `sp_anular_movimiento_caja`, requiriendo opcionalmente el motivo (`p_motivo`), el cual se anexa a la descripción del registro para trazabilidad inmutable.
+
+### 3.1. Panel Lateral de Registro (`PanelMovimientosCaja.jsx`) y Modo Oscuro
+- **Componentes Estandarizados:** Implementación de [`CardGenerico.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/components/common/CardGenerico.jsx) y [`SelectGenerico.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/components/common/SelectGenerico.jsx).
+- **Adaptabilidad en Modo Oscuro (`dark mode`):** Los contenedores condicionales para "Traslado entre Sucursales" y "Traslado a Agente Bancario" reemplazan los `div` con clases fijas `bg-light` y `text-dark` por `CardGenerico`. Esto elimina parches blancos y contrastes forzados, adoptando fondos y tipografías dinámicas que respetan el tema activo del sistema.
+- **Selects Dinámicos:** Utilización de `SelectGenerico` en los selectores de Concepto, Sucursales y Agentes con renderizado optimizado mediante portales fijos (`menuPosition="fixed"`).
 
 ---
 

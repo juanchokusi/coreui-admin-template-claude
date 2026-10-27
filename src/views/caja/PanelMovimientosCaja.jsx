@@ -14,6 +14,7 @@ import {
   CSpinner,
 } from '@coreui/react'
 import SelectGenerico from '../../components/common/SelectGenerico'
+import CardGenerico from '../../components/common/CardGenerico'
 import { cajaService } from '../../services/cajaService'
 import { branchService } from '../../services/branchService'
 import { agenteBancarioService } from '../../services/agenteBancarioService'
@@ -320,8 +321,8 @@ const PanelMovimientosCaja = ({
 
           {/* Campo condicional para Traslado entre Sucursales */}
           {esTrasladoSucursal && (
-            <div className="mb-3 p-3 bg-light rounded border border-warning shadow-sm">
-              <CFormLabel className="small mb-1 fw-bold text-dark">
+            <CardGenerico className="mb-3 p-3 bg-light border border-warning shadow-sm">
+              <CFormLabel className="small mb-1 fw-bold">
                 Sucursal Destino *
               </CFormLabel>
               <SelectGenerico
@@ -356,14 +357,14 @@ const PanelMovimientosCaja = ({
                 <i className="bi bi-info-circle me-1"></i>
                 Se generará automáticamente un egreso en esta caja y un ingreso en la caja abierta de la sucursal de destino.
               </small>
-            </div>
+            </CardGenerico>
           )}
 
           {/* Campos condicionales para Traslado de Efectivo a Agente */}
           {esTrasladoAgente && (
-            <div className="mb-3 p-3 bg-light rounded border border-warning shadow-sm">
+            <CardGenerico className="mb-3 p-3 bg-light border border-warning shadow-sm">
               <div className="mb-3">
-                <CFormLabel className="small mb-1 fw-bold text-dark">
+                <CFormLabel className="small mb-1 fw-bold">
                   Sucursal del Agente *
                 </CFormLabel>
                 <SelectGenerico
@@ -397,7 +398,7 @@ const PanelMovimientosCaja = ({
               </div>
 
               <div>
-                <CFormLabel className="small mb-1 fw-bold text-dark">
+                <CFormLabel className="small mb-1 fw-bold">
                   Agente Destino *
                 </CFormLabel>
                 <SelectGenerico
@@ -439,7 +440,7 @@ const PanelMovimientosCaja = ({
                   El agente debe contar con un turno abierto para recibir el efectivo en ventanilla.
                 </small>
               </div>
-            </div>
+            </CardGenerico>
           )}
 
           <div className="mb-3">
@@ -470,7 +471,7 @@ const PanelMovimientosCaja = ({
                   ? `Cajero: ${nombreCajero}`
                   : 'Persona responsable del traslado / entrega'
               }
-              className={esTrasladoAgente ? 'bg-light text-muted' : ''}
+              className={esTrasladoAgente ? 'text-muted' : ''}
             />
             {esTrasladoAgente && (
               <small className="text-muted" style={{ fontSize: '0.75rem' }}>

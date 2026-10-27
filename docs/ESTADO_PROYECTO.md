@@ -35,7 +35,11 @@ El proyecto es un Panel Administrativo SPA diseñado para operar dos líneas de 
 
 ## 3. Últimas Tareas Completadas
 
-1. **Estandarización UI y Modo Oscuro en Operaciones Agentes (MOD-11) (2026-10-27 07:22:00-05:00):**
+1. **Estandarización UI y Modo Oscuro en Offcanvas de Movimientos de Caja (MOD-07) (2026-10-27 16:55:00-05:00):**
+   - **CardGenerico en Secciones Condicionales:** Integración de [`CardGenerico.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/components/common/CardGenerico.jsx) en [`PanelMovimientosCaja.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/caja/PanelMovimientosCaja.jsx) reemplazando los contenedores `<div>` con clases fijas `bg-light rounded border border-warning` y `text-dark` en los traslados a sucursal y a agentes bancarios. Esto garantiza fondos y textos adaptables dinámicamente tanto en modo claro como en tema oscuro.
+   - **SelectGenerico Estandarizado:** Mantenimiento y alineación de [`SelectGenerico.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/components/common/SelectGenerico.jsx) en los selectores de Concepto, Sucursal Destino, Sucursal de Agente y Agente Destino con menús portales fijos y temas sincronizados.
+
+2. **Estandarización UI y Modo Oscuro en Operaciones Agentes (MOD-11) (2026-10-27 07:22:00-05:00):**
    - **CardGenerico:** Reemplazo de contenedores principales y bloques de métricas de saldos (Cuenta POS, Efectivo Gaveta, Liquidez Total) en [`OperacionesAgentes.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/agentes/OperacionesAgentes.jsx) y [`FormularioMovimientoAgente.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/agentes/componentes/FormularioMovimientoAgente.jsx). Eliminación de clases `bg-white`, `bg-light` y `text-dark` que causaban contrastes erróneos en tema oscuro.
    - **DataTableGenerico:** Migración completa de [`TablaMovimientosAgente.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/agentes/componentes/TablaMovimientosAgente.jsx) para heredar estilos dinámicos de dark mode (`theme={isDark ? 'dark' : 'default'}`), agregando buscador en vivo (`buscador={true}`), paginación y exportación a CSV.
    - **SelectGenerico:** Integración en la cabecera del visor principal para selección y conmutación ágil de agente bancario, con opciones detalladas `[BANCO] Nombre - Cuenta [Saldo]` y compatibilidad multi-divisa (`PEN`/`USD`).

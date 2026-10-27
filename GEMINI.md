@@ -127,7 +127,7 @@ El panel implementa un diseño adaptativo basado en la estructura de Sidebar (na
 6. Registra las decisiones técnicas o funcionales importantes y por qué se eligieron.
 7. Compara el plan de implementación con lo que realmente se desarrolló e indica las diferencias relevantes.
 8. Incluye las pruebas realizadas y sus resultados; no afirmes que una prueba pasó si no se ejecutó.
-9. Identifica las limitaciones, dudas y tareas pendientes.
+9. Identifica modulos, funcionalidades, limitaciones, dudas pendientes.
 10. Actualiza el documento Markdown del módulo y los índices relacionados, evitando duplicar información, incluye la fecha.
 
 No inventes decisiones ni casuísticas. Si una regla no está definida, consúltamela. Prioriza explicar cómo funciona el módulo y por qué se resolvió de esa manera, para que podamos mantenerlo o ampliarlo en el futuro.

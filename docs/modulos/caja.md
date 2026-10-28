@@ -1,6 +1,6 @@
 # Módulo: Control de Caja Diaria, Arqueos y Cierre de Turno
 
-**Última actualización:** 2026-10-27 16:55:00-05:00  
+**Última actualización:** 2026-10-28 06:41:00-05:00  
 **Estado:** Operativo (Apertura, Movimientos, Arqueo Ciego y Cierre de Turno con soporte completo Dark Mode)  
 **Ruta Frontend:** `/caja/apertura`, `/caja/cajas`  
 **Vistas y Componentes:** 
@@ -138,21 +138,26 @@ Permite mover efectivo de una sucursal origen a una sucursal destino de forma at
 
 ## 8. Traslado de Efectivo a Agente Bancario (`sp_registrar_traslado_efectivo_agente`)
 
-Permite aprovisionar de dinero físico en efectivo desde la caja del cajero hacia la ventanilla operativa de un agente corresponsal bancario:
+Permite aprovisionar de dinero físico en efectivo desde la caja del cajero hacia la ventanilla operativa de un agente corresponsal bancario sin restricciones:
 
 ### 8.1. Reglas de Negocio Acordadas
-1. **Alcance de Sucursales (Opción A):** El selector de sucursales incluye todas las sucursales activas de la empresa (incluyendo la sucursal actual de origen), permitiendo traslados de efectivo tanto a agentes de la misma agencia como de otras agencias.
-2. **Selección Dependiente de Agente:** Al seleccionar la sucursal, se consultan en tiempo real los agentes activos asignados (`sp_listar_agentes_por_sucursal`), mostrando el nombre del banco, número de cuenta y el estado de su turno (`ABIERTA` o `SIN_TURNO`).
-3. **Turno Abierto Obligatorio (Opción A):** El agente destino debe contar obligatoriamente con un turno abierto (`turnos_agente.estado = 'ABIERTA'`). Si no tiene turno abierto, el sistema bloquea la operación para garantizar la custodia de un operador activo.
+1. **Selección Directa de Agente (Sin Selector de Sucursal):**
+   - El cajero no requiere seleccionar una sucursal de destino previa.
+   - El selector *"Agente Destino \*"* lista directamente todos los agentes activos de la empresa (`sp_listar_agentes_activos_empresa`), mostrando banco, nombre, sucursal asignada, saldos en tiempo real (efectivo y cuenta) y estado de turno.
+2. **Sucursales Automáticas:**
+   - **Sucursal Origen:** Sucursal activa donde el cajero tiene su caja abierta actualmente.
+   - **Sucursal Destino:** Se infiere automáticamente de la asignación del agente (`asignacion_agentes_sucursales`).
+3. **Traslado Sin Restricción de Turno (Flexibilidad Operativa):**
+   - Se permite trasladar efectivo a cualquier agente activo, **incluso si no tiene turno abierto**.
+   - **Advertencia Visual:** Si el agente no tiene turno abierto (`SIN_TURNO`), la interfaz muestra una alerta destacada en el formulario informando que el dinero se acreditará a su saldo general de efectivo. Si tiene turno, muestra al operador activo.
+   - **Trazabilidad en Base de Datos:** En `transacciones_agente`, la columna `id_turno_agente` es opcional (nullable); si no hay turno abierto, se guarda en `NULL` e incrementa `agentes_bancarios.saldo_efectivo_actual`. Si hay turno abierto, incrementa tanto el turno como el saldo permanente.
 4. **Impacto Contable Exclusivo en Efectivo Físico:**
    - **En Caja (Egreso):** Descuenta del efectivo físico del cajero (`monto_salida = p_monto`, `medio = 'EFECTIVO'`). Concepto `id_concepto = 21` (`TRASLADO DE EFECTIVO-->AGENTE`).
-   - **En Agente (Ingreso):** Suma al efectivo físico del agente en su turno y saldo permanente (`saldo_efectivo_actual = saldo_efectivo_actual + p_monto`), dejando intacto el saldo en cuenta bancaria. Tipo de transacción `id_tipo_transaccion = 43` (`TRASLADO EFECTIVO SUCURSAL-->AGENTE`).
-5. **Responsable / Entregado (Opción C):** El campo en la interfaz se muestra deshabilitado / bloqueado y se asigna de forma automática al cajero emisor de la sesión (`v_nombre_empleado`).
-6. **Observaciones:** Campo habilitado y opcional, el cual concatena la auditoría completa:
-   - Egreso: `[TRASLADO A AGENTE: Nombre Agente (Banco) - SUCURSAL: Nombre Sucursal Destino]`
-   - Ingreso: `[RECEPCIÓN EFECTIVO DE CAJA: Nombre Sucursal Origen (Por: Nombre Cajero)]`
-7. **Anulación Específica con Descuento Directo (`sp_anular_traslado_efectivo_agente`):**
-   - Procedimiento dedicado que anula el egreso en caja, anula la transacción vinculada en `transacciones_agente` y descuenta directamente el efectivo del turno y del saldo permanente del agente bancario.
+   - **En Agente (Ingreso):** Suma al efectivo físico del agente con `impacto_saldo = 'EFECTIVO'`. Tipo de transacción `id_tipo_transaccion = 32` (`TRASLADO EFECTIVO-->AGENTE`).
+5. **Responsable / Entregado:** El campo en la interfaz se bloquea y se asigna de forma automática al cajero emisor de la sesión (`v_nombre_empleado`).
+6. **Observaciones:** Campo opcional con concatenación automática para auditoría.
+7. **Anulación Específica (`sp_anular_traslado_efectivo_agente`):**
+   - Procedimiento dedicado que anula el egreso en caja, anula la transacción en `transacciones_agente` y descuenta directamente el efectivo del turno (si tenía turno asociado) y del saldo general del agente corresponsal.
 
 ---
 

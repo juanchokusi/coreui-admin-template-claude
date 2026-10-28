@@ -1,6 +1,6 @@
 # Estado del Proyecto — Panel Administrativo (Remesas & Agente Bancario)
 
-**Última actualización:** 2026-10-27  
+**Última actualización:** 2026-10-28 06:48:00-05:00  
 **Entorno:** React 19 + CoreUI 5 + Vite 8 | PostgreSQL (Supabase)
 
 ---
@@ -35,7 +35,13 @@ El proyecto es un Panel Administrativo SPA diseñado para operar dos líneas de 
 
 ## 3. Últimas Tareas Completadas
 
-1. **Estandarización UI y Modo Oscuro en Offcanvas de Movimientos de Caja (MOD-07) (2026-10-27 16:55:00-05:00):**
+1. **Optimización de Traslado de Efectivo a Agentes Bancarios y Refactorización de `transacciones_agente` (MOD-07) (2026-10-28 06:48:00-05:00):**
+   - **Selección Directa de Agente:** En [`PanelMovimientosCaja.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/caja/PanelMovimientosCaja.jsx) se eliminó la selección manual de sucursal previa, cargando directamente todos los agentes activos de la empresa (`sp_listar_agentes_activos_empresa`) con saldo de efectivo, saldo de cuenta y estado de turno. La sucursal destino se auto-asigna a partir de la asignación del agente corresponsal.
+   - **Flexibilidad Operativa Sin Bloqueo de Turno:** Se permite realizar el traslado a cualquier agente activo incluso sin turno abierto (`id_turno_agente = NULL`), sumando a su saldo general de efectivo y desplegando una alerta visual destacada en vivo si se encuentra en estado `SIN TURNO`.
+   - **Refactorización de Tabla `transacciones_agente`:** Eliminación de columnas detalladas `monto_cuenta_ing`, `monto_cuenta_sal`, `monto_efectivo_ing`, `monto_efectivo_sal`, creación del campo normalizado `impacto_saldo` con enum `tipo_impacto_saldo` (`'EFECTIVO'`, `'CUENTA'`), y `id_turno_agente` nullable para permitir operaciones directas de caja.
+   - **Procedimientos Almacenados en PostgreSQL:** Implementación de `sp_listar_agentes_activos_empresa` y actualización de `sp_registrar_traslado_efectivo_agente` (`id_tipo_transaccion = 32`, `id_concepto = 21`) y `sp_anular_traslado_efectivo_agente` en [`crud_caja.sql`](file:///d:/Proys/coreui-admin-template-antigravity/src/database/crud_caja.sql).
+
+2. **Estandarización UI y Modo Oscuro en Offcanvas de Movimientos de Caja (MOD-07) (2026-10-27 16:55:00-05:00):**
    - **CardGenerico en Secciones Condicionales:** Integración de [`CardGenerico.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/components/common/CardGenerico.jsx) en [`PanelMovimientosCaja.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/caja/PanelMovimientosCaja.jsx) reemplazando los contenedores `<div>` con clases fijas `bg-light rounded border border-warning` y `text-dark` en los traslados a sucursal y a agentes bancarios. Esto garantiza fondos y textos adaptables dinámicamente tanto en modo claro como en tema oscuro.
    - **SelectGenerico Estandarizado:** Mantenimiento y alineación de [`SelectGenerico.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/components/common/SelectGenerico.jsx) en los selectores de Concepto, Sucursal Destino, Sucursal de Agente y Agente Destino con menús portales fijos y temas sincronizados.
 

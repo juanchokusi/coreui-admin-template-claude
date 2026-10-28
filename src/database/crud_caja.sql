@@ -556,7 +556,7 @@ BEGIN
         RETURN json_build_object('exito', false, 'mensaje', 'No se encontró la transacción de agente asociada al traslado.');
     END IF;
 
-    v_monto_revertir := COALESCE(v_trans_agente.monto_efectivo_ing, v_mov.monto_salida);
+    v_monto_revertir := COALESCE(v_trans_agente.monto_ing, v_mov.monto_salida);
 
     -- 2. Anular el movimiento de egreso en caja
     UPDATE movimientos_caja 
@@ -581,12 +581,14 @@ BEGIN
     WHERE id_transaccion_agente = v_mov.id_transaccion_agente 
       AND estado != 'ANULADO';
 
-    -- 4. Descontar directamente el efectivo del turno del agente y del saldo permanente
-    UPDATE turnos_agente 
-    SET saldo_efectivo_actual = saldo_efectivo_actual - v_monto_revertir,
-        updated_by = v_empleado,
-        updated_at = now()
-    WHERE id_turno_agente = v_trans_agente.id_turno_agente;
+    -- 4. Descontar directamente el efectivo del turno del agente (si tenía turno) y del saldo permanente
+    IF v_trans_agente.id_turno_agente IS NOT NULL THEN
+        UPDATE turnos_agente 
+        SET saldo_efectivo_actual = saldo_efectivo_actual - v_monto_revertir,
+            updated_by = v_empleado,
+            updated_at = now()
+        WHERE id_turno_agente = v_trans_agente.id_turno_agente;
+    END IF;
 
     UPDATE agentes_bancarios 
     SET saldo_efectivo_actual = saldo_efectivo_actual - v_monto_revertir,
@@ -1253,16 +1255,85 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 GRANT EXECUTE ON FUNCTION sp_listar_agentes_por_sucursal(UUID, BIGINT) TO anon, authenticated;
 
 -- ============================================================================
+-- sp_listar_agentes_activos_empresa
+-- Retorna todos los agentes activos de la empresa con sus saldos y estado de turno
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_listar_agentes_activos_empresa(p_token UUID)
+RETURNS TABLE (
+    id_agente BIGINT,
+    nombre_agente VARCHAR,
+    id_banco BIGINT,
+    banco_nombre VARCHAR,
+    banco_abreviatura VARCHAR,
+    numero_cuenta VARCHAR,
+    id_sucursal BIGINT,
+    sucursal_nombre VARCHAR,
+    saldo_cuenta_actual NUMERIC(12,2),
+    saldo_efectivo_actual NUMERIC(12,2),
+    id_turno_agente BIGINT,
+    estado_turno VARCHAR,
+    id_empleado_turno BIGINT,
+    empleado_turno_nombre VARCHAR
+) AS $$
+DECLARE
+    v_empleado BIGINT;
+    v_empresa BIGINT;
+BEGIN
+    SELECT f.id_empleado, f.id_empresa INTO v_empleado, v_empresa 
+    FROM fn_validar_token(p_token) f;
+
+    IF v_empleado IS NULL THEN
+        RETURN;
+    END IF;
+
+    RETURN QUERY
+    SELECT 
+        a.id_agente,
+        a.nombre_agente,
+        b.id_banco,
+        b.nombre AS banco_nombre,
+        b.abreviatura AS banco_abreviatura,
+        a.numero_cuenta,
+        s.id_sucursal,
+        COALESCE(s.nombre, 'Sin Sucursal')::VARCHAR AS sucursal_nombre,
+        COALESCE(a.saldo_cuenta_actual, 0.00) AS saldo_cuenta_actual,
+        COALESCE(t_act.saldo_efectivo_actual, a.saldo_efectivo_actual, 0.00) AS saldo_efectivo_actual,
+        t_act.id_turno_agente,
+        COALESCE(t_act.estado::VARCHAR, 'SIN_TURNO') AS estado_turno,
+        t_act.id_empleado AS id_empleado_turno,
+        (emp.nombres || ' ' || emp.apellidos)::VARCHAR AS empleado_turno_nombre
+    FROM agentes_bancarios a
+    JOIN bancos b ON a.id_banco = b.id_banco
+    LEFT JOIN asignacion_agentes_sucursales aas ON a.id_agente = aas.id_agente AND aas.estado = 'ACTIVO'
+    LEFT JOIN sucursales s ON aas.id_sucursal = s.id_sucursal
+    LEFT JOIN LATERAL (
+        SELECT ta.*
+        FROM turnos_agente ta
+        WHERE ta.id_agente = a.id_agente 
+          AND ta.estado = 'ABIERTA'
+        ORDER BY ta.fecha_apertura DESC
+        LIMIT 1
+    ) t_act ON TRUE
+    LEFT JOIN empleados emp ON t_act.id_empleado = emp.id_empleado
+    WHERE a.id_empresa = v_empresa
+      AND a.activo = TRUE
+    ORDER BY s.nombre ASC NULLS LAST, a.nombre_agente ASC;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION sp_listar_agentes_activos_empresa(UUID) TO anon, authenticated;
+
+-- ============================================================================
 -- sp_registrar_traslado_efectivo_agente (Traslado de Efectivo a Agente)
 -- ============================================================================
 CREATE OR REPLACE FUNCTION sp_registrar_traslado_efectivo_agente(
     p_token UUID,
-    p_id_sucursal_destino BIGINT,
-    p_id_agente_destino BIGINT,
-    p_monto NUMERIC(12,2),
+    p_id_sucursal_destino BIGINT DEFAULT NULL,
+    p_id_agente_destino BIGINT DEFAULT NULL,
+    p_monto NUMERIC(12,2) DEFAULT NULL,
     p_observaciones TEXT DEFAULT NULL,
     p_id_concepto BIGINT DEFAULT 21,
-    p_id_tipo_transaccion BIGINT DEFAULT 43
+    p_id_tipo_transaccion BIGINT DEFAULT 32
 ) RETURNS JSON AS $function$
 DECLARE
     v_empleado BIGINT;
@@ -1284,6 +1355,7 @@ DECLARE
     v_id_transaccion_agente BIGINT;
     v_id_concepto_final BIGINT;
     v_id_tipo_tran_final BIGINT;
+    v_id_sucursal_destino_final BIGINT;
 BEGIN
     -- 1. Validar sesión
     SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal_origen FROM fn_validar_token(p_token) f;
@@ -1299,28 +1371,37 @@ BEGIN
         RETURN json_build_object('exito', false, 'mensaje', 'El monto a trasladar debe ser mayor a 0.00.');
     END IF;
 
-    IF p_id_sucursal_destino IS NULL THEN
-        RETURN json_build_object('exito', false, 'mensaje', 'Debe seleccionar una sucursal de destino.');
-    END IF;
-
     IF p_id_agente_destino IS NULL THEN
         RETURN json_build_object('exito', false, 'mensaje', 'Debe seleccionar el agente bancario destino.');
     END IF;
 
-    -- 3. Validar sucursales dentro de la empresa
+    -- 3. Resolver sucursal destino automáticamente si es nula
+    v_id_sucursal_destino_final := p_id_sucursal_destino;
+    IF v_id_sucursal_destino_final IS NULL THEN
+        SELECT aas.id_sucursal INTO v_id_sucursal_destino_final
+        FROM asignacion_agentes_sucursales aas
+        WHERE aas.id_agente = p_id_agente_destino AND aas.estado = 'ACTIVO'
+        LIMIT 1;
+
+        IF v_id_sucursal_destino_final IS NULL THEN
+            v_id_sucursal_destino_final := v_sucursal_origen;
+        END IF;
+    END IF;
+
+    -- 4. Validar nombres de sucursales dentro de la empresa
     SELECT s.nombre INTO v_nombre_sucursal_origen 
     FROM sucursales s 
     WHERE s.id_sucursal = v_sucursal_origen AND s.id_empresa = v_empresa;
 
     SELECT s.nombre INTO v_nombre_sucursal_destino 
     FROM sucursales s 
-    WHERE s.id_sucursal = p_id_sucursal_destino AND s.id_empresa = v_empresa AND s.activo = true;
+    WHERE s.id_sucursal = v_id_sucursal_destino_final AND s.id_empresa = v_empresa;
 
     IF v_nombre_sucursal_destino IS NULL THEN
-        RETURN json_build_object('exito', false, 'mensaje', 'La sucursal destino no existe, está inactiva o no pertenece a tu empresa.');
+        v_nombre_sucursal_destino := 'SUCURSAL PRINCIPAL';
     END IF;
 
-    -- 4. Validar caja abierta en la sucursal de origen del cajero
+    -- 5. Validar caja abierta en la sucursal de origen del cajero
     SELECT id_caja, fecha_apertura INTO v_id_caja_origen, v_fecha_caja_origen 
     FROM cajas 
     WHERE id_empleado = v_empleado AND id_sucursal = v_sucursal_origen AND id_empresa = v_empresa AND estado = 'ABIERTA' 
@@ -1334,22 +1415,20 @@ BEGIN
         RETURN json_build_object('exito', false, 'mensaje', 'La caja de origen tiene fecha distinta al día de hoy. Debe realizar el cierre respectivo antes de realizar traslados.');
     END IF;
 
-    -- 5. Validar existencia y asignación del agente en la sucursal destino
+    -- 6. Obtener datos del agente destino
     SELECT a.nombre_agente, b.nombre, a.numero_cuenta
     INTO v_nombre_agente, v_nombre_banco, v_numero_cuenta
     FROM agentes_bancarios a
     JOIN bancos b ON a.id_banco = b.id_banco
-    JOIN asignacion_agentes_sucursales aas ON a.id_agente = aas.id_agente AND aas.estado = 'ACTIVO'
     WHERE a.id_agente = p_id_agente_destino 
       AND a.id_empresa = v_empresa 
-      AND a.activo = true 
-      AND aas.id_sucursal = p_id_sucursal_destino;
+      AND a.activo = true;
 
     IF v_nombre_agente IS NULL THEN
-        RETURN json_build_object('exito', false, 'mensaje', 'El agente seleccionado no está asignado activamente a la sucursal seleccionada.');
+        RETURN json_build_object('exito', false, 'mensaje', 'El agente seleccionado no existe, está inactivo o no pertenece a tu empresa.');
     END IF;
 
-    -- 6. Validar turno abierto en el agente destino (Opción A: Obligatorio)
+    -- 7. Obtener turno abierto en el agente destino (si existe)
     SELECT ta.id_turno_agente, (e.nombres || ' ' || e.apellidos)
     INTO v_id_turno_agente, v_empleado_turno_nombre
     FROM turnos_agente ta
@@ -1359,38 +1438,11 @@ BEGIN
     ORDER BY ta.fecha_apertura DESC 
     LIMIT 1;
 
-    IF v_id_turno_agente IS NULL THEN
-        RETURN json_build_object(
-            'exito', false, 
-            'mensaje', 'El agente seleccionado (' || v_nombre_agente || ') no cuenta con un turno abierto en este momento para recibir efectivo.'
-        );
-    END IF;
+    -- 8. Resolver Concepto y Tipo de Transacción
+    v_id_concepto_final := COALESCE(p_id_concepto, 21);
+    v_id_tipo_tran_final := COALESCE(p_id_tipo_transaccion, 32);
 
-    -- 7. Resolver Concepto y Tipo de Transacción
-    v_id_concepto_final := p_id_concepto;
-    IF NOT EXISTS (SELECT 1 FROM conceptos WHERE id_concepto = v_id_concepto_final) THEN
-        SELECT id_concepto INTO v_id_concepto_final 
-        FROM conceptos 
-        WHERE nombre ILIKE '%TRASLADO%AGENTE%' AND naturaleza = 'EGRESO' 
-        LIMIT 1;
-        IF v_id_concepto_final IS NULL THEN
-            v_id_concepto_final := 21;
-        END IF;
-    END IF;
-
-    v_id_tipo_tran_final := p_id_tipo_transaccion;
-    IF NOT EXISTS (SELECT 1 FROM tipos_transaccion WHERE id_tipo_transaccion = v_id_tipo_tran_final) THEN
-        SELECT id_tipo_transaccion INTO v_id_tipo_tran_final 
-        FROM tipos_transaccion 
-        WHERE (nombre ILIKE '%TRASLADO%AGENTE%' OR nombre ILIKE '%TRASLADO EFECTIVO SUCURSAL%AGENTE%')
-          AND naturaleza = 'INGRESO'
-        LIMIT 1;
-        IF v_id_tipo_tran_final IS NULL THEN
-            v_id_tipo_tran_final := 43;
-        END IF;
-    END IF;
-
-    -- 8. Construir descripciones y observaciones
+    -- 9. Construir descripciones y observaciones
     v_desc_caja := CASE 
         WHEN p_observaciones IS NOT NULL AND TRIM(p_observaciones) != '' 
         THEN TRIM(p_observaciones) || ' [TRASLADO A AGENTE: ' || v_nombre_agente || ' (' || v_nombre_banco || ') - SUCURSAL: ' || v_nombre_sucursal_destino || ']'
@@ -1406,7 +1458,7 @@ BEGIN
         FROM 1 FOR 100
     );
 
-    -- 9. Registrar ingreso de efectivo en transacciones_agente
+    -- 10. Registrar ingreso de efectivo en transacciones_agente
     INSERT INTO transacciones_agente (
         id_turno_agente,
         id_agente,
@@ -1417,10 +1469,7 @@ BEGIN
         naturaleza,
         monto_ing,
         monto_sal,
-        monto_cuenta_ing,
-        monto_cuenta_sal,
-        monto_efectivo_ing,
-        monto_efectivo_sal,
+        impacto_saldo,
         observacion,
         created_by,
         id_empresa,
@@ -1435,22 +1484,21 @@ BEGIN
         'INGRESO',
         p_monto,
         0.00,
-        0.00,
-        0.00,
-        p_monto,
-        0.00,
+        'EFECTIVO',
         v_desc_agente,
         v_empleado,
         v_empresa,
         'ACTIVO'
     ) RETURNING id_transaccion_agente INTO v_id_transaccion_agente;
 
-    -- 10. Actualizar saldo de efectivo en el turno del agente y en el agente permanente
-    UPDATE turnos_agente
-    SET saldo_efectivo_actual = saldo_efectivo_actual + p_monto,
-        updated_by = v_empleado,
-        updated_at = now()
-    WHERE id_turno_agente = v_id_turno_agente;
+    -- 11. Actualizar saldo de efectivo en el turno del agente (si tiene turno) y en el agente permanente
+    IF v_id_turno_agente IS NOT NULL THEN
+        UPDATE turnos_agente
+        SET saldo_efectivo_actual = saldo_efectivo_actual + p_monto,
+            updated_by = v_empleado,
+            updated_at = now()
+        WHERE id_turno_agente = v_id_turno_agente;
+    END IF;
 
     UPDATE agentes_bancarios
     SET saldo_efectivo_actual = saldo_efectivo_actual + p_monto,
@@ -1458,8 +1506,7 @@ BEGIN
         updated_at = now()
     WHERE id_agente = p_id_agente_destino;
 
-    -- 11. Registrar egreso en movimientos_caja (vinculado a id_transaccion_agente)
-    -- Responsable: Cajero de la sesión (Opción C solicitada por el usuario)
+    -- 12. Registrar egreso en movimientos_caja (vinculado a id_transaccion_agente)
     INSERT INTO movimientos_caja (
         id_caja,
         id_concepto,
@@ -1491,7 +1538,7 @@ BEGIN
         'id_transaccion_agente', v_id_transaccion_agente,
         'agente_destino', v_nombre_agente,
         'sucursal_destino', v_nombre_sucursal_destino,
-        'operador_agente', v_empleado_turno_nombre,
+        'operador_agente', COALESCE(v_empleado_turno_nombre, 'SIN TURNO'),
         'monto', p_monto
     );
 EXCEPTION WHEN OTHERS THEN

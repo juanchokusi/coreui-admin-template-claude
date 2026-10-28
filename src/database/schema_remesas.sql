@@ -340,7 +340,7 @@ comment on table turnos_agente is 'Historial de aperturas y cierres de saldo de 
 
 create table transacciones_agente (
     id_transaccion_agente   bigint generated always as identity primary key,
-    id_turno_agente         bigint not null references turnos_agente(id_turno_agente),
+    id_turno_agente         bigint references turnos_agente(id_turno_agente),
     id_agente               bigint references agentes_bancarios(id_agente),
     id_tipo_transaccion     bigint not null references tipos_transaccion(id_tipo_transaccion),
     id_remesa               bigint references remesas(id_remesa),
@@ -348,13 +348,10 @@ create table transacciones_agente (
     nro_cuenta              varchar(50),
     nro_cuenta_dest         varchar(50),
     nro_operacion           varchar(50),
-    naturaleza              naturaleza_movimiento not null,
+    naturaleza              naturaleza_movimiento not null, /*INGRESO, EGRESO*/
     monto_ing               numeric(12,2),
     monto_sal               numeric(12,2),
-    monto_cuenta_ing        numeric(12,2) not null default 0,
-    monto_cuenta_sal        numeric(12,2) not null default 0,
-    monto_efectivo_ing      numeric(12,2) not null default 0,
-    monto_efectivo_sal      numeric(12,2) not null default 0,
+    impacto_saldo           tipo_impacto_saldo not null default 'EFECTIVO',
     nro_movs                smallint,
     observacion             varchar(100),
     created_by              bigint references empleados(id_empleado),

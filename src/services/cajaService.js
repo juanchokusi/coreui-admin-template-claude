@@ -153,11 +153,11 @@ export const cajaService = {
     monto,
     observaciones,
     idConcepto = 21,
-    idTipoTransaccion = 43,
+    idTipoTransaccion = 32,
   }) => {
     const { data, error } = await supabase.rpc('sp_registrar_traslado_efectivo_agente', {
       p_token: token,
-      p_id_sucursal_destino: Number(idSucursalDestino),
+      p_id_sucursal_destino: idSucursalDestino ? Number(idSucursalDestino) : null,
       p_id_agente_destino: Number(idAgenteDestino),
       p_monto: Number(Number(monto).toFixed(2)),
       p_observaciones: observaciones ? String(observaciones).trim() : null,

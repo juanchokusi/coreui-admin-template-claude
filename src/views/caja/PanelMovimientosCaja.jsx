@@ -49,7 +49,9 @@ const PanelMovimientosCaja = ({
 
   // Resetear formulario y cargar sucursales activas al abrir el panel
   useEffect(() => {
-    if (visible) {
+    if (!visible) return
+
+    const timer = setTimeout(() => {
       setFormulario({
         id_concepto: '',
         id_sucursal_destino: '',
@@ -59,8 +61,9 @@ const PanelMovimientosCaja = ({
         responsable: '',
       })
       setAgentesDestino([])
+    }, 0)
 
-      const cargarSucursales = async () => {
+    const cargarSucursales = async () => {
         try {
           setCargandoSucursales(true)
           // Obtenemos todas las sucursales activas de la empresa (sin excluir aún la actual)
@@ -76,7 +79,7 @@ const PanelMovimientosCaja = ({
       if (token) {
         cargarSucursales()
       }
-    }
+      return () => clearTimeout(timer)
   }, [visible, naturalezaFiltro, token, sessionBranchId])
 
   const conceptoSeleccionado = conceptos.find(
@@ -100,29 +103,35 @@ const PanelMovimientosCaja = ({
           conceptoSeleccionado.nombre?.toUpperCase().includes('SUCURSAL')))
   )
 
-  // Cargar agentes de la sucursal seleccionada cuando es Traslado a Agente
+  // Cargar agentes activos de toda la empresa cuando es Traslado a Agente
   useEffect(() => {
-    if (esTrasladoAgente && formulario.id_sucursal_destino) {
-      const cargarAgentes = async () => {
-        try {
-          setCargandoAgentes(true)
-          const data = await agenteBancarioService.listarAgentesPorSucursal(
-            token,
-            formulario.id_sucursal_destino
-          )
+    if (!esTrasladoAgente || !token) return
+
+    let cancelado = false
+    const cargarAgentes = async () => {
+      try {
+        setCargandoAgentes(true)
+        const data = await agenteBancarioService.listarAgentesActivosEmpresa(token)
+        if (!cancelado) {
           setAgentesDestino(data || [])
-        } catch (e) {
-          console.warn('Error cargando agentes de la sucursal:', e)
+        }
+      } catch (e) {
+        console.warn('Error cargando agentes activos de la empresa:', e)
+        if (!cancelado) {
           setAgentesDestino([])
-        } finally {
+        }
+      } finally {
+        if (!cancelado) {
           setCargandoAgentes(false)
         }
       }
-      cargarAgentes()
-    } else {
-      setAgentesDestino([])
     }
-  }, [esTrasladoAgente, formulario.id_sucursal_destino, token])
+    cargarAgentes()
+
+    return () => {
+      cancelado = true
+    }
+  }, [esTrasladoAgente, token])
 
   const handleInputChange = (e) => {
     let { name, value } = e.target
@@ -152,8 +161,13 @@ const PanelMovimientosCaja = ({
         updated.id_sucursal_destino = ''
         updated.id_agente_destino = ''
       }
-      // Si cambia la sucursal destino, limpiar agente
-      if (name === 'id_sucursal_destino') {
+      // Si cambia el agente destino, auto-asignar su sucursal
+      if (name === 'id_agente_destino') {
+        const ag = agentesDestino.find((item) => String(item.id_agente) === String(val))
+        updated.id_sucursal_destino = ag?.id_sucursal || ''
+      }
+      // Si cambia la sucursal destino en traslados entre sucursales
+      if (name === 'id_sucursal_destino' && !esTrasladoAgente) {
         updated.id_agente_destino = ''
       }
       return updated
@@ -181,38 +195,20 @@ const PanelMovimientosCaja = ({
       setGuardando(true)
 
       if (esTrasladoAgente) {
-        if (!formulario.id_sucursal_destino) {
-          mostrarAlerta('Debe seleccionar la sucursal del agente destino.', 'warning')
-          setGuardando(false)
-          return
-        }
-
         if (!formulario.id_agente_destino) {
           mostrarAlerta('Debe seleccionar el agente bancario destino.', 'warning')
           setGuardando(false)
           return
         }
 
-        const agenteSel = agentesDestino.find(
-          (a) => String(a.id_agente) === String(formulario.id_agente_destino)
-        )
-        if (agenteSel && agenteSel.estado_turno !== 'ABIERTA') {
-          mostrarAlerta(
-            `El agente seleccionado (${agenteSel.nombre_agente}) no cuenta con un turno abierto para recibir efectivo.`,
-            'warning'
-          )
-          setGuardando(false)
-          return
-        }
-
         const data = await cajaService.registrarTrasladoEfectivoAgente({
           token,
-          idSucursalDestino: formulario.id_sucursal_destino,
+          idSucursalDestino: formulario.id_sucursal_destino || null,
           idAgenteDestino: formulario.id_agente_destino,
           monto: parseFloat(formulario.monto),
           observaciones: formulario.descripcion,
           idConcepto: formulario.id_concepto || 21,
-          idTipoTransaccion: 43,
+          idTipoTransaccion: 32,
         })
 
         if (data?.exito) {
@@ -361,87 +357,61 @@ const PanelMovimientosCaja = ({
           )}
 
           {/* Campos condicionales para Traslado de Efectivo a Agente */}
-          {esTrasladoAgente && (
-            <CardGenerico className="mb-3 p-3 bg-light border border-warning shadow-sm">
-              <div className="mb-3">
-                <CFormLabel className="small mb-1 fw-bold">
-                  Sucursal del Agente *
-                </CFormLabel>
-                <SelectGenerico
-                  name="id_sucursal_destino"
-                  value={
-                    formulario.id_sucursal_destino
-                      ? {
-                          value: formulario.id_sucursal_destino,
-                          label:
-                            sucursalesOpciones.find(
-                              (s) =>
-                                String(s.id_sucursal) ===
-                                String(formulario.id_sucursal_destino)
-                            )?.nombre || 'Seleccione...',
-                        }
-                      : null
-                  }
-                  onChange={handleSelectChange}
-                  placeholder={
-                    cargandoSucursales
-                      ? 'Cargando sucursales...'
-                      : 'Seleccione sucursal...'
-                  }
-                  isLoading={cargandoSucursales}
-                  isClearable
-                  options={sucursalesOpciones.map((s) => ({
-                    value: s.id_sucursal,
-                    label: s.nombre,
-                  }))}
-                />
-              </div>
+          {esTrasladoAgente && (() => {
+            const agenteSel = agentesDestino.find(
+              (item) => String(item.id_agente) === String(formulario.id_agente_destino)
+            )
 
-              <div>
-                <CFormLabel className="small mb-1 fw-bold">
-                  Agente Destino *
-                </CFormLabel>
-                <SelectGenerico
-                  name="id_agente_destino"
-                  value={
-                    formulario.id_agente_destino
-                      ? {
-                          value: formulario.id_agente_destino,
-                          label: (() => {
-                            const a = agentesDestino.find(
-                              (item) => String(item.id_agente) === String(formulario.id_agente_destino)
-                            )
-                            if (!a) return 'Seleccione agente...'
-                            return `${a.banco_abreviatura || a.banco_nombre} - ${a.nombre_agente} (${a.estado_turno === 'ABIERTA' ? 'Turno Abierto: ' + (a.empleado_turno_nombre || 'Activo') : 'SIN TURNO'})`
-                          })(),
-                        }
-                      : null
-                  }
-                  onChange={handleSelectChange}
-                  placeholder={
-                    !formulario.id_sucursal_destino
-                      ? 'Primero seleccione una sucursal...'
-                      : cargandoAgentes
-                        ? 'Cargando agentes...'
+            return (
+              <CardGenerico className="mb-3 p-3 bg-light border border-warning shadow-sm">
+                <div>
+                  <CFormLabel className="small mb-1 fw-bold">
+                    Agente Destino *
+                  </CFormLabel>
+                  <SelectGenerico
+                    name="id_agente_destino"
+                    value={
+                      agenteSel
+                        ? {
+                            value: agenteSel.id_agente,
+                            label: `${agenteSel.banco_abreviatura || agenteSel.banco_nombre} - ${agenteSel.nombre_agente} | ${agenteSel.sucursal_nombre || 'Sin Sucursal'} (Efe: S/ ${Number(agenteSel.saldo_efectivo_actual || 0).toFixed(2)}) ${agenteSel.estado_turno === 'ABIERTA' ? '🟢 Turno: ' + (agenteSel.empleado_turno_nombre || 'Activo') : '⚠️ SIN TURNO'}`,
+                          }
+                        : null
+                    }
+                    onChange={handleSelectChange}
+                    placeholder={
+                      cargandoAgentes
+                        ? 'Cargando agentes activos...'
                         : agentesDestino.length === 0
-                          ? 'No hay agentes asignados a esta sucursal'
+                          ? 'No hay agentes activos registrados'
                           : 'Seleccione agente bancario destino...'
-                  }
-                  isDisabled={!formulario.id_sucursal_destino || cargandoAgentes}
-                  isLoading={cargandoAgentes}
-                  isClearable
-                  options={agentesDestino.map((a) => ({
-                    value: a.id_agente,
-                    label: `${a.banco_abreviatura || a.banco_nombre} - ${a.nombre_agente} (${a.estado_turno === 'ABIERTA' ? 'Turno Abierto: ' + (a.empleado_turno_nombre || 'Activo') : 'SIN TURNO'})`,
-                  }))}
-                />
-                <small className="text-muted mt-2 d-block" style={{ fontSize: '0.75rem' }}>
-                  <i className="bi bi-info-circle me-1"></i>
-                  El agente debe contar con un turno abierto para recibir el efectivo en ventanilla.
-                </small>
-              </div>
-            </CardGenerico>
-          )}
+                    }
+                    isDisabled={cargandoAgentes}
+                    isLoading={cargandoAgentes}
+                    isClearable
+                    options={agentesDestino.map((a) => ({
+                      value: a.id_agente,
+                      label: `${a.banco_abreviatura || a.banco_nombre} - ${a.nombre_agente} | ${a.sucursal_nombre || 'Sin Sucursal'} (Efe: S/ ${Number(a.saldo_efectivo_actual || 0).toFixed(2)}, Cta: S/ ${Number(a.saldo_cuenta_actual || 0).toFixed(2)}) ${a.estado_turno === 'ABIERTA' ? '🟢 Turno: ' + (a.empleado_turno_nombre || 'Activo') : '⚠️ SIN TURNO'}`,
+                    }))}
+                  />
+
+                  {agenteSel && agenteSel.estado_turno !== 'ABIERTA' && (
+                    <div className="alert alert-warning mt-2 mb-0 py-2 px-3 small border border-warning rounded">
+                      <i className="bi bi-exclamation-triangle-fill me-1 text-warning"></i>
+                      <strong>Advertencia:</strong> El agente seleccionado no cuenta con un turno abierto actualmente. El dinero se acreditará directamente a su saldo general de efectivo.
+                    </div>
+                  )}
+
+                  {agenteSel && agenteSel.estado_turno === 'ABIERTA' && (
+                    <div className="alert alert-info mt-2 mb-0 py-2 px-3 small border border-info rounded">
+                      <i className="bi bi-check-circle-fill me-1 text-info"></i>
+                      <strong>Turno Abierto:</strong> Operado actualmente por <strong>{agenteSel.empleado_turno_nombre}</strong> en <strong>{agenteSel.sucursal_nombre}</strong>.
+                    </div>
+                  )}
+                </div>
+              </CardGenerico>
+            )
+          })()}
 
           <div className="mb-3">
             <CFormLabel className="small mb-1 fw-semibold">Monto (S/) *</CFormLabel>

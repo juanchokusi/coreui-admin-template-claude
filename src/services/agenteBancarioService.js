@@ -71,6 +71,21 @@ export const agenteBancarioService = {
   },
 
   /**
+   * Obtiene la lista de todos los agentes activos de la empresa con sus saldos y estado de turno.
+   */
+  listarAgentesActivosEmpresa: async (token) => {
+    const { data, error } = await supabase.rpc('sp_listar_agentes_activos_empresa', {
+      p_token: token,
+    })
+
+    if (error) {
+      throw new Error(error.message || 'Error al listar los agentes activos de la empresa.')
+    }
+
+    return data || []
+  },
+
+  /**
    * Apertura un nuevo turno de agente con saldos iniciales de cuenta y efectivo.
    */
   aperturarTurnoAgente: async (token, idAgente, saldoCuentaInicial, saldoEfectivoInicial) => {

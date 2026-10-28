@@ -1,7 +1,7 @@
 # Módulo: Control de Caja Diaria, Arqueos y Cierre de Turno
 
-**Última actualización:** 2026-10-28 06:41:00-05:00  
-**Estado:** Operativo (Apertura, Movimientos, Arqueo Ciego y Cierre de Turno con soporte completo Dark Mode)  
+**Última actualización:** 2026-10-28 17:05:00-05:00  
+**Estado:** Operativo (Apertura, Movimientos, Remesas Recibidas en Paralelo, Arqueo Ciego y Cierre de Turno con soporte completo Dark Mode)  
 **Ruta Frontend:** `/caja/apertura`, `/caja/cajas`  
 **Vistas y Componentes:** 
 - [`AperturaCaja.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/caja/AperturaCaja.jsx)
@@ -178,3 +178,27 @@ Para garantizar alta cohesión y responsabilidad única, la anulación se desaco
   - `sp_registrar_traslado_efectivo_sucursales`: Valida que tanto la caja de origen como la caja receptora de destino correspondan estrictamente a la fecha de hoy.
   - `sp_registrar_traslado_efectivo_agente`: Valida que la caja de origen corresponda estrictamente a la fecha de hoy.
   - `sp_aperturar_caja`: Si el cajero cuenta con una caja abierta de días anteriores, rechaza la creación de una nueva caja con error: *"Tiene una caja abierta pendiente de cierre de una fecha anterior. Debe realizar el cierre antes de aperturar un nuevo turno."*
+
+---
+
+## 11. Vista Dual en Paralelo: Libro Diario y Remesas Recibidas en el Día (`sp_obtener_remesas_recibidas_caja`)
+
+Para brindar visibilidad completa del flujo de efectivo en ventanilla, [`GestionCaja.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/caja/GestionCaja.jsx) organiza la pantalla en dos tablas verticales en paralelo (`CCol lg={6}` / `CCol lg={6}`) precedidas por una barra superior general de acciones operativas:
+
+### 11.1. Reglas de Negocio Acordadas
+1. **Alcance por Cajero y Sucursal de la Caja:**
+   - La segunda tabla consulta mediante `sp_obtener_remesas_recibidas_caja(p_token, p_id_caja)` únicamente las remesas registradas en la fecha de apertura de la caja (`r.fecha_creacion::date = v_caja.fecha_apertura::date`), emitidas en esa sucursal (`r.id_sucursal_origen = v_caja.id_sucursal`) por el cajero titular de la caja activa o auditada (`r.creado_por = v_caja.id_empleado`).
+2. **Columnas de la Tabla de Remesas Recibidas:**
+   - `Código` (`codigo_remesa`)
+   - `Destino` (nombre de la sucursal destino)
+   - `Fecha Registro` (`fecha_creacion` con fecha y hora)
+   - `Beneficiario` (nombre completo o razón social)
+   - `Remitente` (nombre completo o razón social)
+   - `Monto Total` (`monto + comision + otros_gastos` conforme a `RN-FIN-03`)
+3. **Tratamiento de Remesas Anuladas:**
+   - Las remesas en estado `ANULADA` se visualizan con texto tachado y etiqueta `ANULADA` para trazabilidad, pero se excluyen de la sumatoria del **Total Recibido** y de los ingresos de caja.
+4. **Impacto Financiero Directo en Caja (`sp_obtener_resumen_caja_activa`, `sp_cerrar_caja`, `sp_listar_cajas_activas_sucursal`):**
+   - El monto total (`monto + comision + otros_gastos`) de las remesas recibidas no anuladas del turno se suma automáticamente al indicador **Total Ingresos**, al **Saldo Físico Estimado** (`saldo_actual`), al selector de auditoría de sucursal y al cálculo de `v_saldo_sistema` en el **Arqueo Ciego de Cierre de Caja** (`sp_cerrar_caja`).
+5. **Distribución Visual Simétrica:**
+   - Los botones **`Nuevo Ingreso`**, **`Nuevo Egreso`** y **`Cerrar Caja`** se ubican en una barra superior general encima de ambas tablas para que las cabeceras de **Libro Diario de Movimientos** y **Remesas Recibidas en el Día** queden alineadas a la misma altura, incluyendo en la segunda tabla un badge con el conteo y el **Total Recibido** calculado en centavos enteros (`RN-FIN-01`).
+

@@ -177,6 +177,8 @@ DECLARE
     v_caja RECORD;
     v_nombre_cajero VARCHAR;
     v_nombre_sucursal VARCHAR;
+    v_ingresos_movimientos NUMERIC(12,2) := 0;
+    v_ingresos_remesas NUMERIC(12,2) := 0;
     v_ingresos NUMERIC(12,2) := 0;
     v_egresos NUMERIC(12,2) := 0;
 BEGIN
@@ -223,10 +225,22 @@ BEGIN
     SELECT s.nombre INTO v_nombre_sucursal 
     FROM sucursales s WHERE s.id_sucursal = v_caja.id_sucursal;
 
-    -- Calcular ingresos y egresos (EFECTIVO) (Sumatoria bruta real)
-    SELECT COALESCE(SUM(monto_ingreso), 0) INTO v_ingresos
+    -- Calcular ingresos y egresos de movimientos_caja (EFECTIVO)
+    SELECT COALESCE(SUM(monto_ingreso), 0) INTO v_ingresos_movimientos
     FROM movimientos_caja
     WHERE id_caja = v_caja.id_caja AND medio = 'EFECTIVO' AND estado = 'ACTIVO';
+
+    -- Calcular ingresos por remesas recibidas en el día por el cajero en la sucursal (RN-FIN-03: monto + comision + otros_gastos)
+    SELECT COALESCE(SUM(COALESCE(r.monto, 0) + COALESCE(r.comision, 0) + COALESCE(r.otros_gastos, 0)), 0)
+    INTO v_ingresos_remesas
+    FROM remesas r
+    WHERE r.id_empresa = v_caja.id_empresa
+      AND r.id_sucursal_origen = v_caja.id_sucursal
+      AND r.creado_por = v_caja.id_empleado
+      AND r.fecha_creacion::date = v_caja.fecha_apertura::date
+      AND r.estado != 'ANULADA';
+
+    v_ingresos := v_ingresos_movimientos + v_ingresos_remesas;
 
     SELECT COALESCE(SUM(monto_salida), 0) INTO v_egresos
     FROM movimientos_caja
@@ -244,6 +258,8 @@ BEGIN
         'es_caja_hoy', (v_caja.fecha_apertura::date = CURRENT_DATE),
         'estado', v_caja.estado,
         'saldo_inicial', v_caja.saldo_inicial_efectivo,
+        'ingresos_movimientos', v_ingresos_movimientos,
+        'ingresos_remesas', v_ingresos_remesas,
         'ingresos', v_ingresos,
         'egresos', v_egresos,
         'saldo_actual', (v_caja.saldo_inicial_efectivo + v_ingresos - v_egresos)
@@ -629,6 +645,89 @@ END;
 $function$ LANGUAGE plpgsql SECURITY DEFINER;
 
 -- ============================================================================
+-- sp_obtener_remesas_recibidas_caja (Remesas recibidas en el día del turno)
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_obtener_remesas_recibidas_caja(
+    p_token UUID,
+    p_id_caja BIGINT
+)
+RETURNS TABLE (
+    id_remesa BIGINT,
+    codigo VARCHAR,
+    destino VARCHAR,
+    fecha_registro TIMESTAMP,
+    beneficiario VARCHAR,
+    remitente VARCHAR,
+    monto NUMERIC(12,2),
+    comision NUMERIC(12,2),
+    otros_gastos NUMERIC(12,2),
+    monto_total NUMERIC(12,2),
+    moneda VARCHAR,
+    estado VARCHAR
+) AS $function$
+DECLARE
+    v_empleado BIGINT;
+    v_empresa BIGINT;
+    v_caja RECORD;
+BEGIN
+    SELECT f.id_empleado, f.id_empresa INTO v_empleado, v_empresa 
+    FROM fn_validar_token(p_token) f;
+
+    IF v_empleado IS NULL THEN
+        RETURN;
+    END IF;
+
+    IF v_empresa IS NULL THEN
+        SELECT e.id_empresa INTO v_empresa FROM empleados e WHERE e.id_empleado = v_empleado;
+    END IF;
+
+    SELECT * INTO v_caja
+    FROM cajas c
+    WHERE c.id_caja = p_id_caja
+      AND c.id_empresa = v_empresa
+    LIMIT 1;
+
+    IF NOT FOUND OR v_caja.id_caja IS NULL THEN
+        RETURN;
+    END IF;
+
+    RETURN QUERY
+    SELECT 
+        r.id_remesa,
+        r.codigo_remesa::VARCHAR AS codigo,
+        s_des.nombre::VARCHAR AS destino,
+        r.fecha_creacion AS fecha_registro,
+        COALESCE(
+            NULLIF(TRIM(COALESCE(c_ben.nombres, '') || ' ' || COALESCE(c_ben.apellidos, '')), ''),
+            c_ben.razon_social,
+            '-'
+        )::VARCHAR AS beneficiario,
+        COALESCE(
+            NULLIF(TRIM(COALESCE(c_rem.nombres, '') || ' ' || COALESCE(c_rem.apellidos, '')), ''),
+            c_rem.razon_social,
+            '-'
+        )::VARCHAR AS remitente,
+        COALESCE(r.monto, 0.00)::NUMERIC(12,2) AS monto,
+        COALESCE(r.comision, 0.00)::NUMERIC(12,2) AS comision,
+        COALESCE(r.otros_gastos, 0.00)::NUMERIC(12,2) AS otros_gastos,
+        (COALESCE(r.monto, 0.00) + COALESCE(r.comision, 0.00) + COALESCE(r.otros_gastos, 0.00))::NUMERIC(12,2) AS monto_total,
+        COALESCE(r.moneda, 'PEN')::VARCHAR AS moneda,
+        r.estado::VARCHAR AS estado
+    FROM remesas r
+    JOIN sucursales s_des ON r.id_sucursal_destino = s_des.id_sucursal
+    JOIN clientes c_ben ON r.id_beneficiario = c_ben.id_cliente
+    JOIN clientes c_rem ON r.id_remitente = c_rem.id_cliente
+    WHERE r.id_empresa = v_caja.id_empresa
+      AND r.id_sucursal_origen = v_caja.id_sucursal
+      AND r.creado_por = v_caja.id_empleado
+      AND r.fecha_creacion::date = v_caja.fecha_apertura::date
+    ORDER BY r.fecha_creacion DESC;
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION sp_obtener_remesas_recibidas_caja(UUID, BIGINT) TO anon, authenticated;
+
+-- ============================================================================
 -- sp_obtener_conceptos_caja (Fuente: funciones_remesas.sql)
 -- ============================================================================
 -- ============================================================================
@@ -644,7 +743,8 @@ BEGIN
     RETURN QUERY 
     SELECT c.* 
     FROM conceptos c
-    WHERE c.activo = true;
+    WHERE c.activo = true
+    ORDER BY c.nombre ASC;
 END;
 $function$ LANGUAGE plpgsql SECURITY DEFINER;
 
@@ -814,6 +914,8 @@ DECLARE
     v_caja RECORD;
     v_id_caja BIGINT;
     v_id_arqueo BIGINT;
+    v_ingresos_movimientos NUMERIC(12,2) := 0;
+    v_ingresos_remesas NUMERIC(12,2) := 0;
     v_ingresos NUMERIC(12,2) := 0;
     v_egresos NUMERIC(12,2) := 0;
     v_saldo_sistema NUMERIC(12,2) := 0;
@@ -857,10 +959,21 @@ BEGIN
 
     v_id_caja := v_caja.id_caja;
 
-    -- 3. Calcular ingresos y egresos en efectivo activos del sistema
-    SELECT COALESCE(SUM(monto_ingreso), 0) INTO v_ingresos
+    -- 3. Calcular ingresos (movimientos + remesas recibidas no anuladas) y egresos en efectivo activos del sistema
+    SELECT COALESCE(SUM(monto_ingreso), 0) INTO v_ingresos_movimientos
     FROM movimientos_caja
     WHERE id_caja = v_id_caja AND medio = 'EFECTIVO' AND estado = 'ACTIVO';
+
+    SELECT COALESCE(SUM(COALESCE(r.monto, 0) + COALESCE(r.comision, 0) + COALESCE(r.otros_gastos, 0)), 0)
+    INTO v_ingresos_remesas
+    FROM remesas r
+    WHERE r.id_empresa = v_caja.id_empresa
+      AND r.id_sucursal_origen = v_caja.id_sucursal
+      AND r.creado_por = v_caja.id_empleado
+      AND r.fecha_creacion::date = v_caja.fecha_apertura::date
+      AND r.estado != 'ANULADA';
+
+    v_ingresos := v_ingresos_movimientos + v_ingresos_remesas;
 
     SELECT COALESCE(SUM(monto_salida), 0) INTO v_egresos
     FROM movimientos_caja
@@ -991,7 +1104,8 @@ BEGIN
             c.saldo_inicial_efectivo,
             COALESCE(
                 (c.saldo_inicial_efectivo + 
-                 COALESCE((SELECT SUM(m.monto_ingreso) FROM movimientos_caja m WHERE m.id_caja = c.id_caja AND m.medio = 'EFECTIVO' AND m.estado = 'ACTIVO'), 0) -
+                 COALESCE((SELECT SUM(m.monto_ingreso) FROM movimientos_caja m WHERE m.id_caja = c.id_caja AND m.medio = 'EFECTIVO' AND m.estado = 'ACTIVO'), 0) +
+                 COALESCE((SELECT SUM(COALESCE(r.monto, 0) + COALESCE(r.comision, 0) + COALESCE(r.otros_gastos, 0)) FROM remesas r WHERE r.id_empresa = c.id_empresa AND r.id_sucursal_origen = c.id_sucursal AND r.creado_por = c.id_empleado AND r.fecha_creacion::date = c.fecha_apertura::date AND r.estado != 'ANULADA'), 0) -
                  COALESCE((SELECT SUM(m.monto_salida) FROM movimientos_caja m WHERE m.id_caja = c.id_caja AND m.medio = 'EFECTIVO' AND m.estado = 'ACTIVO'), 0)
                 ), c.saldo_inicial_efectivo
             ) AS saldo_actual,

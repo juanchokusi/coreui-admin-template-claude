@@ -45,8 +45,9 @@ const GestionCaja = () => {
   const [cajasSucursal, setCajasSucursal] = useState([])
   const [cajaSeleccionadaId, setCajaSeleccionadaId] = useState('')
 
-  // Estados de Movimientos
+  // Estados de Movimientos y Remesas Recibidas
   const [movimientos, setMovimientos] = useState([])
+  const [remesasRecibidas, setRemesasRecibidas] = useState([])
   const [conceptos, setConceptos] = useState([])
   
   // Estados del Panel Lateral (Offcanvas)
@@ -89,12 +90,18 @@ const GestionCaja = () => {
       if (resData?.exito) {
         setResumen(resData)
         
-        // 3. Cargar Movimientos de esa caja
-        const movs = await cajaService.obtenerMovimientosCaja(token, resData.id_caja)
-        setMovimientos(movs || [])
+        // 3. Cargar Movimientos y Remesas Recibidas del día de esa caja en paralelo
+        const [movsRes, remRes] = await Promise.allSettled([
+          cajaService.obtenerMovimientosCaja(token, resData.id_caja),
+          cajaService.obtenerRemesasRecibidasCaja(token, resData.id_caja),
+        ])
+
+        setMovimientos(movsRes.status === 'fulfilled' ? movsRes.value || [] : [])
+        setRemesasRecibidas(remRes.status === 'fulfilled' ? remRes.value || [] : [])
       } else {
         setResumen(null)
         setMovimientos([])
+        setRemesasRecibidas([])
       }
 
       // 4. Cargar Conceptos Activos
@@ -189,11 +196,34 @@ const GestionCaja = () => {
     }
   }
 
+  // Cálculo exacto en centavos enteros del total de remesas recibidas no anuladas (RN-FIN-01)
+  const totalRemesasCentavos = remesasRecibidas.reduce((acc, r) => {
+    if (r.estado === 'ANULADA') return acc
+    const montoTotal = Number(r.monto_total ?? 0)
+    return acc + Math.round(montoTotal * 100)
+  }, 0)
+  const totalRemesasRecibidas = Number((totalRemesasCentavos / 100).toFixed(2))
+
+  // Si el backend ya devuelve ingresos_remesas se usa resumen.ingresos y resumen.saldo_actual;
+  // en caso contrario (antes de actualizar el SP en BD), se suma localmente en centavos enteros
+  const spTieneRemesasIntegradas = resumen && resumen.ingresos_remesas !== undefined
+  const totalIngresosCalculado = resumen
+    ? spTieneRemesasIntegradas
+      ? Number(resumen.ingresos || 0)
+      : Number(((Math.round(Number(resumen.ingresos || 0) * 100) + totalRemesasCentavos) / 100).toFixed(2))
+    : 0
+  const saldoActualCalculado = resumen
+    ? spTieneRemesasIntegradas
+      ? Number(resumen.saldo_actual || 0)
+      : Number(((Math.round(Number(resumen.saldo_actual || 0) * 100) + totalRemesasCentavos) / 100).toFixed(2))
+    : 0
+
   const columnas = [
     {
       name: 'Hora',
-      selector: row => new Date(row.created_at).toLocaleTimeString(),
-      width: '100px'
+      selector: row => new Date(row.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      width: '85px',
+      compact: true,
     },
     {
       name: 'Naturaleza',
@@ -206,7 +236,8 @@ const GestionCaja = () => {
           </CBadge>
         )
       },
-      width: '120px'
+      width: '100px',
+      compact: true,
     },
     {
       name: 'Concepto / Descripción',
@@ -214,18 +245,21 @@ const GestionCaja = () => {
       cell: row => {
         const nombreConcepto = conceptos.find(c => c.id_concepto === row.id_concepto)?.nombre || 'Movimiento sin concepto';
         return (
-          <div>
+          <div className="py-1">
             <div className={`fw-bold ${row.estado === 'ANULADO' ? 'text-decoration-line-through text-muted' : ''}`}>{nombreConcepto}</div>
             <div className="small text-muted">{row.descripcion}</div>
             {row.estado === 'ANULADO' && <div className="small text-danger fw-bold mt-1">ANULADO</div>}
           </div>
         )
       },
-      width: '250px'
+      minWidth: '180px',
+      wrap: true,
     },
     {
       name: 'Responsable',
       selector: row => row.responsable,
+      minWidth: '110px',
+      wrap: true,
     },
     {
       name: 'Monto',
@@ -234,12 +268,13 @@ const GestionCaja = () => {
         const esIngreso = row.monto_ingreso != null;
         const monto = parseFloat(esIngreso ? row.monto_ingreso : row.monto_salida);
         return (
-          <span className={`fw-bold ${row.estado === 'ANULADO' ? 'text-muted text-decoration-line-through' : (esIngreso ? 'text-success' : 'text-danger')}`}>
+          <span className={`fw-bold text-nowrap ${row.estado === 'ANULADO' ? 'text-muted text-decoration-line-through' : (esIngreso ? 'text-success' : 'text-danger')}`}>
             {esIngreso ? '+ ' : '- '}{formatMoneySoles(Math.abs(monto))}
           </span>
         )
       },
-      width: '150px'
+      width: '125px',
+      right: true,
     },
     {
       name: 'Acción',
@@ -256,9 +291,85 @@ const GestionCaja = () => {
         }
         return <span className="small text-muted fst-italic">N/A</span>
       },
-      width: '100px',
+      width: '75px',
       center: true
     }
+  ]
+
+  const columnasRemesas = [
+    {
+      name: 'Código',
+      selector: row => row.codigo,
+      sortable: true,
+      width: '105px',
+      compact: true,
+      cell: row => (
+        <div>
+          <strong className={row.estado === 'ANULADA' ? 'text-decoration-line-through text-muted' : ''}>
+            {row.codigo || '-'}
+          </strong>
+          {row.estado === 'ANULADA' && (
+            <div className="mt-1">
+              <CBadge color="danger" className="small">ANULADA</CBadge>
+            </div>
+          )}
+        </div>
+      ),
+    },
+    {
+      name: 'Destino',
+      selector: row => row.destino,
+      sortable: true,
+      minWidth: '110px',
+      wrap: true,
+    },
+    {
+      name: 'Fecha Registro',
+      selector: row => row.fecha_registro,
+      sortable: true,
+      width: '130px',
+      compact: true,
+      cell: row => {
+        if (!row.fecha_registro) return '-'
+        const fechaObj = new Date(row.fecha_registro)
+        return (
+          <div className="small">
+            <div>{fechaObj.toLocaleDateString()}</div>
+            <div className="text-muted">{fechaObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+          </div>
+        )
+      },
+    },
+    {
+      name: 'Beneficiario',
+      selector: row => row.beneficiario,
+      sortable: true,
+      minWidth: '135px',
+      wrap: true,
+    },
+    {
+      name: 'Remitente',
+      selector: row => row.remitente,
+      sortable: true,
+      minWidth: '135px',
+      wrap: true,
+    },
+    {
+      name: 'Monto Total',
+      selector: row => Number(row.monto_total || 0),
+      sortable: true,
+      width: '125px',
+      right: true,
+      cell: row => {
+        const esAnulada = row.estado === 'ANULADA'
+        const montoTotal = Number(row.monto_total || 0)
+        return (
+          <span className={`fw-bold text-nowrap ${esAnulada ? 'text-muted text-decoration-line-through' : 'text-success'}`}>
+            + {formatMoneySoles(Math.abs(montoTotal))}
+          </span>
+        )
+      },
+    },
   ]
 
   if (cargando && !resumen) {
@@ -385,7 +496,7 @@ const GestionCaja = () => {
                 </CCol>
                 <CCol xs={6} md={3} className="border-end">
                   <div className="text-muted small">Ingresos</div>
-                  <div className="fw-bold text-success">+ {formatMoneySoles(resumen.ingresos)}</div>
+                  <div className="fw-bold text-success">+ {formatMoneySoles(totalIngresosCalculado)}</div>
                 </CCol>
                 <CCol xs={6} md={3} className="border-end">
                   <div className="text-muted small">Egresos</div>
@@ -393,7 +504,7 @@ const GestionCaja = () => {
                 </CCol>
                 <CCol xs={6} md={3}>
                   <div className="text-muted small">Saldo Teórico Físico</div>
-                  <div className="fw-bold text-primary fs-6">{formatMoneySoles(resumen.saldo_actual)}</div>
+                  <div className="fw-bold text-primary fs-6">{formatMoneySoles(saldoActualCalculado)}</div>
                 </CCol>
               </CRow>
             </div>
@@ -439,7 +550,7 @@ const GestionCaja = () => {
               <CardGenerico className="h-100 border-start border-start-4 border-start-success">
                 <CCardBody className="p-2">
                   <div className="text-medium-emphasis small text-uppercase fw-semibold" style={{fontSize: '0.75rem'}}>Total Ingresos</div>
-                  <div className="fs-5 fw-bold text-success">+ {formatMoneySoles(resumen.ingresos)}</div>
+                  <div className="fs-5 fw-bold text-success">+ {formatMoneySoles(totalIngresosCalculado)}</div>
                 </CCardBody>
               </CardGenerico>
             </CCol>
@@ -455,25 +566,26 @@ const GestionCaja = () => {
               <CardGenerico className="h-100 bg-primary text-white shadow-sm">
                 <CCardBody className="p-2">
                   <div className="small text-uppercase fw-semibold opacity-75" style={{fontSize: '0.75rem'}}>Saldo Físico Estimado</div>
-                  <div className="fs-4 fw-bold">{formatMoneySoles(resumen.saldo_actual)}</div>
+                  <div className="fs-4 fw-bold">{formatMoneySoles(saldoActualCalculado)}</div>
                 </CCardBody>
               </CardGenerico>
             </CCol>
           </CRow>
 
-          <CardGenerico>
-            <CCardHeader className="d-flex justify-content-between align-items-center py-2">
+          {/* Barra Superior General de Controles Operativos de Caja */}
+          <CardGenerico className="mb-3 shadow-sm">
+            <CCardBody className="py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
               <div className="d-flex align-items-center gap-2">
-                <strong>Libro Diario de Movimientos</strong>
+                <strong>Operaciones de Caja</strong>
                 <CBadge color={resumen.es_mi_caja ? 'primary' : 'info'} className="small">
                   {resumen.es_mi_caja ? `Mi Caja (${resumen.nombre_cajero})` : `Caja: ${resumen.nombre_cajero}`}
                 </CBadge>
               </div>
-              <div>
+              <div className="d-flex flex-wrap gap-2">
                 <CButton 
                   color="success" 
                   size="sm" 
-                  className="me-2 text-white" 
+                  className="text-white" 
                   onClick={() => abrirModal('INGRESO')}
                   disabled={!resumen.es_mi_caja}
                   title={!resumen.es_mi_caja ? 'Solo el titular puede registrar ingresos' : ''}
@@ -483,7 +595,7 @@ const GestionCaja = () => {
                 <CButton 
                   color="danger" 
                   size="sm" 
-                  className="me-2 text-white" 
+                  className="text-white" 
                   onClick={() => abrirModal('EGRESO')}
                   disabled={!resumen.es_mi_caja}
                   title={!resumen.es_mi_caja ? 'Solo el titular puede registrar egresos' : ''}
@@ -501,18 +613,58 @@ const GestionCaja = () => {
                   <CIcon icon={cilLockLocked} className="me-1" /> Cerrar Caja
                 </CButton>
               </div>
-            </CCardHeader>
-            <CCardBody className="p-2">
-              <DataTableGenerico
-                columns={columnas}
-                data={movimientos}
-                pagination
-                buscador
-                dense
-                noDataText="No hay movimientos registrados en este turno."
-              />
             </CCardBody>
           </CardGenerico>
+
+          {/* Ambas tablas una al lado de la otra de forma vertical (50% / 50% en pantallas grandes) */}
+          <CRow className="g-3 align-items-stretch">
+            <CCol xs={12} lg={6}>
+              <CardGenerico className="h-100 shadow-sm">
+                <CCardHeader className="d-flex justify-content-between align-items-center py-2">
+                  <strong>Libro Diario de Movimientos</strong>
+                  <CBadge color="secondary" className="small">
+                    {movimientos.length} {movimientos.length === 1 ? 'registro' : 'registros'}
+                  </CBadge>
+                </CCardHeader>
+                <CCardBody className="p-2">
+                  <DataTableGenerico
+                    columns={columnas}
+                    data={movimientos}
+                    pagination
+                    buscador
+                    dense
+                    noDataText="No hay movimientos registrados en este turno."
+                  />
+                </CCardBody>
+              </CardGenerico>
+            </CCol>
+
+            <CCol xs={12} lg={6}>
+              <CardGenerico className="h-100 shadow-sm">
+                <CCardHeader className="d-flex justify-content-between align-items-center py-2">
+                  <strong>Remesas Recibidas en el Día</strong>
+                  <div className="d-flex align-items-center gap-2">
+                    <CBadge color="secondary" className="small">
+                      {remesasRecibidas.length} {remesasRecibidas.length === 1 ? 'remesa' : 'remesas'}
+                    </CBadge>
+                    <CBadge color="success" className="small">
+                      Total Recibido: {formatMoneySoles(totalRemesasRecibidas)}
+                    </CBadge>
+                  </div>
+                </CCardHeader>
+                <CCardBody className="p-2">
+                  <DataTableGenerico
+                    columns={columnasRemesas}
+                    data={remesasRecibidas}
+                    pagination
+                    buscador
+                    dense
+                    noDataText="No hay remesas recibidas en el día para esta caja."
+                  />
+                </CCardBody>
+              </CardGenerico>
+            </CCol>
+          </CRow>
         </>
       )}
 

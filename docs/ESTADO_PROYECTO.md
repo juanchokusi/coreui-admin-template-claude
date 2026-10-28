@@ -1,6 +1,6 @@
 # Estado del Proyecto — Panel Administrativo (Remesas & Agente Bancario)
 
-**Última actualización:** 2026-10-28 06:48:00-05:00  
+**Última actualización:** 2026-10-28 17:06:00-05:00  
 **Entorno:** React 19 + CoreUI 5 + Vite 8 | PostgreSQL (Supabase)
 
 ---
@@ -35,7 +35,12 @@ El proyecto es un Panel Administrativo SPA diseñado para operar dos líneas de 
 
 ## 3. Últimas Tareas Completadas
 
-1. **Optimización de Traslado de Efectivo a Agentes Bancarios y Refactorización de `transacciones_agente` (MOD-07) (2026-10-28 06:48:00-05:00):**
+1. **Vista Dual de Caja con Tabla de Remesas Recibidas en el Día e Impacto en Saldos (MOD-07 / MOD-08) (2026-10-28 17:06:00-05:00):**
+   - **Layout en Paralelo (2 Columnas):** En [`GestionCaja.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/caja/GestionCaja.jsx) se reorganizó la vista colocando los botones de acción (`Nuevo Ingreso`, `Nuevo Egreso`, `Cerrar Caja`) en una barra superior general y disponiendo dos tablas verticales una al lado de la otra (`CCol lg={6}`): **Libro Diario de Movimientos** (izquierda) y **Remesas Recibidas en el Día** (derecha).
+   - **Listado de Remesas Recibidas (`sp_obtener_remesas_recibidas_caja`):** Muestra `codigo`, `destino`, `fecha_registro`, `beneficiario`, `remitente` y `monto_total` (`monto + comision + otros_gastos`) de las remesas registradas en la fecha de la caja por el cajero titular en la sucursal activa/auditada, con badge de **Total Recibido** calculado en centavos enteros.
+   - **Impacto Financiero en Saldos y Cierre:** Actualización de `sp_obtener_resumen_caja_activa`, `sp_cerrar_caja` y `sp_listar_cajas_activas_sucursal` en [`crud_caja.sql`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/database/crud_caja.sql) para sumar las remesas recibidas no anuladas del día a `Total Ingresos`, `Saldo Físico Estimado` y al cálculo de arqueo de cierre.
+
+2. **Optimización de Traslado de Efectivo a Agentes Bancarios y Refactorización de `transacciones_agente` (MOD-07) (2026-10-28 06:48:00-05:00):**
    - **Selección Directa de Agente:** En [`PanelMovimientosCaja.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/caja/PanelMovimientosCaja.jsx) se eliminó la selección manual de sucursal previa, cargando directamente todos los agentes activos de la empresa (`sp_listar_agentes_activos_empresa`) con saldo de efectivo, saldo de cuenta y estado de turno. La sucursal destino se auto-asigna a partir de la asignación del agente corresponsal.
    - **Flexibilidad Operativa Sin Bloqueo de Turno:** Se permite realizar el traslado a cualquier agente activo incluso sin turno abierto (`id_turno_agente = NULL`), sumando a su saldo general de efectivo y desplegando una alerta visual destacada en vivo si se encuentra en estado `SIN TURNO`.
    - **Refactorización de Tabla `transacciones_agente`:** Eliminación de columnas detalladas `monto_cuenta_ing`, `monto_cuenta_sal`, `monto_efectivo_ing`, `monto_efectivo_sal`, creación del campo normalizado `impacto_saldo` con enum `tipo_impacto_saldo` (`'EFECTIVO'`, `'CUENTA'`), y `id_turno_agente` nullable para permitir operaciones directas de caja.

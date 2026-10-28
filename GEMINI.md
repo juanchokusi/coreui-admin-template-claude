@@ -84,7 +84,7 @@ El panel implementa un diseño adaptativo basado en la estructura de Sidebar (na
 - Mantén actualizado `MODULOS.md` con los módulos y su estado, regitra cada avance de forma incremental y actualiza el archivo con fecha y hora de cada adición.
 - Registra las reglas generales en `REGLAS_NEGOCIO.md`, regitra cada avance de forma incremental y actualiza el archivo con fecha y hora de cada adición.
 - Crea o actualiza `docs/modulos/nombre-del-modulo.md` para cada módulo trabajado, DE FORMA INCREMENTAL (una por una) y actualiza el archivo con fecha y hora de cada adición.
-- Regsitra las tareas pendientes en 'PENDIENTES.md', DE FORMA INCREMENTAL (una por una) y actualiza el archivo con fecha y hora de cada adición.
+
 - No inventes requisitos ni presentes decisiones pendientes como definitivas.
 
 ## 3. Antes de programar

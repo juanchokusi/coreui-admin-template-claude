@@ -97,6 +97,18 @@ export const cajaService = {
   },
 
   /**
+   * Obtiene las remesas recibidas en el día por el cajero titular de la caja.
+   */
+  obtenerRemesasRecibidasCaja: async (token, id_caja) => {
+    const { data, error } = await supabase.rpc('sp_obtener_remesas_recibidas_caja', {
+      p_token: token,
+      p_id_caja: Number(id_caja),
+    })
+    if (error) throw error
+    return data || []
+  },
+
+  /**
    * Obtiene los conceptos activos para ingresos/egresos manuales.
    */
   obtenerConceptos: async (token) => {

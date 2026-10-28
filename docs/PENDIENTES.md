@@ -19,3 +19,7 @@
 ### 5. Delimitar validación anti-duplicados de vouchers bancarios por rango temporal
 - **Fecha de adición:** 2026-10-27 07:22:00-05:00
 - En `sp_registrar_movimiento_agente`, acotar la verificación de `nro_operacion` al año o turno en curso para prevenir falsos positivos si los bancos reinician la numeración secuencial de operaciones.
+
+### 6. Ejecutar en Supabase los procedimientos actualizados de Remesas Recibidas en Caja
+- **Fecha de adición:** 2026-10-28 17:06:00-05:00
+- Ejecutar en Supabase SQL Editor el nuevo procedimiento `sp_obtener_remesas_recibidas_caja` y la actualización de `sp_obtener_resumen_caja_activa`, `sp_cerrar_caja` y `sp_listar_cajas_activas_sucursal` para consolidar en base de datos la suma de remesas recibidas en el día dentro del saldo de caja.

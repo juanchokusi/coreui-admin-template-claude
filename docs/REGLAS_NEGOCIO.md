@@ -103,6 +103,11 @@ Este documento compila las directrices, restricciones lógicas y reglas financie
 - Blindaje transaccional a nivel de procedimientos almacenados en PostgreSQL: `sp_registrar_movimiento_caja`, `sp_registrar_traslado_efectivo_sucursales` y `sp_registrar_traslado_efectivo_agente`.
 - Si se detecta un intento de registro extemporáneo, el motor de base de datos revierte la operación y retorna un error descriptivo exigiendo el cierre respectivo del turno.
 
+### RN-CAJ-07: Integración de Remesas Recibidas en el Día al Saldo de Caja (2026-10-28 17:06:00-05:00)
+- En el módulo de Gestión de Caja (`/caja/cajas`), además del Libro Diario de Movimientos (`movimientos_caja`), se presenta en paralelo la tabla de **Remesas Recibidas en el Día** (`sp_obtener_remesas_recibidas_caja`) correspondientes al cajero titular (`creado_por = id_empleado`) en la sucursal de la caja (`id_sucursal_origen = id_sucursal`) en la fecha del turno (`fecha_creacion::date = fecha_apertura::date`).
+- El `monto_total` (`monto + comision + otros_gastos`) de todas las remesas recibidas en estado distinto a `ANULADA` se suma automáticamente al indicador **Total Ingresos**, al **Saldo Físico Estimado** (`sp_obtener_resumen_caja_activa`), al selector de auditoría (`sp_listar_cajas_activas_sucursal`) y al cálculo del saldo teórico del sistema durante el **Arqueo Ciego de Cierre de Caja** (`sp_cerrar_caja`).
+- Las remesas anuladas se mantienen visibles con formato tachado y etiqueta `ANULADA` por trazabilidad (`RN-AUD-01`), sin sumar al totalizador ni a los ingresos de caja.
+
 ---
 
 ## 5. Ciclo de Vida de Remesas

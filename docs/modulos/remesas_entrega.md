@@ -62,3 +62,11 @@ Al confirmarse la liquidación exitosa de la remesa, el frontend dispara automá
 | `sp_pagar_remesa_agente` | Realiza el débito en la cuenta del agente bancario, inserta en `transacciones_agente` con tipo 42 y liquida la remesa completa (`origen_pago = 'AGENTE'`). |
 | `sp_pagar_remesa_agente_fraccion` | Liquida una fracción específica debitando de la cuenta del agente bancario (tipo 42) y vincula `id_transaccion_agente`. |
 | `sp_obtener_datos_ticket_remesa` | Recupera toda la metadata necesaria para la diagramación del ticket de impresión. |
+
+---
+
+## 5. Bloqueo por Estado de Caja de la Sucursal (`RN-CAJ-09`) (2026-10-28 21:41:00-05:00)
+
+- **Obligatoriedad de Caja Abierta Hoy:** Para entregar o pagar una remesa en cualquiera de sus modalidades (**Efectivo**, **Desde Asociado** o **Desde Agente**), la sucursal activa debe contar obligatoriamente con una caja en estado `'ABIERTA'` del día actual (`fecha_apertura::date = CURRENT_DATE`), aplicando para todos los roles (`CAJERO`, `SUPERVISOR`, `ADMIN`).
+- **Comportamiento al Cerrar la Caja del Día:** Una vez cerrada la caja del día (`estado_caja = 'CERRADA_HOY'`), o cuando aún no se ha aperturado caja hoy (`'SIN_CAJA_HOY'`), [`EntregaRemesas.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/remesas/EntregaRemesas.jsx) y [`TablaEntregaRemesas.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/remesas/componentes/TablaEntregaRemesas.jsx) entran en **Modo Solo Lectura**, mostrando una alerta superior y deshabilitando el botón **`Entregar / Pagar`**, mientras mantienen habilitadas las opciones de **Imprimir Ticket** y **Subir / Ver Voucher**.
+

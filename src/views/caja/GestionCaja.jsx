@@ -18,27 +18,33 @@ import {
   CFormSelect,
 } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
-import { cilPlus, cilMinus, cilTrash, cilWarning, cilLockLocked, cilSearch, cilUser } from '@coreui/icons'
+import { cilPlus, cilMinus, cilTrash, cilWarning, cilLockLocked, cilSearch, cilUser, cilCalendar } from '@coreui/icons'
 import { useNavigate } from 'react-router-dom'
 import CardGenerico from '../../components/common/CardGenerico'
 import DataTableGenerico from '../../components/common/DataTableGenerico'
 import ModalAdvertenciaSucursal from '../../components/common/ModalAdvertenciaSucursal'
 import { useSession } from '../../hooks/useSession'
 import { cajaService } from '../../services/cajaService'
-import { formatMoneySoles } from '../../utils/validaciones'
+import { formatMoneySoles, getFechaActualLima } from '../../utils/validaciones'
 import PanelMovimientosCaja from './PanelMovimientosCaja'
 import ModalCierreCaja from './ModalCierreCaja'
+import PanelHistorialCajasMes from './PanelHistorialCajasMes'
 
 const GestionCaja = () => {
-  const { token, rol, id_sucursal: sessionBranchId, sucursal } = useSession()
+  const limaHoy = getFechaActualLima()
+  const { token, rol, id_sucursal: sessionBranchId, sucursal, nombres, apellidos } = useSession()
+  const nombreCajeroSesion = `${nombres || ''} ${apellidos || ''}`.trim() || 'Cajero'
   const navigate = useNavigate()
   const [cargando, setCargando] = useState(true)
   
   // Advertencia Sucursal (Admin sin sucursal seleccionada)
   const [modalSucursalVisible, setModalSucursalVisible] = useState(false)
   
-  // Estados de Resumen de Caja Activa
+  // Estados de Resumen de Caja Activa o Histórica
   const [resumen, setResumen] = useState(null)
+  const [fechaSeleccionada, setFechaSeleccionada] = useState(limaHoy)
+  const [historialMesVisible, setHistorialMesVisible] = useState(false)
+  const esFechaHoy = fechaSeleccionada === limaHoy
   
   // Estados de Auditoría para Admin y Supervisor
   const canAudit = rol === 'ADMIN' || rol === 'SUPERVISOR'
@@ -50,7 +56,7 @@ const GestionCaja = () => {
   const [remesasRecibidas, setRemesasRecibidas] = useState([])
   const [conceptos, setConceptos] = useState([])
   
-  // Estados del Panel Lateral (Offcanvas)
+  // Estados del Panel Lateral (Offcanvas de Ingresos/Egresos)
   const [modalVisible, setModalVisible] = useState(false)
   const [naturalezaFiltro, setNaturalezaFiltro] = useState('INGRESO')
 
@@ -66,7 +72,7 @@ const GestionCaja = () => {
     setTimeout(() => setAlerta(prev => ({ ...prev, visible: false })), 5000)
   }
 
-  const cargarDatos = useCallback(async (idCajaAuditar = null) => {
+  const cargarDatos = useCallback(async (idCajaAuditar = null, fechaConsulta = fechaSeleccionada) => {
     try {
       setCargando(true)
 
@@ -80,11 +86,12 @@ const GestionCaja = () => {
         }
       }
 
-      // 2. Obtener Resumen de la caja activa (filtrado estrictamente por la sucursal de la sesión)
+      // 2. Obtener Resumen de la caja (activa hoy, cerrada hoy o histórica según fechaConsulta)
       const resData = await cajaService.obtenerResumenCajaActiva(
         token, 
         idCajaAuditar ? Number(idCajaAuditar) : null, 
-        sessionBranchId
+        sessionBranchId,
+        fechaConsulta || null
       )
       
       if (resData?.exito) {
@@ -114,7 +121,7 @@ const GestionCaja = () => {
     } finally {
       setCargando(false)
     }
-  }, [token, canAudit, sessionBranchId])
+  }, [token, canAudit, sessionBranchId, fechaSeleccionada])
 
   useEffect(() => {
     if (rol === 'ADMIN' && (sessionBranchId == 0 || sessionBranchId == '0')) {
@@ -124,16 +131,37 @@ const GestionCaja = () => {
     }
 
     if (token) {
-      setCajaSeleccionadaId('')
-      cargarDatos(null)
+      cargarDatos(cajaSeleccionadaId || null, fechaSeleccionada)
     }
-  }, [token, rol, sessionBranchId, cargarDatos])
+  }, [token, rol, sessionBranchId, fechaSeleccionada, cajaSeleccionadaId, cargarDatos])
 
   const handleCambioCajaAuditoria = (e) => {
     const val = e.target.value
     setCajaSeleccionadaId(val)
-    cargarDatos(val || null)
   }
+
+  const handleCambioFecha = (e) => {
+    const nuevaFecha = e.target.value || limaHoy
+    setFechaSeleccionada(nuevaFecha)
+  }
+
+  // Determinar si la caja está bloqueada por un turno pendiente de fecha anterior (RN-CAJ-05)
+  const esCajaPendienteBloqueo = Boolean(
+    resumen &&
+      resumen.estado === 'ABIERTA' &&
+      resumen.es_caja_hoy === false &&
+      resumen.es_mi_caja &&
+      esFechaHoy
+  )
+
+  // Solo se permite operar si existe caja ABIERTA de hoy y el titular es el usuario en sesión (RN-CAJ-06 / 3.3)
+  const puedeOperarCaja = Boolean(
+    resumen &&
+      resumen.estado === 'ABIERTA' &&
+      resumen.es_caja_hoy !== false &&
+      esFechaHoy &&
+      resumen.es_mi_caja
+  )
 
   const abrirModal = (naturaleza) => {
     if (rol === 'ADMIN' && (sessionBranchId == 0 || sessionBranchId == '0')) {
@@ -141,8 +169,8 @@ const GestionCaja = () => {
       return
     }
 
-    if (resumen && !resumen.es_mi_caja) {
-      mostrarAlerta('Estás en modo auditoría. Solo el titular puede registrar movimientos directos en su caja.', 'warning')
+    if (!puedeOperarCaja) {
+      mostrarAlerta('Modo solo lectura: no se pueden registrar movimientos en cajas cerradas, de otras fechas o en modo auditoría.', 'warning')
       return
     }
 
@@ -152,7 +180,7 @@ const GestionCaja = () => {
 
   const handleGuardadoExitoso = (mensaje) => {
     mostrarAlerta(mensaje, 'success')
-    cargarDatos(cajaSeleccionadaId || null)
+    cargarDatos(cajaSeleccionadaId || null, fechaSeleccionada)
   }
 
   const handleCierreExitoso = (datosCierre) => {
@@ -161,7 +189,7 @@ const GestionCaja = () => {
       'success'
     )
     setCajaSeleccionadaId('')
-    cargarDatos(null)
+    cargarDatos(null, fechaSeleccionada)
   }
 
   const solicitarAnulacion = (row) => {
@@ -186,7 +214,7 @@ const GestionCaja = () => {
       
       if (data?.exito) {
         mostrarAlerta(data.mensaje || 'Movimiento anulado correctamente.', 'success')
-        cargarDatos(cajaSeleccionadaId || null)
+        cargarDatos(cajaSeleccionadaId || null, fechaSeleccionada)
       } else {
         mostrarAlerta(data?.mensaje || 'No se pudo anular el movimiento.', 'danger')
       }
@@ -214,9 +242,29 @@ const GestionCaja = () => {
     : 0
   const saldoActualCalculado = resumen
     ? spTieneRemesasIntegradas
-      ? Number(resumen.saldo_actual || 0)
+      ? Number(resumen.saldo_sistema ?? resumen.saldo_actual ?? 0)
       : Number(((Math.round(Number(resumen.saldo_actual || 0) * 100) + totalRemesasCentavos) / 100).toFixed(2))
     : 0
+
+  // Cálculos exactos en centavos enteros para cajas CERRADAS (punto 3.2: mostrar ambos saldos e indicar sobrante/faltante)
+  const esCajaCerrada = Boolean(resumen && resumen.estado === 'CERRADA')
+  const saldoFinalContado = esCajaCerrada
+    ? Number(resumen.saldo_final ?? resumen.saldo_actual ?? 0)
+    : saldoActualCalculado
+  const diferenciaCierreCentavos = esCajaCerrada
+    ? resumen.diferencia !== undefined && resumen.diferencia !== null
+      ? Math.round(Number(resumen.diferencia) * 100)
+      : Math.round(saldoFinalContado * 100) - Math.round(saldoActualCalculado * 100)
+    : 0
+  const diferenciaCierre = Number((diferenciaCierreCentavos / 100).toFixed(2))
+  const tipoDiferenciaCierre = esCajaCerrada
+    ? resumen.tipo_diferencia ||
+      (diferenciaCierreCentavos === 0
+        ? 'CUADRADO'
+        : diferenciaCierreCentavos > 0
+          ? 'SOBRANTE'
+          : 'FALTANTE')
+    : null
 
   const columnas = [
     {
@@ -282,7 +330,7 @@ const GestionCaja = () => {
         const esHoy = new Date(row.created_at).toDateString() === new Date().toDateString()
         const estaActivo = row.estado !== 'ANULADO'
         
-        if (esHoy && estaActivo) {
+        if (puedeOperarCaja && esHoy && estaActivo) {
           return (
             <CButton color="danger" variant="ghost" size="sm" onClick={() => solicitarAnulacion(row)} title="Anular Movimiento">
               <CIcon icon={cilTrash} />
@@ -376,34 +424,6 @@ const GestionCaja = () => {
     return <div className="text-center mt-5"><CSpinner color="primary" /></div>
   }
 
-  // Si no hay caja abierta del usuario y no hay cajas de otros cajeros para auditar:
-  if (!resumen && (!canAudit || cajasSucursal.length === 0)) {
-    return (
-      <>
-        <CardGenerico className="text-center p-5 shadow-sm">
-          <CCardBody>
-            <div className="mb-3 text-danger">
-              <CIcon icon={cilLockLocked} size="3xl" />
-            </div>
-            <h3 className="text-danger fw-bold">No tienes una caja abierta en esta sucursal</h3>
-            <p className="text-muted fs-6">
-              Sucursal actual: <strong className="text-primary">{sucursal || 'Sede seleccionada'}</strong>.
-              <br />
-              Debes aperturar tu turno antes de gestionar los movimientos de efectivo en esta sede.
-            </p>
-            <CButton color="primary" className="fw-bold px-4 py-2" onClick={() => navigate('/caja/apertura')}>
-              Ir a Apertura de Caja
-            </CButton>
-          </CCardBody>
-        </CardGenerico>
-        <ModalAdvertenciaSucursal
-          visible={modalSucursalVisible}
-          setVisible={setModalSucursalVisible}
-        />
-      </>
-    )
-  }
-
   return (
     <>
       {/* Alerta Global del Módulo */}
@@ -419,7 +439,7 @@ const GestionCaja = () => {
 
       {/* Barra de Auditoría para Administradores y Supervisores (A2) */}
       {canAudit && (
-        <CardGenerico className="mb-3 bg-light border shadow-sm">
+        <CardGenerico className="mb-3 border shadow-sm">
           <CCardBody className="py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
             <div className="d-flex align-items-center gap-2">
               <CBadge color="info" className="p-2 text-dark fw-bold">
@@ -456,7 +476,7 @@ const GestionCaja = () => {
         <CAlert color="info" className="d-flex align-items-center mb-3 shadow-sm border border-info">
           <CIcon icon={cilUser} size="xl" className="me-2 text-info" />
           <div className="flex-grow-1">
-            <strong>Modo Auditoría Activo:</strong> Estás visualizando la caja abierta de{' '}
+            <strong>Modo Auditoría Activo:</strong> Estás visualizando la caja de{' '}
             <strong>{resumen.nombre_cajero}</strong> en <strong>{resumen.nombre_sucursal}</strong>.
             <span className="d-block small text-muted">
               Las operaciones de ingreso, egreso directo y cierre de turno están restringidas exclusivamente al titular de la caja.
@@ -465,8 +485,8 @@ const GestionCaja = () => {
         </CAlert>
       )}
 
-      {/* Si el operador tiene una caja abierta de fecha anterior, BLOQUEO COMPLETO DEL MÓDULO */}
-      {resumen && resumen.es_caja_hoy === false && resumen.es_mi_caja ? (
+      {/* Si el operador tiene una caja abierta de fecha anterior, BLOQUEO COMPLETO DEL MÓDULO (RN-CAJ-05) */}
+      {esCajaPendienteBloqueo ? (
         <CardGenerico className="border-warning shadow mb-4">
           <CCardHeader className="bg-warning text-dark py-3">
             <div className="d-flex align-items-center">
@@ -488,7 +508,7 @@ const GestionCaja = () => {
               Por estricta política de cuadre y trazabilidad, <strong>no se permite registrar nuevos movimientos ni aperturar caja hoy</strong> hasta realizar el arqueo físico y cierre de la jornada anterior.
             </p>
 
-            <div className="bg-light p-3 rounded border my-4 mx-auto" style={{ maxWidth: '600px' }}>
+            <CardGenerico className="p-3 rounded border my-4 mx-auto" style={{ maxWidth: '600px' }}>
               <CRow className="g-2 text-center">
                 <CCol xs={6} md={3} className="border-end">
                   <div className="text-muted small">Saldo Inicial</div>
@@ -507,7 +527,7 @@ const GestionCaja = () => {
                   <div className="fw-bold text-primary fs-6">{formatMoneySoles(saldoActualCalculado)}</div>
                 </CCol>
               </CRow>
-            </div>
+            </CardGenerico>
 
             <div className="d-flex justify-content-center gap-3">
               <CButton 
@@ -522,27 +542,15 @@ const GestionCaja = () => {
             </div>
           </CCardBody>
         </CardGenerico>
-      ) : !resumen ? (
-        /* Si el usuario seleccionó "Mi Caja Personal" pero no tiene caja en esta sucursal, mostrar invitación a aperturar */
-        <CardGenerico className="text-center p-4 mb-4 border-dashed shadow-sm">
-          <CCardBody>
-            <h5 className="text-danger fw-bold">No tienes una caja personal abierta en esta sucursal</h5>
-            <p className="text-muted small mb-3">
-              Puedes abrir tu caja para operar o seleccionar la caja de otro cajero arriba para auditar.
-            </p>
-            <CButton color="primary" size="sm" className="fw-bold" onClick={() => navigate('/caja/apertura')}>
-              Aperturar Mi Caja
-            </CButton>
-          </CCardBody>
-        </CardGenerico>
       ) : (
         <>
-          <CRow className="mb-2">
+          {/* 4 Tarjetas Superiores de Saldos (actualizadas también al consultar fechas pasadas / cajas cerradas) */}
+          <CRow className="mb-2 g-2">
             <CCol md={3}>
               <CardGenerico className="h-100 border-start border-start-4 border-start-info">
                 <CCardBody className="p-2">
                   <div className="text-medium-emphasis small text-uppercase fw-semibold" style={{fontSize: '0.75rem'}}>Saldo Inicial</div>
-                  <div className="fs-5 fw-bold">{formatMoneySoles(resumen.saldo_inicial)}</div>
+                  <div className="fs-5 fw-bold">{formatMoneySoles(resumen ? resumen.saldo_inicial : 0)}</div>
                 </CCardBody>
               </CardGenerico>
             </CCol>
@@ -550,7 +558,7 @@ const GestionCaja = () => {
               <CardGenerico className="h-100 border-start border-start-4 border-start-success">
                 <CCardBody className="p-2">
                   <div className="text-medium-emphasis small text-uppercase fw-semibold" style={{fontSize: '0.75rem'}}>Total Ingresos</div>
-                  <div className="fs-5 fw-bold text-success">+ {formatMoneySoles(totalIngresosCalculado)}</div>
+                  <div className="fs-5 fw-bold text-success">+ {formatMoneySoles(resumen ? totalIngresosCalculado : 0)}</div>
                 </CCardBody>
               </CardGenerico>
             </CCol>
@@ -558,37 +566,120 @@ const GestionCaja = () => {
               <CardGenerico className="h-100 border-start border-start-4 border-start-danger">
                 <CCardBody className="p-2">
                   <div className="text-medium-emphasis small text-uppercase fw-semibold" style={{fontSize: '0.75rem'}}>Total Egresos</div>
-                  <div className="fs-5 fw-bold text-danger">- {formatMoneySoles(resumen.egresos)}</div>
+                  <div className="fs-5 fw-bold text-danger">- {formatMoneySoles(resumen ? resumen.egresos : 0)}</div>
                 </CCardBody>
               </CardGenerico>
             </CCol>
             <CCol md={3}>
-              <CardGenerico className="h-100 bg-primary text-white shadow-sm">
-                <CCardBody className="p-2">
-                  <div className="small text-uppercase fw-semibold opacity-75" style={{fontSize: '0.75rem'}}>Saldo Físico Estimado</div>
-                  <div className="fs-4 fw-bold">{formatMoneySoles(saldoActualCalculado)}</div>
-                </CCardBody>
-              </CardGenerico>
+              {esCajaCerrada ? (
+                /* 4ta Tarjeta en Cajas Cerradas: Muestra tanto el Saldo Físico Contado como el Saldo del Sistema e indica si hubo sobrante/faltante (punto 3.2) */
+                <CardGenerico className="h-100 bg-primary text-white shadow-sm">
+                  <CCardBody className="p-2">
+                    <div className="d-flex justify-content-between align-items-center">
+                      <div>
+                        <div className="small text-uppercase fw-semibold opacity-75" style={{ fontSize: '0.68rem' }}>
+                          Físico Contado (Final)
+                        </div>
+                        <div className="fs-5 fw-bold lh-1 mt-1">
+                          {formatMoneySoles(saldoFinalContado)}
+                        </div>
+                      </div>
+                      <div className="text-end">
+                        <div className="small text-uppercase fw-semibold opacity-75" style={{ fontSize: '0.68rem' }}>
+                          Saldo Sistema
+                        </div>
+                        <div className="fw-semibold small mt-1">
+                          {formatMoneySoles(saldoActualCalculado)}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="mt-2 pt-1 border-top border-white border-opacity-25 d-flex justify-content-between align-items-center">
+                      <span style={{ fontSize: '0.7rem' }} className="opacity-75">
+                        Arqueo de Cierre:
+                      </span>
+                      {tipoDiferenciaCierre === 'CUADRADO' && (
+                        <CBadge color="success" className="small">
+                          ✓ Cuadrado (S/ 0.00)
+                        </CBadge>
+                      )}
+                      {tipoDiferenciaCierre === 'SOBRANTE' && (
+                        <CBadge color="warning" className="text-dark small">
+                          ▲ Sobrante (+ {formatMoneySoles(Math.abs(diferenciaCierre))})
+                        </CBadge>
+                      )}
+                      {tipoDiferenciaCierre === 'FALTANTE' && (
+                        <CBadge color="danger" className="small">
+                          ▼ Faltante (- {formatMoneySoles(Math.abs(diferenciaCierre))})
+                        </CBadge>
+                      )}
+                    </div>
+                  </CCardBody>
+                </CardGenerico>
+              ) : (
+                <CardGenerico className="h-100 bg-primary text-white shadow-sm">
+                  <CCardBody className="p-2">
+                    <div className="small text-uppercase fw-semibold opacity-75" style={{fontSize: '0.75rem'}}>Saldo Físico Estimado</div>
+                    <div className="fs-4 fw-bold">{formatMoneySoles(resumen ? saldoActualCalculado : 0)}</div>
+                  </CCardBody>
+                </CardGenerico>
+              )}
             </CCol>
           </CRow>
 
-          {/* Barra Superior General de Controles Operativos de Caja */}
+          {/* Barra Superior General de Controles Operativos de Caja (con Selector de Fechas y Botón de COffcanvas) */}
           <CardGenerico className="mb-3 shadow-sm">
             <CCardBody className="py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-              <div className="d-flex align-items-center gap-2">
+              <div className="d-flex flex-wrap align-items-center gap-2">
                 <strong>Operaciones de Caja</strong>
-                <CBadge color={resumen.es_mi_caja ? 'primary' : 'info'} className="small">
-                  {resumen.es_mi_caja ? `Mi Caja (${resumen.nombre_cajero})` : `Caja: ${resumen.nombre_cajero}`}
-                </CBadge>
+                {resumen ? (
+                  <>
+                    <CBadge color={resumen.es_mi_caja ? 'primary' : 'info'} className="small">
+                      {resumen.es_mi_caja ? `Mi Caja (${resumen.nombre_cajero})` : `Caja: ${resumen.nombre_cajero}`}
+                    </CBadge>
+                    <CBadge color={resumen.estado === 'ABIERTA' ? 'success' : 'secondary'} className="small">
+                      {resumen.estado === 'ABIERTA' ? 'ABIERTA' : 'CERRADA (SOLO LECTURA)'}
+                    </CBadge>
+                  </>
+                ) : (
+                  <CBadge color="secondary" className="small">
+                    SIN APERTURA ({fechaSeleccionada.split('-').reverse().join('/')})
+                  </CBadge>
+                )}
               </div>
-              <div className="d-flex flex-wrap gap-2">
+
+              <div className="d-flex flex-wrap align-items-center gap-2">
+                {/* Selector de fechas para visualizar caja de otras fechas (siempre activo) */}
+                <div className="d-flex align-items-center gap-1">
+                  <span className="small text-muted fw-semibold text-nowrap">Fecha:</span>
+                  <CFormInput
+                    type="date"
+                    size="sm"
+                    value={fechaSeleccionada}
+                    max={limaHoy}
+                    onChange={handleCambioFecha}
+                    style={{ width: '142px' }}
+                    title="Seleccionar fecha para visualizar caja"
+                  />
+                </div>
+
+                {/* Botón para abrir el COffcanvas de Resumen Mensual de Cajas Cerradas (siempre activo) */}
+                <CButton
+                  color="info"
+                  size="sm"
+                  className="text-white fw-semibold"
+                  onClick={() => setHistorialMesVisible(true)}
+                  title="Ver resumen de cajas del mes"
+                >
+                  <CIcon icon={cilCalendar} className="me-1" /> Cajas del Mes
+                </CButton>
+
                 <CButton 
                   color="success" 
                   size="sm" 
                   className="text-white" 
                   onClick={() => abrirModal('INGRESO')}
-                  disabled={!resumen.es_mi_caja}
-                  title={!resumen.es_mi_caja ? 'Solo el titular puede registrar ingresos' : ''}
+                  disabled={!puedeOperarCaja}
+                  title={!puedeOperarCaja ? 'Modo solo lectura: disponible únicamente en caja abierta del día actual' : ''}
                 >
                   <CIcon icon={cilPlus} className="me-1" /> Nuevo Ingreso
                 </CButton>
@@ -597,8 +688,8 @@ const GestionCaja = () => {
                   size="sm" 
                   className="text-white" 
                   onClick={() => abrirModal('EGRESO')}
-                  disabled={!resumen.es_mi_caja}
-                  title={!resumen.es_mi_caja ? 'Solo el titular puede registrar egresos' : ''}
+                  disabled={!puedeOperarCaja}
+                  title={!puedeOperarCaja ? 'Modo solo lectura: disponible únicamente en caja abierta del día actual' : ''}
                 >
                   <CIcon icon={cilMinus} className="me-1" /> Nuevo Egreso
                 </CButton>
@@ -607,8 +698,8 @@ const GestionCaja = () => {
                   size="sm" 
                   className="text-white" 
                   onClick={() => setModalCierreVisible(true)}
-                  disabled={!resumen.es_mi_caja}
-                  title={!resumen.es_mi_caja ? 'Solo el titular puede cerrar su caja' : ''}
+                  disabled={!puedeOperarCaja}
+                  title={!puedeOperarCaja ? 'Modo solo lectura: disponible únicamente en caja abierta del día actual' : ''}
                 >
                   <CIcon icon={cilLockLocked} className="me-1" /> Cerrar Caja
                 </CButton>
@@ -616,57 +707,97 @@ const GestionCaja = () => {
             </CCardBody>
           </CardGenerico>
 
-          {/* Ambas tablas una al lado de la otra de forma vertical (50% / 50% en pantallas grandes) */}
-          <CRow className="g-3 align-items-stretch">
-            <CCol xs={12} lg={6}>
-              <CardGenerico className="h-100 shadow-sm">
-                <CCardHeader className="d-flex justify-content-between align-items-center py-2">
-                  <strong>Libro Diario de Movimientos</strong>
-                  <CBadge color="secondary" className="small">
-                    {movimientos.length} {movimientos.length === 1 ? 'registro' : 'registros'}
-                  </CBadge>
-                </CCardHeader>
-                <CCardBody className="p-2">
-                  <DataTableGenerico
-                    columns={columnas}
-                    data={movimientos}
-                    pagination
-                    buscador
-                    dense
-                    noDataText="No hay movimientos registrados en este turno."
-                  />
-                </CCardBody>
-              </CardGenerico>
-            </CCol>
-
-            <CCol xs={12} lg={6}>
-              <CardGenerico className="h-100 shadow-sm">
-                <CCardHeader className="d-flex justify-content-between align-items-center py-2">
-                  <strong>Remesas Recibidas en el Día</strong>
-                  <div className="d-flex align-items-center gap-2">
+          {/* Si es hoy y el cajero aún no ha abierto ni cerrado caja hoy, mostrar invitación a aperturar */}
+          {!resumen && esFechaHoy ? (
+            <CardGenerico className="text-center p-5 mb-4 shadow-sm">
+              <CCardBody>
+                <div className="mb-3 text-danger">
+                  <CIcon icon={cilLockLocked} size="3xl" />
+                </div>
+                <h4 className="text-danger fw-bold">No tienes una caja abierta hoy en esta sucursal</h4>
+                <p className="text-muted fs-6">
+                  Sucursal actual: <strong className="text-primary">{sucursal || 'Sede seleccionada'}</strong>.
+                  <br />
+                  Debes aperturar tu turno antes de gestionar movimientos de efectivo hoy, o usa el selector de fecha / botón <strong>Cajas del Mes</strong> arriba para consultar tu historial.
+                </p>
+                <CButton color="primary" className="fw-bold px-4 py-2" onClick={() => navigate('/caja/apertura')}>
+                  Ir a Apertura de Caja
+                </CButton>
+              </CCardBody>
+            </CardGenerico>
+          ) : (
+            /* Ambas tablas una al lado de la otra de forma vertical (50% / 50% en pantallas grandes) */
+            <CRow className="g-3 align-items-stretch">
+              <CCol xs={12} lg={6}>
+                <CardGenerico className="h-100 shadow-sm">
+                  <CCardHeader className="d-flex justify-content-between align-items-center py-2">
+                    <strong>Libro Diario de Movimientos</strong>
                     <CBadge color="secondary" className="small">
-                      {remesasRecibidas.length} {remesasRecibidas.length === 1 ? 'remesa' : 'remesas'}
+                      {movimientos.length} {movimientos.length === 1 ? 'registro' : 'registros'}
                     </CBadge>
-                    <CBadge color="success" className="small">
-                      Total Recibido: {formatMoneySoles(totalRemesasRecibidas)}
-                    </CBadge>
-                  </div>
-                </CCardHeader>
-                <CCardBody className="p-2">
-                  <DataTableGenerico
-                    columns={columnasRemesas}
-                    data={remesasRecibidas}
-                    pagination
-                    buscador
-                    dense
-                    noDataText="No hay remesas recibidas en el día para esta caja."
-                  />
-                </CCardBody>
-              </CardGenerico>
-            </CCol>
-          </CRow>
+                  </CCardHeader>
+                  <CCardBody className="p-2">
+                    <DataTableGenerico
+                      columns={columnas}
+                      data={movimientos}
+                      pagination
+                      buscador
+                      dense
+                      noDataText={
+                        resumen
+                          ? 'No hay movimientos registrados en este turno.'
+                          : 'No hubo apertura de caja en la fecha seleccionada.'
+                      }
+                    />
+                  </CCardBody>
+                </CardGenerico>
+              </CCol>
+
+              <CCol xs={12} lg={6}>
+                <CardGenerico className="h-100 shadow-sm">
+                  <CCardHeader className="d-flex justify-content-between align-items-center py-2">
+                    <strong>Remesas Recibidas en el Día</strong>
+                    <div className="d-flex align-items-center gap-2">
+                      <CBadge color="secondary" className="small">
+                        {remesasRecibidas.length} {remesasRecibidas.length === 1 ? 'remesa' : 'remesas'}
+                      </CBadge>
+                      <CBadge color="success" className="small">
+                        Total Recibido: {formatMoneySoles(totalRemesasRecibidas)}
+                      </CBadge>
+                    </div>
+                  </CCardHeader>
+                  <CCardBody className="p-2">
+                    <DataTableGenerico
+                      columns={columnasRemesas}
+                      data={remesasRecibidas}
+                      pagination
+                      buscador
+                      dense
+                      noDataText={
+                        resumen
+                          ? 'No hay remesas recibidas en el día para esta caja.'
+                          : 'No hubo apertura de caja en la fecha seleccionada.'
+                      }
+                    />
+                  </CCardBody>
+                </CardGenerico>
+              </CCol>
+            </CRow>
+          )}
         </>
       )}
+
+      {/* Panel Lateral (COffcanvas) con Resumen Mensual de Cajas Cerradas */}
+      <PanelHistorialCajasMes
+        visible={historialMesVisible}
+        setVisible={setHistorialMesVisible}
+        token={token}
+        fechaSeleccionada={fechaSeleccionada}
+        idSucursal={sessionBranchId}
+        idCajaReferencia={cajaSeleccionadaId || null}
+        nombreSucursal={resumen?.nombre_sucursal || sucursal}
+        nombreCajero={resumen?.nombre_cajero || nombreCajeroSesion}
+      />
 
       {/* Panel Lateral para Registrar Ingreso/Egreso */}
       <PanelMovimientosCaja
@@ -687,8 +818,12 @@ const GestionCaja = () => {
         idSucursal={sessionBranchId}
         token={token}
         onCierreExitoso={handleCierreExitoso}
-        esCajaPendiente={Boolean(resumen && resumen.es_caja_hoy === false && resumen.es_mi_caja)}
-        onPostCierre={() => navigate('/caja/apertura')}
+        esCajaPendiente={esCajaPendienteBloqueo}
+        onPostCierre={() => {
+          if (esCajaPendienteBloqueo) {
+            navigate('/caja/apertura')
+          }
+        }}
       />
 
       {/* Modal de Confirmación de Anulación con Motivo */}

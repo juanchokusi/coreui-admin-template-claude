@@ -449,6 +449,7 @@ create table vouchers
 (
     id_voucher      bigint generated always as identity primary key,
     id_remesa       bigint references remesas(id_remesa),
+    id_caja         bigint references cajas(id_caja),
     nro_cuenta      varchar(50), -- del agente o asociado
     imagen_url      varchar(500) not null, -- URL donde se almacena la imagen
     created_by      bigint references empleados(id_empleado),

@@ -15,9 +15,12 @@ import {
   CBadge
 } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
-import { cilLockLocked, cilCheckCircle, cilWarning, cilPrint } from '@coreui/icons'
+import { cilLockLocked, cilCheckCircle, cilWarning, cilCloudUpload } from '@coreui/icons'
 import { cajaService } from '../../services/cajaService'
 import { formatMoneySoles } from '../../utils/validaciones'
+import VoucherUpload from '../../components/VoucherUpload'
+import CardGenerico from '../../components/common/CardGenerico'
+import { RenderCeldaMedia } from '../../components/common/DataTableGenerico'
 
 const ModalCierreCaja = ({ 
   visible, 
@@ -47,6 +50,9 @@ const ModalCierreCaja = ({
   const [guardando, setGuardando] = useState(false)
   const [errorMsg, setErrorMsg] = useState(null)
   const [resultadoCierre, setResultadoCierre] = useState(null)
+  const [voucherUrlSubido, setVoucherUrlSubido] = useState(null)
+  const [guardandoVoucher, setGuardandoVoucher] = useState(false)
+  const [voucherMsg, setVoucherMsg] = useState(null)
 
   // Reset al abrir el modal
   useEffect(() => {
@@ -67,6 +73,9 @@ const ModalCierreCaja = ({
       setObservaciones('')
       setErrorMsg(null)
       setResultadoCierre(null)
+      setVoucherUrlSubido(null)
+      setGuardandoVoucher(false)
+      setVoucherMsg(null)
     }
   }, [visible])
 
@@ -139,9 +148,40 @@ const ModalCierreCaja = ({
     }
   }
 
+  const handleVoucherUploadSuccess = async (url) => {
+    if (!resultadoCierre?.id_caja) return
+    try {
+      setGuardandoVoucher(true)
+      setVoucherMsg(null)
+      const resVoucher = await cajaService.registrarVoucherCaja(token, resultadoCierre.id_caja, url)
+      if (resVoucher?.exito) {
+        setVoucherUrlSubido(url)
+        setVoucherMsg({ color: 'success', texto: 'Voucher de cierre guardado exitosamente.' })
+        if (onCierreExitoso) {
+          onCierreExitoso({ ...resultadoCierre, voucher_url: url })
+        }
+      } else {
+        setVoucherMsg({
+          color: 'danger',
+          texto: resVoucher?.mensaje || 'No se pudo registrar el voucher en la base de datos.',
+        })
+      }
+    } catch (err) {
+      console.error('Error registrando voucher de cierre:', err)
+      setVoucherMsg({
+        color: 'danger',
+        texto: err.message || 'Error al vincular el voucher a la caja cerrada.',
+      })
+    } finally {
+      setGuardandoVoucher(false)
+    }
+  }
+
   const handleCerrarModalFinal = () => {
     setVisible(false)
     setResultadoCierre(null)
+    setVoucherUrlSubido(null)
+    setVoucherMsg(null)
   }
 
   return (
@@ -189,7 +229,7 @@ const ModalCierreCaja = ({
               )}
             </div>
 
-            <div className="bg-light p-3 rounded border mb-3">
+            <CardGenerico className="p-3 rounded border mb-3">
               <CRow className="g-2 text-center">
                 <CCol xs={6} md={3} className="border-end">
                   <div className="text-muted small">Saldo Inicial</div>
@@ -206,16 +246,73 @@ const ModalCierreCaja = ({
                 </CCol>
                 <CCol xs={6} md={3}>
                   <div className="text-muted small">Físico Contado</div>
-                  <div className="fw-bold text-dark">{formatMoneySoles(resultadoCierre.monto_fisico_contado)}</div>
+                  <div className="fw-bold">{formatMoneySoles(resultadoCierre.monto_fisico_contado)}</div>
                 </CCol>
               </CRow>
-            </div>
+            </CardGenerico>
 
             {observaciones && (
-              <div className="small text-muted border-top pt-2">
+              <div className="small text-muted border-top pt-2 mb-3">
                 <strong>Observaciones registradas:</strong> {observaciones}
               </div>
             )}
+
+            {/* Carga de Voucher / Miniatura al terminar de cerrar la caja */}
+            <CardGenerico className="p-3 border rounded mt-3">
+              <div className="d-flex justify-content-between align-items-center mb-2">
+                <h6 className="mb-0 fw-bold d-flex align-items-center">
+                  <CIcon icon={cilCloudUpload} className="me-2 text-primary" />
+                  Sustento / Voucher de Cierre de Caja
+                </h6>
+                <CBadge color={voucherUrlSubido ? 'success' : 'secondary'}>
+                  {voucherUrlSubido ? 'Archivo Adjunto' : 'Opcional'}
+                </CBadge>
+              </div>
+              <p className="small text-muted mb-3">
+                Adjunta una foto o documento PDF del arqueo/cierre. Se mostrará como miniatura en el resumen mensual de cajas.
+              </p>
+
+              {voucherMsg && (
+                <CAlert color={voucherMsg.color} className="py-2 small mb-2">
+                  {voucherMsg.texto}
+                </CAlert>
+              )}
+
+              {guardandoVoucher ? (
+                <div className="text-center py-3">
+                  <CSpinner size="sm" color="primary" className="me-2" />
+                  <span className="small text-muted">Vinculando archivo a la caja cerrada...</span>
+                </div>
+              ) : voucherUrlSubido ? (
+                <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 p-2 border rounded">
+                  <div className="d-flex align-items-center gap-3">
+                    <RenderCeldaMedia
+                      url={voucherUrlSubido}
+                      onClick={() => window.open(voucherUrlSubido, '_blank', 'noopener,noreferrer')}
+                    />
+                    <div>
+                      <div className="fw-bold text-success small">✓ Archivo cargado correctamente</div>
+                      <div className="text-muted" style={{ fontSize: '0.75rem' }}>
+                        Haz clic en la miniatura para abrir el archivo.
+                      </div>
+                    </div>
+                  </div>
+                  <CButton
+                    color="secondary"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setVoucherUrlSubido(null)
+                      setVoucherMsg(null)
+                    }}
+                  >
+                    Reemplazar archivo
+                  </CButton>
+                </div>
+              ) : (
+                <VoucherUpload onUploadSuccess={handleVoucherUploadSuccess} />
+              )}
+            </CardGenerico>
           </div>
         ) : (
           /* PASO 1: Formulario de Arqueo Ciego */

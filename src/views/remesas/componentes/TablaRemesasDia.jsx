@@ -13,7 +13,7 @@ import AutoDismissAlert from '../../../components/common/AutoDismissAlert'
 import ModalImprimirTicket from '../../../components/common/ModalImprimirTicket'
 import LogoBilletera from '../../../components/common/LogoBilletera'
 
-const TablaRemesasDia = ({ refreshKey, fechaFiltro }) => {
+const TablaRemesasDia = ({ refreshKey, fechaFiltro, modoSoloLectura = false }) => {
   const [remesas, setRemesas] = useState([])
   const [cargando, setCargando] = useState(false)
   const [modalVoucherVisible, setModalVoucherVisible] = useState(false)
@@ -128,9 +128,14 @@ const TablaRemesasDia = ({ refreshKey, fechaFiltro }) => {
       id: 'editar',
       icono: cilPencil,
       color: 'info',
-      title: 'Editar remesa',
+      title: modoSoloLectura ? 'No disponible: la caja está cerrada o en modo lectura' : 'Editar remesa',
+      disabled: (data) => modoSoloLectura || data.estado !== 'REGISTRADA',
       onClick: (data) => {
         clearAlert()
+        if (modoSoloLectura) {
+          setAlertConfig({ visible: true, color: 'warning', message: 'La caja se encuentra cerrada o sin apertura hoy. No se permite editar remesas.' })
+          return
+        }
         if (data.estado !== 'REGISTRADA') {
           setAlertConfig({ visible: true, color: 'warning', message: `No se puede editar una remesa ${data.estado.toLowerCase()}.` })
           return
@@ -143,9 +148,14 @@ const TablaRemesasDia = ({ refreshKey, fechaFiltro }) => {
       id: 'anular',
       icono: cilBan,
       color: 'danger',
-      title: 'Anular remesa',
+      title: modoSoloLectura ? 'No disponible: la caja está cerrada o en modo lectura' : 'Anular remesa',
+      disabled: (data) => modoSoloLectura || data.estado === 'ANULADA' || data.estado === 'COBRADA' || data.estado === 'COBRADA_PARCIALMENTE',
       onClick: (data) => {
         clearAlert()
+        if (modoSoloLectura) {
+          setAlertConfig({ visible: true, color: 'warning', message: 'La caja se encuentra cerrada o sin apertura hoy. No se permite anular remesas.' })
+          return
+        }
         if (data.estado === 'ANULADA' || data.estado === 'COBRADA' || data.estado === 'COBRADA_PARCIALMENTE') {
           setAlertConfig({ visible: true, color: 'warning', message: `No se puede anular una remesa ${data.estado.toLowerCase()}.` })
           return

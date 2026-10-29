@@ -33,22 +33,32 @@ const AperturaCaja = () => {
   const [errorMsg, setErrorMsg] = useState(null)
   const [codigoSupervisor, setCodigoSupervisor] = useState('')
   const [cajaYaAbierta, setCajaYaAbierta] = useState(false)
+  const [cajaCerradaHoy, setCajaCerradaHoy] = useState(null)
   const [cajaPendiente, setCajaPendiente] = useState(null)
 
   useEffect(() => {
     const fetchDatosIniciales = async () => {
       try {
-        // 1. Verificar estado de caja en esta sucursal (RN-CAJA-09)
+        // 1. Verificar estado de caja en esta sucursal (RN-CAJA-09 / RN-CAJA-13)
         const estadoCaja = await cajaService.verificarEstadoCaja(token, sessionBranchId)
         
         if (estadoCaja?.estado_caja === 'PENDIENTE_CIERRE') {
           setCajaPendiente(estadoCaja)
           setCajaYaAbierta(false)
+          setCajaCerradaHoy(null)
           return
         }
 
         if (estadoCaja?.estado_caja === 'ABIERTA_HOY') {
           setCajaYaAbierta(true)
+          setCajaPendiente(null)
+          setCajaCerradaHoy(null)
+          return
+        }
+
+        if (estadoCaja?.estado_caja === 'CERRADA_HOY') {
+          setCajaCerradaHoy(estadoCaja)
+          setCajaYaAbierta(false)
           setCajaPendiente(null)
           return
         }
@@ -56,6 +66,7 @@ const AperturaCaja = () => {
         // Si es SIN_CAJA_HOY:
         setCajaPendiente(null)
         setCajaYaAbierta(false)
+        setCajaCerradaHoy(null)
         const ultimoSaldo = await cajaService.obtenerUltimoSaldoCaja(token, sessionBranchId)
         setSaldoAnterior(ultimoSaldo || 0)
       } catch (err) {
@@ -183,6 +194,30 @@ const AperturaCaja = () => {
           </div>
           <CButton color="primary" size="lg" onClick={() => navigate('/caja/cajas')}>
             Ir a Gestión de Caja
+          </CButton>
+        </CCardBody>
+      </CardGenerico>
+    )
+  }
+
+  if (cajaCerradaHoy) {
+    return (
+      <CardGenerico className="border-secondary shadow-sm text-center p-5 mb-4">
+        <CCardBody>
+          <div className="mb-3 text-secondary">
+            <CIcon icon={cilLockLocked} size="3xl" />
+          </div>
+          <h3 className="text-danger fw-bold mb-2">Caja del Día Cerrada</h3>
+          <p className="text-muted fs-6 mx-auto mb-4" style={{ maxWidth: '600px' }}>
+            La caja de la sucursal <strong>{sucursal || 'actual'}</strong> ya fue cerrada el día de hoy
+            {cajaCerradaHoy.fecha_cierre
+              ? ` a las ${new Date(cajaCerradaHoy.fecha_cierre).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+              : ''}.
+            <br />
+            Por regla de negocio, <strong>solo se permite una apertura y cierre por día</strong> en cada sucursal.
+          </p>
+          <CButton color="primary" size="lg" className="fw-bold px-4 py-2 shadow-sm" onClick={() => navigate('/caja/cajas')}>
+            Ver Caja Cerrada (Modo Lectura)
           </CButton>
         </CCardBody>
       </CardGenerico>

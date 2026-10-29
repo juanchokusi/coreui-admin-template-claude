@@ -108,6 +108,21 @@ Este documento compila las directrices, restricciones lógicas y reglas financie
 - El `monto_total` (`monto + comision + otros_gastos`) de todas las remesas recibidas en estado distinto a `ANULADA` se suma automáticamente al indicador **Total Ingresos**, al **Saldo Físico Estimado** (`sp_obtener_resumen_caja_activa`), al selector de auditoría (`sp_listar_cajas_activas_sucursal`) y al cálculo del saldo teórico del sistema durante el **Arqueo Ciego de Cierre de Caja** (`sp_cerrar_caja`).
 - Las remesas anuladas se mantienen visibles con formato tachado y etiqueta `ANULADA` por trazabilidad (`RN-AUD-01`), sin sumar al totalizador ni a los ingresos de caja.
 
+### RN-CAJ-08: Consulta Histórica por Fecha, Resumen Mensual en COffcanvas y Sustento de Cierre (2026-10-28 20:22:00-05:00)
+- **Habilitación de Consulta Histórica por Cajero:** En `/caja/cajas`, tanto los cajeros como supervisores/administradores disponen de un selector de fecha y del botón **`Cajas del Mes`** (`COffcanvas`) en la barra de operaciones junto a `+ Nuevo Ingreso` y `- Nuevo Egreso`.
+- **Modo Solo Lectura en Cajas Cerradas y Fechas Pasadas:** Si el cajero ya cerró su turno del día actual o selecciona una fecha anterior, la pantalla carga la caja en modo lectura (actualizando las 4 tarjetas superiores, el Libro Diario de Movimientos y las Remesas Recibidas), deshabilitando `+ Nuevo Ingreso`, `- Nuevo Egreso`, `Cerrar Caja` y `Anular`, y manteniendo activos únicamente el Selector de Fechas y el botón del `COffcanvas`.
+- **Doble Saldo en 4ta Tarjeta para Cajas Cerradas:** Cuando la caja consultada está `CERRADA`, la cuarta tarjeta superior muestra simultáneamente el **Físico Contado (Final)** y el **Saldo del Sistema**, indicando visualmente el resultado del arqueo (`Cuadrado`, `Sobrante` o `Faltante`).
+- **Resumen Mensual Completo (`COffcanvas`):** Lista todos los días calendario del mes del selector de fechas (`01` al `28/29/30/31`). Los días sin turno muestran `saldo_inicial: S/ 0.00`, `saldo_final: S/ 0.00` y estado `SIN APERTURA`; el día actual con turno abierto muestra estado `ABIERTA` y su saldo en curso; los días cerrados muestran estado `CERRADA`, sus saldos y la miniatura del voucher de cierre.
+- **Carga de Voucher al Terminar el Cierre:** En el resumen posterior al cierre dentro de [`ModalCierreCaja.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/caja/ModalCierreCaja.jsx), el operador puede adjuntar una imagen o PDF de sustento (`sp_registrar_voucher_caja`), el cual queda vinculado a `vouchers.id_caja` con trazabilidad inmutable.
+
+### RN-CAJ-09: Bloqueo de Remesas por Caja Cerrada / Sin Apertura y Turno Único Diario (2026-10-28 21:41:00-05:00)
+- **Una Sola Apertura y Cierre por Día:** Cada sucursal permite únicamente una apertura y un cierre de caja por día calendario (`sp_aperturar_caja`). Una vez cerrada la caja del día (`CERRADA_HOY`), no se puede volver a abrir turno hasta el día siguiente.
+- **Bloqueo Transaccional de Remesas para Todos los Roles:** Cuando la caja de la sucursal está cerrada o aún no se ha aperturado hoy, queda estrictamente prohibido para todos los roles (`CAJERO`, `SUPERVISOR`, `ADMIN`):
+  1. **Registrar** nuevas remesas simples o fraccionadas (`sp_guardar_remesa`, `sp_registrar_remesa_fraccionada`).
+  2. **Editar** o **Anular** remesas (`sp_actualizar_remesa`, `sp_anular_remesa`).
+  3. **Pagar / Entregar** remesas o fracciones en **TODAS las formas de pago**: Efectivo, Desde Asociado y Desde Agente (`sp_pagar_remesa_efectivo`, `sp_pagar_fraccion_remesa_efectivo`, `sp_pagar_remesa_asociado`, `sp_pagar_remesa_asociado_fraccion`, `sp_pagar_remesa_agente`, `sp_pagar_remesa_agente_fraccion`).
+- **Excepción de Consulta y Documentos:** Aun con la caja cerrada, permanecen habilitadas las opciones de **Imprimir Ticket** y **Subir / Ver Voucher**.
+
 ---
 
 ## 5. Ciclo de Vida de Remesas

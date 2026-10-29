@@ -1,16 +1,17 @@
 # Módulo: Control de Caja Diaria, Arqueos y Cierre de Turno
 
-**Última actualización:** 2026-10-28 17:05:00-05:00  
-**Estado:** Operativo (Apertura, Movimientos, Remesas Recibidas en Paralelo, Arqueo Ciego y Cierre de Turno con soporte completo Dark Mode)  
+**Última actualización:** 2026-10-28 21:41:00-05:00  
+**Estado:** Operativo (Apertura Única por Día, Movimientos, Remesas Recibidas en Paralelo, Arqueo Ciego, Voucher de Cierre, Consulta Histórica por Fecha, Resumen Mensual en COffcanvas y Bloqueo de Remesas por Caja Cerrada/Sin Apertura)  
 **Ruta Frontend:** `/caja/apertura`, `/caja/cajas`  
 **Vistas y Componentes:** 
-- [`AperturaCaja.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/caja/AperturaCaja.jsx)
-- [`GestionCaja.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/caja/GestionCaja.jsx)
-- [`ModalCierreCaja.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/caja/ModalCierreCaja.jsx)
-- [`PanelMovimientosCaja.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/caja/PanelMovimientosCaja.jsx) (Offcanvas lateral estandarizado con `CardGenerico` y `SelectGenerico`)  
-**Servicio Principal:** [`src/services/cajaService.js`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/services/cajaService.js)  
-**Tablas BD:** `cajas`, `movimientos_caja`, `arqueo_caja`, `detalle_arqueo`, `conceptos`  
-**Archivo SQL Modular:** [`crud_caja.sql`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/database/crud_caja.sql)
+- [`AperturaCaja.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/caja/AperturaCaja.jsx)
+- [`GestionCaja.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/caja/GestionCaja.jsx)
+- [`ModalCierreCaja.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/caja/ModalCierreCaja.jsx)
+- [`PanelMovimientosCaja.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/caja/PanelMovimientosCaja.jsx) (Offcanvas lateral estandarizado con `CardGenerico` y `SelectGenerico`)
+- [`PanelHistorialCajasMes.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/caja/PanelHistorialCajasMes.jsx) (Offcanvas de resumen mensual de cajas del día 01 al último día del mes con miniatura de voucher)  
+**Servicio Principal:** [`src/services/cajaService.js`](file:///d:/Proys/coreui-admin-template-antigravity/src/services/cajaService.js)  
+**Tablas BD:** `cajas`, `movimientos_caja`, `arqueo_caja`, `detalle_arqueo`, `conceptos`, `vouchers`  
+**Archivo SQL Modular:** [`crud_caja.sql`](file:///d:/Proys/coreui-admin-template-antigravity/src/database/crud_caja.sql)
 
 ---
 
@@ -201,4 +202,52 @@ Para brindar visibilidad completa del flujo de efectivo en ventanilla, [`Gestion
    - El monto total (`monto + comision + otros_gastos`) de las remesas recibidas no anuladas del turno se suma automáticamente al indicador **Total Ingresos**, al **Saldo Físico Estimado** (`saldo_actual`), al selector de auditoría de sucursal y al cálculo de `v_saldo_sistema` en el **Arqueo Ciego de Cierre de Caja** (`sp_cerrar_caja`).
 5. **Distribución Visual Simétrica:**
    - Los botones **`Nuevo Ingreso`**, **`Nuevo Egreso`** y **`Cerrar Caja`** se ubican en una barra superior general encima de ambas tablas para que las cabeceras de **Libro Diario de Movimientos** y **Remesas Recibidas en el Día** queden alineadas a la misma altura, incluyendo en la segunda tabla un badge con el conteo y el **Total Recibido** calculado en centavos enteros (`RN-FIN-01`).
+
+---
+
+## 12. Resumen Mensual de Cajas (`COffcanvas`), Selector de Fechas y Sustento de Cierre (2026-10-28 20:22:00-05:00)
+
+### 12.1. Objetivo y Alcance
+Permitir a cualquier operador (incluido el rol `CAJERO`, además de `SUPERVISOR` y `ADMIN`) consultar cajas históricas por fecha dentro de su sucursal activa, adjuntar el voucher/sustento al finalizar el cierre de turno y desplegar un panel lateral (`COffcanvas`) con el resumen calendario completo del mes.
+
+### 12.2. Reglas de Negocio Acordadas
+1. **Carga de Sustento/Miniatura al Terminar el Cierre (`ModalCierreCaja.jsx` y `sp_registrar_voucher_caja`):**
+   - Al concluir el arqueo ciego y sellar el cierre de la caja (Paso 2 del modal), se habilita el componente [`VoucherUpload.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/components/VoucherUpload.jsx) para adjuntar una imagen o PDF como sustento del cierre.
+   - Se incorporó la columna `id_caja BIGINT REFERENCES cajas(id_caja)` en la tabla `vouchers` y se liberó la restricción `NOT NULL` sobre `id_remesa` (`ALTER TABLE vouchers ALTER COLUMN id_remesa DROP NOT NULL;`) para permitir vouchers exclusivos de cierre de caja. El procedimiento `sp_registrar_voucher_caja` anula lógicamente cualquier voucher previo de esa caja (`estado = 'ANULADO'`) e inserta el nuevo archivo en estado `'ACTIVO'`.
+2. **Sidebar `COffcanvas` de Resumen Mensual ([`PanelHistorialCajasMes.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/caja/PanelHistorialCajasMes.jsx) y `sp_listar_resumen_cajas_mes`):**
+   - Se invoca mediante el botón **`Cajas del Mes`** ubicado en la barra de **Operaciones de Caja**, junto al selector de fechas y los botones `+ Nuevo Ingreso` y `- Nuevo Egreso`.
+   - Toma automáticamente el **Mes y Año** de la fecha elegida en el selector de fechas de la pantalla principal.
+   - Genera todos los días calendario del mes (del día `01` al `28/29/30/31`) mostrando las columnas `Fecha`, `Saldo Inicial`, `Saldo Final`, `Estado` y `Miniatura`:
+     - **Días sin movimiento:** `saldo_inicial: S/ 0.00`, `saldo_final: S/ 0.00`, estado `SIN APERTURA` y miniatura `-`.
+     - **Días con caja `CERRADA`:** `saldo_inicial` de apertura, `saldo_final` contado al cierre, estado `CERRADA` y miniatura interactiva ([`RenderCeldaMedia`](file:///d:/Proys/coreui-admin-template-antigravity/src/components/common/DataTableGenerico.jsx#L371-L400)) que abre el visor modal de imagen/PDF.
+     - **Día actual con caja `ABIERTA`:** `saldo_inicial` de apertura, `saldo_final` con el saldo actual en curso calculado en tiempo real y estado `ABIERTA`.
+   - Las filas de la tabla del `COffcanvas` son netamente informativas y no redirigen ni cambian la vista principal al hacer clic.
+3. **Selector de Fechas y Modo Solo Lectura en [`GestionCaja.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/caja/GestionCaja.jsx):**
+   - **Habilitación para Cajeros:** El selector de fechas y el botón del `COffcanvas` están disponibles para el propio cajero en su sucursal activa.
+   - **Visualización Post-Cierre en el Día Actual:** Si el cajero ya cerró su caja de hoy, `sp_obtener_resumen_caja_activa` retorna por defecto su última caja cerrada del día en **Modo Solo Lectura**, manteniendo visibles sus saldos, movimientos, remesas recibidas y los controles de fecha y `COffcanvas`.
+   - **Actualización Integral al Cambiar Fecha:** Al elegir una fecha pasada, se actualizan las 4 tarjetas superiores de saldos, la tabla de **Libro Diario de Movimientos** y la tabla de **Remesas Recibidas en el Día** de esa caja histórica.
+   - **4ta Tarjeta Superior Dual en Cajas Cerradas:** Cuando la caja consultada está `CERRADA`, la 4ta tarjeta muestra simultáneamente el **Físico Contado (Final)** y el **Saldo del Sistema**, junto con el indicador de arqueo (`✓ Cuadrado`, `▲ Sobrante` o `▼ Faltante`).
+   - **Bloqueo Estricto de Operaciones en Modo Lectura:** En cajas cerradas o fechas pasadas, los botones `+ Nuevo Ingreso`, `- Nuevo Egreso`, `Cerrar Caja` y `Anular` quedan deshabilitados, permaneciendo activos únicamente el **Selector de Fechas** y el **Botón `Cajas del Mes` (`COffcanvas`)**.
+
+---
+
+## 13. Bloqueo de Registro, Edición, Anulación y Pago de Remesas por Caja Cerrada / Sin Apertura (1 Turno por Día) (2026-10-28 21:41:00-05:00)
+
+### 13.1. Objetivo y Alcance
+Garantizar que en cada sucursal exista **una sola apertura y cierre de caja por día**, y que las operaciones de **Recepción de Remesas** (`/remesas/recepcion`) y **Entrega de Remesas** (`/remesas/entrega`) queden bloqueadas para **todos los roles** (`CAJERO`, `SUPERVISOR`, `ADMIN`) cuando la caja de la sucursal esté cerrada o aún no se haya aperturado hoy.
+
+### 13.2. Reglas de Negocio Acordadas
+1. **Una Sola Apertura y Cierre por Día (`sp_aperturar_caja` y `fn_verificar_estado_caja`):**
+   - Una vez cerrada la caja del día en una sucursal (`estado = 'CERRADA'` y `fecha_apertura::date = CURRENT_DATE`), el sistema impide aperturar un nuevo turno hasta el día siguiente.
+   - `fn_verificar_estado_caja` retorna explícitamente `estado_caja = 'CERRADA_HOY'` cuando la caja del día ya fue cerrada, y [`AperturaCaja.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/caja/AperturaCaja.jsx) muestra una tarjeta informativa con acceso directo a `/caja/cajas` en modo lectura.
+2. **Obligatoriedad de Caja `ABIERTA` Hoy para Remesas (Todos los Roles):**
+   - **Registro (`sp_guardar_remesa` y `sp_registrar_remesa_fraccionada`):** Exige que exista una caja `ABIERTA` hoy en `p_id_sucursal_origen`.
+   - **Edición y Anulación (`sp_actualizar_remesa` y `sp_anular_remesa`):** Exige que exista una caja `ABIERTA` hoy en la sucursal de origen de la remesa para evitar que se altere el cuadre de una caja ya cerrada.
+   - **Pago / Entrega en TODAS las Formas de Pago (`sp_pagar_remesa_efectivo`, `sp_pagar_fraccion_remesa_efectivo`, `sp_pagar_remesa_asociado`, `sp_pagar_remesa_asociado_fraccion`, `sp_pagar_remesa_agente`, `sp_pagar_remesa_agente_fraccion`):** Exige que exista una caja `ABIERTA` hoy en la sucursal activa donde se procesa la entrega, tanto para *Efectivo* como para *Desde Asociado* y *Desde Agente*.
+3. **Acciones Siempre Habilitadas (`Imprimir Ticket` y `Subir/Ver Voucher`):**
+   - Aunque la caja se encuentre cerrada o sin abrir, el operador conserva habilitadas las opciones de **Imprimir Ticket** y **Subir / Visualizar Voucher** tanto en Recepción como en Entrega de Remesas.
+4. **Modo Solo Lectura Visual en [`ReceptorRemesas.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/remesas/ReceptorRemesas.jsx) y [`EntregaRemesas.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/remesas/EntregaRemesas.jsx):**
+   - Cuando la caja no está en estado `'ABIERTA_HOY'`, ambas vistas despliegan un banner superior informativo (`Caja Cerrada` o `Sin Caja Abierta Hoy`) y deshabilitan los botones **`Nuevo Giro`**, **`Editar`**, **`Anular`** y **`Entregar / Pagar`**.
+
+
 

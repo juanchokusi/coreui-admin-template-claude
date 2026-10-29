@@ -38,22 +38,38 @@ BEGIN
         v_sucursal := p_id_sucursal;
     END IF;
 
-    -- 2. Validar que no tenga ya una caja abierta en esta sucursal específica
+    -- 2. Validar que no exista ya una caja abierta en esta sucursal específica
     SELECT estado, fecha_apertura INTO v_estado_caja, v_fecha_caja 
     FROM cajas 
-    WHERE id_empleado = v_empleado 
-      AND id_sucursal = v_sucursal
+    WHERE id_sucursal = v_sucursal
       AND id_empresa = v_empresa
       AND estado = 'ABIERTA' 
-    ORDER BY fecha_apertura DESC
+    ORDER BY (id_empleado = v_empleado) DESC, fecha_apertura DESC
     LIMIT 1;
 
     IF FOUND THEN
         IF v_fecha_caja::date < CURRENT_DATE THEN
-            RETURN json_build_object('exito', false, 'mensaje', 'Tiene una caja abierta pendiente de cierre de una fecha anterior. Debe realizar el cierre antes de aperturar un nuevo turno.');
+            RETURN json_build_object('exito', false, 'mensaje', 'Existe una caja abierta pendiente de cierre de una fecha anterior en esta sucursal. Debe realizar el cierre antes de aperturar un nuevo turno.');
         ELSE
-            RETURN json_build_object('exito', false, 'mensaje', 'Ya tienes una caja abierta en esta sucursal hoy.');
+            RETURN json_build_object('exito', false, 'mensaje', 'Ya existe una caja abierta en esta sucursal hoy.');
         END IF;
+    END IF;
+
+    -- 2.1 Validar regla de 1 sola apertura/cierre por día en la sucursal (RN-CAJA-13)
+    SELECT estado, fecha_apertura INTO v_estado_caja, v_fecha_caja
+    FROM cajas
+    WHERE id_sucursal = v_sucursal
+      AND id_empresa = v_empresa
+      AND estado = 'CERRADA'
+      AND fecha_apertura::date = CURRENT_DATE
+    ORDER BY fecha_cierre DESC NULLS LAST, fecha_apertura DESC
+    LIMIT 1;
+
+    IF FOUND THEN
+        RETURN json_build_object(
+            'exito', false,
+            'mensaje', 'La caja de esta sucursal ya fue cerrada el día de hoy. Solo se permite una apertura y cierre por día.'
+        );
     END IF;
 
     -- 2.5 Validar Código de Supervisor si hay descuadre
@@ -158,15 +174,32 @@ $function$ LANGUAGE plpgsql SECURITY DEFINER;
 GRANT EXECUTE ON FUNCTION fn_obtener_ultimo_saldo_caja(UUID, BIGINT) TO anon, authenticated;
 
 -- ============================================================================
--- sp_obtener_resumen_caja_activa (Fuente: funciones_remesas.sql)
+-- Asegurar columna 'id_caja' en vouchers y permitir id_remesa nulo para cierres de caja
 -- ============================================================================
+DO $$ 
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns 
+        WHERE table_name = 'vouchers' AND column_name = 'id_caja'
+    ) THEN
+        ALTER TABLE vouchers ADD COLUMN id_caja BIGINT REFERENCES cajas(id_caja);
+    END IF;
+
+    -- Permitir que id_remesa sea NULL cuando el voucher pertenece a un cierre de caja (id_caja)
+    ALTER TABLE vouchers ALTER COLUMN id_remesa DROP NOT NULL;
+END $$;
+
 -- ============================================================================
 -- sp_obtener_resumen_caja_activa
 -- ============================================================================
+DROP FUNCTION IF EXISTS sp_obtener_resumen_caja_activa(UUID, BIGINT, BIGINT);
+DROP FUNCTION IF EXISTS sp_obtener_resumen_caja_activa(UUID, BIGINT, BIGINT, DATE);
+
 CREATE OR REPLACE FUNCTION sp_obtener_resumen_caja_activa(
     p_token UUID,
     p_id_caja BIGINT DEFAULT NULL,
-    p_id_sucursal BIGINT DEFAULT NULL
+    p_id_sucursal BIGINT DEFAULT NULL,
+    p_fecha DATE DEFAULT NULL
 )
 RETURNS JSON AS $function$
 DECLARE
@@ -174,6 +207,7 @@ DECLARE
     v_sucursal BIGINT;
     v_empresa BIGINT;
     v_rol rol_empleado;
+    v_empleado_objetivo BIGINT;
     v_caja RECORD;
     v_nombre_cajero VARCHAR;
     v_nombre_sucursal VARCHAR;
@@ -181,6 +215,10 @@ DECLARE
     v_ingresos_remesas NUMERIC(12,2) := 0;
     v_ingresos NUMERIC(12,2) := 0;
     v_egresos NUMERIC(12,2) := 0;
+    v_saldo_sistema NUMERIC(12,2) := 0;
+    v_diferencia NUMERIC(12,2) := 0;
+    v_tipo_diferencia VARCHAR := NULL;
+    v_voucher_url VARCHAR := NULL;
 BEGIN
     SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal FROM fn_validar_token(p_token) f;
     SELECT e.id_empresa, e.rol INTO v_empresa, v_rol FROM empleados e WHERE e.id_empleado = v_empleado;
@@ -188,6 +226,8 @@ BEGIN
     IF p_id_sucursal IS NOT NULL THEN
         v_sucursal := p_id_sucursal;
     END IF;
+
+    v_empleado_objetivo := v_empleado;
 
     IF p_id_caja IS NOT NULL THEN
         -- Si viene un id_caja específico (ej. auditoría por Admin/Supervisor o cierre de turno puntual)
@@ -202,8 +242,32 @@ BEGIN
             WHERE id_caja = p_id_caja AND id_empleado = v_empleado AND id_empresa = v_empresa
             LIMIT 1;
         END IF;
+
+        -- Si además se especificó una fecha distinta a la de esa caja, buscar la caja de ese mismo cajero en esa fecha
+        IF v_caja.id_caja IS NOT NULL AND p_fecha IS NOT NULL AND v_caja.fecha_apertura::date != p_fecha THEN
+            v_empleado_objetivo := v_caja.id_empleado;
+            v_caja := NULL;
+            SELECT * INTO v_caja
+            FROM cajas
+            WHERE id_empleado = v_empleado_objetivo
+              AND id_sucursal = v_sucursal
+              AND id_empresa = v_empresa
+              AND fecha_apertura::date = p_fecha
+            ORDER BY (estado = 'ABIERTA') DESC, fecha_apertura DESC
+            LIMIT 1;
+        END IF;
+    ELSIF p_fecha IS NOT NULL AND p_fecha != CURRENT_DATE THEN
+        -- Consulta histórica por fecha específica
+        SELECT * INTO v_caja 
+        FROM cajas 
+        WHERE id_empleado = v_empleado 
+          AND id_sucursal = v_sucursal 
+          AND id_empresa = v_empresa 
+          AND fecha_apertura::date = p_fecha
+        ORDER BY (estado = 'ABIERTA') DESC, fecha_apertura DESC 
+        LIMIT 1;
     ELSE
-        -- Buscar la caja abierta del empleado en la sucursal activa
+        -- 1. Buscar primero cualquier caja ABIERTA del empleado en la sucursal activa (incluye pendientes de días previos)
         SELECT * INTO v_caja 
         FROM cajas 
         WHERE id_empleado = v_empleado 
@@ -212,10 +276,22 @@ BEGIN
           AND estado = 'ABIERTA' 
         ORDER BY fecha_apertura DESC 
         LIMIT 1;
+
+        -- 2. Si no tiene caja ABIERTA, devolver su última caja CERRADA de hoy en modo lectura (punto 4.1)
+        IF NOT FOUND OR v_caja.id_caja IS NULL THEN
+            SELECT * INTO v_caja 
+            FROM cajas 
+            WHERE id_empleado = v_empleado 
+              AND id_sucursal = v_sucursal 
+              AND id_empresa = v_empresa 
+              AND fecha_apertura::date = COALESCE(p_fecha, CURRENT_DATE)
+            ORDER BY fecha_apertura DESC 
+            LIMIT 1;
+        END IF;
     END IF;
 
-    IF NOT FOUND OR v_caja.id_caja IS NULL THEN
-        RETURN json_build_object('exito', false, 'mensaje', 'No hay caja abierta en esta sucursal.');
+    IF v_caja.id_caja IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'No hay caja abierta ni cerrada en la fecha consultada para esta sucursal.');
     END IF;
 
     -- Obtener nombre del cajero titular y nombre de la sucursal
@@ -246,6 +322,24 @@ BEGIN
     FROM movimientos_caja
     WHERE id_caja = v_caja.id_caja AND medio = 'EFECTIVO' AND estado = 'ACTIVO';
 
+    v_saldo_sistema := v_caja.saldo_inicial_efectivo + v_ingresos - v_egresos;
+
+    IF v_caja.estado = 'CERRADA' THEN
+        v_diferencia := COALESCE(v_caja.saldo_final_efectivo, 0) - v_saldo_sistema;
+        v_tipo_diferencia := CASE 
+            WHEN v_diferencia = 0 THEN 'CUADRADO'
+            WHEN v_diferencia > 0 THEN 'SOBRANTE'
+            ELSE 'FALTANTE'
+        END;
+    END IF;
+
+    SELECT v.imagen_url INTO v_voucher_url
+    FROM vouchers v
+    WHERE v.id_caja = v_caja.id_caja
+      AND v.estado = 'ACTIVO'
+    ORDER BY v.created_at DESC
+    LIMIT 1;
+
     RETURN json_build_object(
         'exito', true,
         'id_caja', v_caja.id_caja,
@@ -255,6 +349,7 @@ BEGIN
         'nombre_cajero', v_nombre_cajero,
         'es_mi_caja', (v_caja.id_empleado = v_empleado),
         'fecha_apertura', v_caja.fecha_apertura,
+        'fecha_cierre', v_caja.fecha_cierre,
         'es_caja_hoy', (v_caja.fecha_apertura::date = CURRENT_DATE),
         'estado', v_caja.estado,
         'saldo_inicial', v_caja.saldo_inicial_efectivo,
@@ -262,12 +357,17 @@ BEGIN
         'ingresos_remesas', v_ingresos_remesas,
         'ingresos', v_ingresos,
         'egresos', v_egresos,
-        'saldo_actual', (v_caja.saldo_inicial_efectivo + v_ingresos - v_egresos)
+        'saldo_sistema', v_saldo_sistema,
+        'saldo_actual', v_saldo_sistema,
+        'saldo_final', v_caja.saldo_final_efectivo,
+        'diferencia', v_diferencia,
+        'tipo_diferencia', v_tipo_diferencia,
+        'voucher_url', v_voucher_url
     );
 END;
 $function$ LANGUAGE plpgsql SECURITY DEFINER;
 
-GRANT EXECUTE ON FUNCTION sp_obtener_resumen_caja_activa(UUID, BIGINT, BIGINT) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION sp_obtener_resumen_caja_activa(UUID, BIGINT, BIGINT, DATE) TO anon, authenticated;
 
 -- ============================================================================
 -- sp_registrar_movimiento_caja (Fuente: funciones_remesas.sql)
@@ -794,12 +894,13 @@ CREATE OR REPLACE FUNCTION fn_verificar_estado_caja(
 )
 RETURNS JSON AS $$
 DECLARE
-    v_empleado    BIGINT;
-    v_empresa     BIGINT;
-    v_sucursal    BIGINT;
-    v_rol         rol_empleado;
-    v_caja_previa RECORD;
-    v_caja_hoy    RECORD;
+    v_empleado         BIGINT;
+    v_empresa          BIGINT;
+    v_sucursal         BIGINT;
+    v_rol              rol_empleado;
+    v_caja_previa      RECORD;
+    v_caja_hoy         RECORD;
+    v_caja_cerrada_hoy RECORD;
 BEGIN
     -- Validar sesión y obtener contexto
     SELECT s.id_empleado, s.id_empresa, COALESCE(p_id_sucursal, s.id_sucursal), e.rol
@@ -816,7 +917,7 @@ BEGIN
         );
     END IF;
 
-    -- Si es ADMIN sin sucursal seleccionada aún (nivel 0), no restringe
+    -- Si es ADMIN sin sucursal seleccionada aún (nivel 0), no restringe el login global
     IF v_rol = 'ADMIN' AND (v_sucursal IS NULL OR v_sucursal = 0) THEN
         RETURN json_build_object(
             'exito', true,
@@ -825,15 +926,14 @@ BEGIN
         );
     END IF;
 
-    -- 1. Verificar si hay alguna caja abierta de fechas anteriores en ESTA sucursal
+    -- 1. Verificar si hay alguna caja abierta de fechas anteriores en ESTA sucursal (aplica a todos los roles)
     SELECT * INTO v_caja_previa
     FROM cajas
-    WHERE id_empleado = v_empleado
-      AND id_empresa = v_empresa
-      AND (v_sucursal IS NULL OR id_sucursal = v_sucursal)
+    WHERE id_empresa = v_empresa
+      AND id_sucursal = v_sucursal
       AND estado = 'ABIERTA'
       AND fecha_apertura::date < CURRENT_DATE
-    ORDER BY fecha_apertura DESC
+    ORDER BY (id_empleado = v_empleado) DESC, fecha_apertura DESC
     LIMIT 1;
 
     IF v_caja_previa.id_caja IS NOT NULL THEN
@@ -843,19 +943,18 @@ BEGIN
             'id_caja', v_caja_previa.id_caja,
             'fecha_apertura', v_caja_previa.fecha_apertura,
             'id_sucursal', v_caja_previa.id_sucursal,
-            'mensaje', 'Tiene una caja pendiente de cierre del día anterior en esta sucursal. Debe realizar el arqueo y cierre antes de continuar.'
+            'mensaje', 'Existe una caja pendiente de cierre del día anterior en esta sucursal. Debe realizar el arqueo y cierre antes de continuar.'
         );
     END IF;
 
-    -- 2. Verificar si ya tiene caja abierta HOY en la sucursal activa
+    -- 2. Verificar si existe una caja ABIERTA HOY en la sucursal activa (aplica a todos los roles)
     SELECT * INTO v_caja_hoy
     FROM cajas
-    WHERE id_empleado = v_empleado
-      AND id_empresa = v_empresa
-      AND (v_sucursal IS NULL OR id_sucursal = v_sucursal)
+    WHERE id_empresa = v_empresa
+      AND id_sucursal = v_sucursal
       AND estado = 'ABIERTA'
       AND fecha_apertura::date = CURRENT_DATE
-    ORDER BY fecha_apertura DESC
+    ORDER BY (id_empleado = v_empleado) DESC, fecha_apertura DESC
     LIMIT 1;
 
     IF v_caja_hoy.id_caja IS NOT NULL THEN
@@ -869,12 +968,34 @@ BEGIN
         );
     END IF;
 
-    -- 3. No tiene caja abierta hoy: debe aperturar turno
+    -- 3. Verificar si la caja de HOY en esta sucursal ya fue CERRADA (1 sola apertura/cierre por día)
+    SELECT * INTO v_caja_cerrada_hoy
+    FROM cajas
+    WHERE id_empresa = v_empresa
+      AND id_sucursal = v_sucursal
+      AND estado = 'CERRADA'
+      AND fecha_apertura::date = CURRENT_DATE
+    ORDER BY (id_empleado = v_empleado) DESC, fecha_cierre DESC NULLS LAST, fecha_apertura DESC
+    LIMIT 1;
+
+    IF v_caja_cerrada_hoy.id_caja IS NOT NULL THEN
+        RETURN json_build_object(
+            'exito', true,
+            'estado_caja', 'CERRADA_HOY',
+            'id_caja', v_caja_cerrada_hoy.id_caja,
+            'fecha_apertura', v_caja_cerrada_hoy.fecha_apertura,
+            'fecha_cierre', v_caja_cerrada_hoy.fecha_cierre,
+            'id_sucursal', v_caja_cerrada_hoy.id_sucursal,
+            'mensaje', 'La caja de esta sucursal ya fue cerrada el día de hoy. No se permite registrar, editar, anular ni pagar remesas.'
+        );
+    END IF;
+
+    -- 4. No tiene caja abierta ni cerrada hoy: debe aperturar turno
     RETURN json_build_object(
         'exito', true,
         'estado_caja', 'SIN_CAJA_HOY',
         'id_sucursal', v_sucursal,
-        'mensaje', 'No cuenta con una caja abierta para su jornada de hoy en esta sucursal. Debe realizar la apertura de turno.'
+        'mensaje', 'No existe una caja abierta para la jornada de hoy en esta sucursal. Debe realizar la apertura de turno antes de operar.'
     );
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
@@ -1661,3 +1782,187 @@ END;
 $function$ LANGUAGE plpgsql SECURITY DEFINER;
 
 GRANT EXECUTE ON FUNCTION sp_registrar_traslado_efectivo_agente(UUID, BIGINT, BIGINT, NUMERIC, TEXT, BIGINT, BIGINT) TO anon, authenticated;
+
+-- ============================================================================
+-- sp_registrar_voucher_caja (Sustento / Miniatura de Cierre de Caja)
+-- ============================================================================
+DROP FUNCTION IF EXISTS sp_registrar_voucher_caja(UUID, BIGINT, VARCHAR);
+
+CREATE OR REPLACE FUNCTION sp_registrar_voucher_caja(
+    p_token UUID,
+    p_id_caja BIGINT,
+    p_imagen_url VARCHAR
+) RETURNS JSON AS $function$
+DECLARE
+    v_empleado BIGINT;
+    v_empresa BIGINT;
+    v_caja RECORD;
+BEGIN
+    SELECT f.id_empleado, f.id_empresa INTO v_empleado, v_empresa
+    FROM fn_validar_token(p_token) f;
+
+    IF v_empleado IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Sesión no válida o expirada.');
+    END IF;
+
+    IF v_empresa IS NULL THEN
+        SELECT e.id_empresa INTO v_empresa FROM empleados e WHERE e.id_empleado = v_empleado;
+    END IF;
+
+    SELECT * INTO v_caja
+    FROM cajas c
+    WHERE c.id_caja = p_id_caja AND c.id_empresa = v_empresa
+    LIMIT 1;
+
+    IF NOT FOUND OR v_caja.id_caja IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'La caja especificada no existe o no pertenece a tu empresa.');
+    END IF;
+
+    -- Marcar vouchers anteriores de esta misma caja como ANULADO (inmutabilidad RN-AUD-01)
+    UPDATE vouchers
+    SET estado = 'ANULADO',
+        updated_by = v_empleado,
+        updated_at = now()
+    WHERE id_caja = p_id_caja
+      AND estado = 'ACTIVO';
+
+    -- Insertar el nuevo voucher activo
+    INSERT INTO vouchers (
+        id_caja,
+        imagen_url,
+        created_by,
+        updated_by,
+        estado
+    ) VALUES (
+        p_id_caja,
+        p_imagen_url,
+        v_empleado,
+        v_empleado,
+        'ACTIVO'
+    );
+
+    RETURN json_build_object(
+        'exito', true,
+        'mensaje', 'Voucher de caja registrado exitosamente.',
+        'id_caja', p_id_caja,
+        'voucher_url', p_imagen_url
+    );
+EXCEPTION WHEN OTHERS THEN
+    RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION sp_registrar_voucher_caja(UUID, BIGINT, VARCHAR) TO anon, authenticated;
+
+-- ============================================================================
+-- sp_listar_resumen_cajas_mes (Lista del primer al último día del mes para COffcanvas)
+-- ============================================================================
+DROP FUNCTION IF EXISTS sp_listar_resumen_cajas_mes(UUID, DATE, BIGINT, BIGINT);
+
+CREATE OR REPLACE FUNCTION sp_listar_resumen_cajas_mes(
+    p_token UUID,
+    p_fecha DATE DEFAULT NULL,
+    p_id_sucursal BIGINT DEFAULT NULL,
+    p_id_caja_referencia BIGINT DEFAULT NULL
+)
+RETURNS TABLE (
+    fecha DATE,
+    id_caja BIGINT,
+    saldo_inicial NUMERIC(12,2),
+    saldo_final NUMERIC(12,2),
+    estado VARCHAR,
+    voucher_url VARCHAR
+) AS $function$
+DECLARE
+    v_empleado BIGINT;
+    v_sucursal BIGINT;
+    v_empresa BIGINT;
+    v_rol rol_empleado;
+    v_empleado_objetivo BIGINT;
+    v_fecha_ref DATE;
+    v_inicio_mes DATE;
+    v_fin_mes DATE;
+BEGIN
+    SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal FROM fn_validar_token(p_token) f;
+    IF v_empleado IS NULL THEN
+        RETURN;
+    END IF;
+
+    SELECT e.id_empresa, e.rol INTO v_empresa, v_rol FROM empleados e WHERE e.id_empleado = v_empleado;
+
+    IF p_id_sucursal IS NOT NULL THEN
+        v_sucursal := p_id_sucursal;
+    END IF;
+
+    v_empleado_objetivo := v_empleado;
+
+    -- Si un Admin o Supervisor está auditando la caja de otro cajero, mostrar el resumen mensual de ese cajero
+    IF p_id_caja_referencia IS NOT NULL AND v_rol IN ('ADMIN', 'SUPERVISOR') THEN
+        SELECT c.id_empleado INTO v_empleado_objetivo
+        FROM cajas c
+        WHERE c.id_caja = p_id_caja_referencia AND c.id_empresa = v_empresa
+        LIMIT 1;
+        v_empleado_objetivo := COALESCE(v_empleado_objetivo, v_empleado);
+    END IF;
+
+    v_fecha_ref := COALESCE(p_fecha, CURRENT_DATE);
+    v_inicio_mes := date_trunc('month', v_fecha_ref)::date;
+    v_fin_mes := (date_trunc('month', v_fecha_ref) + interval '1 month - 1 day')::date;
+
+    RETURN QUERY
+    SELECT 
+        d.dia::DATE AS fecha,
+        c_dia.id_caja,
+        COALESCE(c_dia.saldo_inicial_efectivo, 0.00)::NUMERIC(12,2) AS saldo_inicial,
+        CASE
+            WHEN c_dia.id_caja IS NULL THEN 0.00::NUMERIC(12,2)
+            WHEN c_dia.estado = 'CERRADA' THEN COALESCE(c_dia.saldo_final_efectivo, 0.00)::NUMERIC(12,2)
+            ELSE (
+                COALESCE(c_dia.saldo_inicial_efectivo, 0.00) +
+                COALESCE((
+                    SELECT SUM(m.monto_ingreso)
+                    FROM movimientos_caja m
+                    WHERE m.id_caja = c_dia.id_caja AND m.medio = 'EFECTIVO' AND m.estado = 'ACTIVO'
+                ), 0.00) +
+                COALESCE((
+                    SELECT SUM(COALESCE(r.monto, 0) + COALESCE(r.comision, 0) + COALESCE(r.otros_gastos, 0))
+                    FROM remesas r
+                    WHERE r.id_empresa = c_dia.id_empresa
+                      AND r.id_sucursal_origen = c_dia.id_sucursal
+                      AND r.creado_por = c_dia.id_empleado
+                      AND r.fecha_creacion::date = c_dia.fecha_apertura::date
+                      AND r.estado != 'ANULADA'
+                ), 0.00) -
+                COALESCE((
+                    SELECT SUM(m.monto_salida)
+                    FROM movimientos_caja m
+                    WHERE m.id_caja = c_dia.id_caja AND m.medio = 'EFECTIVO' AND m.estado = 'ACTIVO'
+                ), 0.00)
+            )::NUMERIC(12,2)
+        END AS saldo_final,
+        COALESCE(c_dia.estado::VARCHAR, 'SIN APERTURA')::VARCHAR AS estado,
+        (
+            SELECT v.imagen_url::VARCHAR
+            FROM vouchers v
+            WHERE v.id_caja = c_dia.id_caja
+              AND v.estado = 'ACTIVO'
+            ORDER BY v.created_at DESC
+            LIMIT 1
+        ) AS voucher_url
+    FROM generate_series(v_inicio_mes, v_fin_mes, '1 day'::interval) AS d(dia)
+    LEFT JOIN LATERAL (
+        SELECT c.*
+        FROM cajas c
+        WHERE c.id_empresa = v_empresa
+          AND c.id_sucursal = v_sucursal
+          AND c.id_empleado = v_empleado_objetivo
+          AND c.fecha_apertura::date = d.dia::date
+        ORDER BY (c.estado = 'ABIERTA') DESC, c.fecha_apertura DESC
+        LIMIT 1
+    ) c_dia ON TRUE
+    ORDER BY d.dia ASC;
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION sp_listar_resumen_cajas_mes(UUID, DATE, BIGINT, BIGINT) TO anon, authenticated;
+

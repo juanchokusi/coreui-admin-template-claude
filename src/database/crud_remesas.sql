@@ -45,6 +45,27 @@ BEGIN
     SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
     SELECT e.id_empresa INTO v_empresa FROM empleados e WHERE e.id_empleado = v_empleado;
 
+    -- Validamos que la caja de la sucursal origen se encuentre ABIERTA hoy (RN-CAJA-13)
+    IF NOT EXISTS (
+        SELECT 1 FROM cajas c
+        WHERE c.id_empresa = v_empresa
+          AND c.id_sucursal = p_id_sucursal_origen
+          AND c.estado = 'ABIERTA'
+          AND c.fecha_apertura::date = CURRENT_DATE
+    ) THEN
+        IF EXISTS (
+            SELECT 1 FROM cajas c
+            WHERE c.id_empresa = v_empresa
+              AND c.id_sucursal = p_id_sucursal_origen
+              AND c.estado = 'CERRADA'
+              AND c.fecha_apertura::date = CURRENT_DATE
+        ) THEN
+            RAISE EXCEPTION 'Operación rechazada: La caja de esta sucursal ya fue cerrada el día de hoy. No se permite registrar remesas.';
+        ELSE
+            RAISE EXCEPTION 'Operación rechazada: No existe una caja abierta hoy en esta sucursal. Debe aperturar turno antes de registrar remesas.';
+        END IF;
+    END IF;
+
     -- Validamos bloqueo local de clientes en esta empresa (RN-NAT-02)
     IF EXISTS (
         SELECT 1 FROM empresa_cliente ec
@@ -85,10 +106,13 @@ $function$ LANGUAGE plpgsql SECURITY DEFINER;
 -- sp_registrar_remesa_fraccionada (Fuente más reciente: src\database\crud_remesas.sql)
 -- ============================================================================
 -- Registrar remesa con fracciones
+DROP FUNCTION IF EXISTS sp_registrar_remesa_fraccionada(UUID, BIGINT, BIGINT, BIGINT, NUMERIC, NUMERIC, VARCHAR, VARCHAR, VARCHAR, BIGINT, BIGINT, JSONB);
+DROP FUNCTION IF EXISTS sp_registrar_remesa_fraccionada(UUID, BIGINT, BIGINT, BIGINT, BIGINT, NUMERIC, NUMERIC, VARCHAR, VARCHAR, VARCHAR, BIGINT, BIGINT, NUMERIC, VARCHAR, NUMERIC, JSONB);
+
 CREATE OR REPLACE FUNCTION sp_registrar_remesa_fraccionada(
     p_token UUID,
     p_id_remitente BIGINT,
-    -- p_id_beneficiario BIGINT,
+    p_id_beneficiario BIGINT,
     p_id_sucursal_origen BIGINT,
     p_id_sucursal_destino BIGINT,
     p_monto NUMERIC,
@@ -98,9 +122,10 @@ CREATE OR REPLACE FUNCTION sp_registrar_remesa_fraccionada(
     p_observacion VARCHAR,
     p_id_cuenta_cliente BIGINT,
     p_id_billetera_digital BIGINT,
-
-    p_fracciones JSONB -- Array de objetos: [{"numero_parte": 1, "monto": 2000}]
-
+    p_otros_gastos NUMERIC DEFAULT 0,
+    p_moneda_pago VARCHAR DEFAULT 'PEN',
+    p_tipo_cambio NUMERIC DEFAULT 0.00,
+    p_fracciones JSONB DEFAULT '[]'::jsonb -- Array de objetos: [{"numero_parte": 1, "monto": 2000}]
 ) RETURNS JSON AS $$
 DECLARE
     v_id_remesa BIGINT;
@@ -117,16 +142,47 @@ BEGIN
         SELECT e.id_empresa INTO v_empresa FROM empleados e WHERE e.id_empleado = v_empleado;
     END IF;
 
+    -- Validar que la caja de la sucursal origen se encuentre ABIERTA hoy (RN-CAJA-13)
+    IF NOT EXISTS (
+        SELECT 1 FROM cajas c
+        WHERE c.id_empresa = v_empresa
+          AND c.id_sucursal = p_id_sucursal_origen
+          AND c.estado = 'ABIERTA'
+          AND c.fecha_apertura::date = CURRENT_DATE
+    ) THEN
+        IF EXISTS (
+            SELECT 1 FROM cajas c
+            WHERE c.id_empresa = v_empresa
+              AND c.id_sucursal = p_id_sucursal_origen
+              AND c.estado = 'CERRADA'
+              AND c.fecha_apertura::date = CURRENT_DATE
+        ) THEN
+            RAISE EXCEPTION 'Operación rechazada: La caja de esta sucursal ya fue cerrada el día de hoy. No se permite registrar remesas.';
+        ELSE
+            RAISE EXCEPTION 'Operación rechazada: No existe una caja abierta hoy en esta sucursal. Debe aperturar turno antes de registrar remesas.';
+        END IF;
+    END IF;
+
+    -- Validamos bloqueo local de clientes en esta empresa (RN-NAT-02)
+    IF EXISTS (
+        SELECT 1 FROM empresa_cliente ec
+        WHERE ec.id_empresa = v_empresa
+          AND ec.id_cliente IN (p_id_remitente, p_id_beneficiario)
+          AND ec.estado = 'BLOQUEADO'
+    ) THEN
+        RAISE EXCEPTION 'Operación rechazada: Uno de los clientes se encuentra BLOQUEADO para operar en esta empresa.';
+    END IF;
+
     -- 1. Crear la remesa
     INSERT INTO remesas (
         id_empresa, id_remitente, id_beneficiario, 
         id_sucursal_origen, id_sucursal_destino, 
-        monto, comision, moneda, modo_entrega, observacion, 
+        monto, comision, otros_gastos, moneda, moneda_pago, tipo_cambio, modo_entrega, observacion, 
         id_cuenta_cliente, id_billetera_digital, creado_por
     ) VALUES (
         v_empresa, p_id_remitente, p_id_beneficiario, 
         p_id_sucursal_origen, p_id_sucursal_destino, 
-        p_monto, p_comision, p_moneda, p_modo_entrega::modo_entrega_remesa, p_observacion, 
+        p_monto, p_comision, COALESCE(p_otros_gastos, 0), p_moneda, COALESCE(p_moneda_pago, 'PEN'), COALESCE(p_tipo_cambio, 0), p_modo_entrega::modo_entrega_remesa, p_observacion, 
         p_id_cuenta_cliente, p_id_billetera_digital, v_empleado
     ) RETURNING id_remesa, codigo_remesa INTO v_id_remesa, v_codigo_remesa;
 
@@ -176,18 +232,38 @@ CREATE OR REPLACE FUNCTION sp_anular_remesa(
 DECLARE
     v_empleado bigint;
     v_estado_actual estado_remesa;
+    v_id_sucursal_origen bigint;
+    v_id_empresa bigint;
 BEGIN
     -- Validamos sesión
     SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
 
-    -- Obtenemos el estado actual
-    SELECT estado INTO v_estado_actual FROM remesas WHERE id_remesa = p_id_remesa;
+    -- Obtenemos el estado actual y sucursal de origen
+    SELECT estado, id_sucursal_origen, id_empresa
+    INTO v_estado_actual, v_id_sucursal_origen, v_id_empresa
+    FROM remesas
+    WHERE id_remesa = p_id_remesa;
+
+    IF NOT FOUND THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Remesa no encontrada.');
+    END IF;
+
+    -- Validar que la caja de la sucursal origen se encuentre ABIERTA hoy (RN-CAJA-13)
+    IF NOT EXISTS (
+        SELECT 1 FROM cajas c
+        WHERE c.id_empresa = v_id_empresa
+          AND c.id_sucursal = v_id_sucursal_origen
+          AND c.estado = 'ABIERTA'
+          AND c.fecha_apertura::date = CURRENT_DATE
+    ) THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'No se puede anular la remesa porque la caja de la sucursal ya fue cerrada o no se encuentra abierta hoy.');
+    END IF;
 
     IF v_estado_actual = 'ANULADA' THEN
         RETURN json_build_object('exito', false, 'mensaje', 'La remesa ya se encuentra anulada.');
     END IF;
 
-    IF v_estado_actual = 'COBRADA' THEN
+    IF v_estado_actual = 'COBRADA' OR v_estado_actual = 'COBRADA_PARCIALMENTE' THEN
         RETURN json_build_object('exito', false, 'mensaje', 'No se puede anular una remesa que ya fue cobrada.');
     END IF;
 
@@ -651,14 +727,26 @@ BEGIN
         v_monto_salida := v_remesa.monto * v_remesa.tipo_cambio;
     END IF;
 
-    -- 4. Registrar en caja
+    -- 4. Registrar en caja (validar caja ABIERTA hoy en la sucursal activa - RN-CAJA-13)
     SELECT id_caja INTO v_id_caja_activa
     FROM cajas
-    WHERE id_empleado = v_empleado AND id_sucursal = v_sucursal AND estado = 'ABIERTA'
+    WHERE id_sucursal = v_sucursal
+      AND estado = 'ABIERTA'
+      AND fecha_apertura::date = CURRENT_DATE
+    ORDER BY (id_empleado = v_empleado) DESC, fecha_apertura DESC
     LIMIT 1;
 
     IF v_id_caja_activa IS NULL THEN
-        RETURN json_build_object('exito', false, 'mensaje', 'Debe tener una caja abierta para realizar el pago en efectivo.');
+        IF EXISTS (
+            SELECT 1 FROM cajas
+            WHERE id_sucursal = v_sucursal
+              AND estado = 'CERRADA'
+              AND fecha_apertura::date = CURRENT_DATE
+        ) THEN
+            RETURN json_build_object('exito', false, 'mensaje', 'La caja de esta sucursal ya fue cerrada hoy. No se permite pagar remesas.');
+        ELSE
+            RETURN json_build_object('exito', false, 'mensaje', 'Debe existir una caja abierta hoy en esta sucursal para pagar remesas.');
+        END IF;
     END IF;
 
     INSERT INTO movimientos_caja (
@@ -722,6 +810,32 @@ BEGIN
         FROM fn_validar_token(p_token) f;
     END IF;
 
+    IF p_id_sucursal IS NOT NULL THEN
+        v_sucursal := p_id_sucursal;
+    END IF;
+
+    -- Validar que exista caja ABIERTA hoy en la sucursal activa para cualquier forma de pago (RN-CAJA-13)
+    SELECT id_caja INTO v_id_caja_activa
+    FROM cajas
+    WHERE id_sucursal = v_sucursal
+      AND estado = 'ABIERTA'
+      AND fecha_apertura::date = CURRENT_DATE
+    ORDER BY (id_empleado = v_empleado) DESC, fecha_apertura DESC
+    LIMIT 1;
+
+    IF v_id_caja_activa IS NULL THEN
+        IF EXISTS (
+            SELECT 1 FROM cajas
+            WHERE id_sucursal = v_sucursal
+              AND estado = 'CERRADA'
+              AND fecha_apertura::date = CURRENT_DATE
+        ) THEN
+            RETURN json_build_object('exito', false, 'mensaje', 'La caja de esta sucursal ya fue cerrada hoy. No se permite pagar remesas.');
+        ELSE
+            RETURN json_build_object('exito', false, 'mensaje', 'Debe existir una caja abierta hoy en esta sucursal para pagar remesas.');
+        END IF;
+    END IF;
+
     -- 1. Validar fracción
     SELECT monto, estado::VARCHAR INTO v_monto_fraccion, v_estado_fraccion
     FROM remesas_fracciones 
@@ -744,16 +858,6 @@ BEGIN
 
     -- 2. Registrar el movimiento de caja (Salida) solo si es en Efectivo
     IF p_forma_pago = 'Efectivo' OR p_forma_pago = 'Efectivo-Sucursal' OR p_forma_pago = 'Desde Agente' THEN
-        -- Buscar caja abierta
-        SELECT id_caja INTO v_id_caja_activa
-        FROM cajas
-        WHERE id_empleado = v_empleado AND id_sucursal = v_sucursal AND estado = 'ABIERTA'
-        LIMIT 1;
-
-        IF v_id_caja_activa IS NULL THEN
-            RETURN json_build_object('exito', false, 'mensaje', 'Debe tener una caja abierta para realizar el pago en efectivo.');
-        END IF;
-
         INSERT INTO movimientos_caja (
             id_caja, id_concepto, medio, monto_ingreso, monto_salida, 
             descripcion, responsable, created_by, id_remesa
@@ -830,6 +934,27 @@ BEGIN
 
     IF v_empresa IS NULL THEN
         RETURN json_build_object('exito', false, 'mensaje', 'Empleado no encontrado o empresa no válida.');
+    END IF;
+
+    -- Validar que exista caja ABIERTA hoy en la sucursal activa (RN-CAJA-13: aplica a todas las formas de pago)
+    IF NOT EXISTS (
+        SELECT 1 FROM cajas c
+        WHERE c.id_empresa = v_empresa
+          AND c.id_sucursal = v_sucursal
+          AND c.estado = 'ABIERTA'
+          AND c.fecha_apertura::date = CURRENT_DATE
+    ) THEN
+        IF EXISTS (
+            SELECT 1 FROM cajas c
+            WHERE c.id_empresa = v_empresa
+              AND c.id_sucursal = v_sucursal
+              AND c.estado = 'CERRADA'
+              AND c.fecha_apertura::date = CURRENT_DATE
+        ) THEN
+            RETURN json_build_object('exito', false, 'mensaje', 'La caja de esta sucursal ya fue cerrada hoy. No se permite pagar remesas.');
+        ELSE
+            RETURN json_build_object('exito', false, 'mensaje', 'Debe existir una caja abierta hoy en esta sucursal para pagar remesas.');
+        END IF;
     END IF;
 
     -- Validar obligatoriedad del número de operación
@@ -1007,6 +1132,27 @@ BEGIN
 
     IF v_empresa IS NULL THEN
         RETURN json_build_object('exito', false, 'mensaje', 'Empleado no encontrado o empresa no válida.');
+    END IF;
+
+    -- Validar que exista caja ABIERTA hoy en la sucursal activa (RN-CAJA-13: aplica a todas las formas de pago)
+    IF NOT EXISTS (
+        SELECT 1 FROM cajas c
+        WHERE c.id_empresa = v_empresa
+          AND c.id_sucursal = v_sucursal
+          AND c.estado = 'ABIERTA'
+          AND c.fecha_apertura::date = CURRENT_DATE
+    ) THEN
+        IF EXISTS (
+            SELECT 1 FROM cajas c
+            WHERE c.id_empresa = v_empresa
+              AND c.id_sucursal = v_sucursal
+              AND c.estado = 'CERRADA'
+              AND c.fecha_apertura::date = CURRENT_DATE
+        ) THEN
+            RETURN json_build_object('exito', false, 'mensaje', 'La caja de esta sucursal ya fue cerrada hoy. No se permite pagar remesas.');
+        ELSE
+            RETURN json_build_object('exito', false, 'mensaje', 'Debe existir una caja abierta hoy en esta sucursal para pagar remesas.');
+        END IF;
     END IF;
 
     -- Validar obligatoriedad del número de operación
@@ -1204,6 +1350,27 @@ BEGIN
         RETURN json_build_object('exito', false, 'mensaje', 'Empleado no encontrado o empresa no válida.');
     END IF;
 
+    -- Validar que exista caja ABIERTA hoy en la sucursal activa (RN-CAJA-13: aplica a todas las formas de pago)
+    IF NOT EXISTS (
+        SELECT 1 FROM cajas c
+        WHERE c.id_empresa = v_empresa
+          AND c.id_sucursal = v_sucursal
+          AND c.estado = 'ABIERTA'
+          AND c.fecha_apertura::date = CURRENT_DATE
+    ) THEN
+        IF EXISTS (
+            SELECT 1 FROM cajas c
+            WHERE c.id_empresa = v_empresa
+              AND c.id_sucursal = v_sucursal
+              AND c.estado = 'CERRADA'
+              AND c.fecha_apertura::date = CURRENT_DATE
+        ) THEN
+            RETURN json_build_object('exito', false, 'mensaje', 'La caja de esta sucursal ya fue cerrada hoy. No se permite pagar remesas.');
+        ELSE
+            RETURN json_build_object('exito', false, 'mensaje', 'Debe existir una caja abierta hoy en esta sucursal para pagar remesas.');
+        END IF;
+    END IF;
+
     -- Validar obligatoriedad del número de operación
     IF p_nro_operacion IS NULL OR TRIM(p_nro_operacion) = '' THEN
         RETURN json_build_object('exito', false, 'mensaje', 'El número de operación es obligatorio para pagos vía Agente.');
@@ -1387,6 +1554,27 @@ BEGIN
 
     IF v_empresa IS NULL THEN
         RETURN json_build_object('exito', false, 'mensaje', 'Empleado no encontrado o empresa no válida.');
+    END IF;
+
+    -- Validar que exista caja ABIERTA hoy en la sucursal activa (RN-CAJA-13: aplica a todas las formas de pago)
+    IF NOT EXISTS (
+        SELECT 1 FROM cajas c
+        WHERE c.id_empresa = v_empresa
+          AND c.id_sucursal = v_sucursal
+          AND c.estado = 'ABIERTA'
+          AND c.fecha_apertura::date = CURRENT_DATE
+    ) THEN
+        IF EXISTS (
+            SELECT 1 FROM cajas c
+            WHERE c.id_empresa = v_empresa
+              AND c.id_sucursal = v_sucursal
+              AND c.estado = 'CERRADA'
+              AND c.fecha_apertura::date = CURRENT_DATE
+        ) THEN
+            RETURN json_build_object('exito', false, 'mensaje', 'La caja de esta sucursal ya fue cerrada hoy. No se permite pagar remesas.');
+        ELSE
+            RETURN json_build_object('exito', false, 'mensaje', 'Debe existir una caja abierta hoy en esta sucursal para pagar remesas.');
+        END IF;
     END IF;
 
     -- Validar obligatoriedad del número de operación
@@ -1730,18 +1918,32 @@ CREATE OR REPLACE FUNCTION sp_actualizar_remesa(
 DECLARE
     v_empleado bigint;
     v_estado estado_remesa;
+    v_id_sucursal_origen bigint;
+    v_id_empresa bigint;
 BEGIN
     -- Validar token y obtener ID del empleado
     SELECT id_empleado INTO v_empleado
     FROM fn_validar_token(p_token);
 
     -- Verificar que la remesa existe y su estado
-    SELECT estado INTO v_estado
+    SELECT estado, id_sucursal_origen, id_empresa
+    INTO v_estado, v_id_sucursal_origen, v_id_empresa
     FROM remesas
     WHERE id_remesa = p_id_remesa;
 
     IF NOT FOUND THEN
         RETURN json_build_object('exito', false, 'mensaje', 'Remesa no encontrada.');
+    END IF;
+
+    -- Validar que la caja de la sucursal origen se encuentre ABIERTA hoy (RN-CAJA-13)
+    IF NOT EXISTS (
+        SELECT 1 FROM cajas c
+        WHERE c.id_empresa = v_id_empresa
+          AND c.id_sucursal = v_id_sucursal_origen
+          AND c.estado = 'ABIERTA'
+          AND c.fecha_apertura::date = CURRENT_DATE
+    ) THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'No se puede editar la remesa porque la caja de la sucursal ya fue cerrada o no se encuentra abierta hoy.');
     END IF;
 
     IF v_estado != 'REGISTRADA' THEN

@@ -2,16 +2,63 @@ import { supabase } from './supabase'
 
 export const cajaService = {
   /**
-   * Obtiene el resumen de la caja activa y sus saldos en la sucursal activa.
+   * Obtiene el resumen de la caja activa o histórica por fecha y sus saldos en la sucursal activa.
    */
-  obtenerResumenCajaActiva: async (token, idCaja = null, idSucursal = null) => {
-    const { data, error } = await supabase.rpc('sp_obtener_resumen_caja_activa', {
+  obtenerResumenCajaActiva: async (token, idCaja = null, idSucursal = null, fecha = null) => {
+    const params = {
       p_token: token,
       p_id_caja: idCaja ? Number(idCaja) : null,
       p_id_sucursal: idSucursal ? Number(idSucursal) : null,
+    }
+    if (fecha) {
+      params.p_fecha = fecha
+    }
+
+    const { data, error } = await supabase.rpc('sp_obtener_resumen_caja_activa', params)
+    if (error) {
+      // Fallback si el SP en base de datos aún tiene 3 parámetros antes de ejecutar el SQL
+      if (fecha && error.message?.includes('sp_obtener_resumen_caja_activa')) {
+        const { data: fallbackData, error: fallbackError } = await supabase.rpc(
+          'sp_obtener_resumen_caja_activa',
+          {
+            p_token: token,
+            p_id_caja: idCaja ? Number(idCaja) : null,
+            p_id_sucursal: idSucursal ? Number(idSucursal) : null,
+          }
+        )
+        if (fallbackError) throw fallbackError
+        return fallbackData
+      }
+      throw error
+    }
+    return data
+  },
+
+  /**
+   * Registra el voucher o sustento fotográfico/PDF de cierre de una caja.
+   */
+  registrarVoucherCaja: async (token, idCaja, imagenUrl) => {
+    const { data, error } = await supabase.rpc('sp_registrar_voucher_caja', {
+      p_token: token,
+      p_id_caja: Number(idCaja),
+      p_imagen_url: String(imagenUrl).trim(),
     })
     if (error) throw error
     return data
+  },
+
+  /**
+   * Lista el resumen diario de cajas desde el primer hasta el último día del mes de la fecha indicada.
+   */
+  listarResumenCajasMes: async (token, fecha = null, idSucursal = null, idCajaReferencia = null) => {
+    const { data, error } = await supabase.rpc('sp_listar_resumen_cajas_mes', {
+      p_token: token,
+      p_fecha: fecha || null,
+      p_id_sucursal: idSucursal ? Number(idSucursal) : null,
+      p_id_caja_referencia: idCajaReferencia ? Number(idCajaReferencia) : null,
+    })
+    if (error) throw error
+    return data || []
   },
 
   /**

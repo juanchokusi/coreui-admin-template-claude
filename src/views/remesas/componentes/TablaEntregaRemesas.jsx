@@ -13,7 +13,7 @@ import ModalImprimirTicket from '../../../components/common/ModalImprimirTicket'
 import VoucherUpload from '../../../components/VoucherUpload'
 import PanelPagarRemesa from './PanelPagarRemesa'
 
-const TablaEntregaRemesas = ({ refreshKey, idSucursalFiltro }) => {
+const TablaEntregaRemesas = ({ refreshKey, idSucursalFiltro, modoSoloLectura = false }) => {
   const [remesas, setRemesas] = useState([])
   const [cargando, setCargando] = useState(false)
   const [alertConfig, setAlertConfig] = useState({ visible: false, color: 'primary', message: '' })
@@ -93,9 +93,13 @@ const TablaEntregaRemesas = ({ refreshKey, idSucursalFiltro }) => {
       id: 'pagar',
       icono: cilMoney,
       color: 'success',
-      title: 'Entregar / Pagar',
-      disabled: (data) => data.estado === 'COBRADA',
+      title: modoSoloLectura ? 'No disponible: la caja está cerrada o sin apertura hoy' : 'Entregar / Pagar',
+      disabled: (data) => modoSoloLectura || data.estado === 'COBRADA',
       onClick: (data) => {
+        if (modoSoloLectura) {
+          setAlertConfig({ visible: true, color: 'warning', message: 'La caja se encuentra cerrada o sin apertura hoy. No se permite entregar ni pagar remesas.' })
+          return
+        }
         if (data.estado === 'COBRADA') return;
         clearAlert()
         setRemesaAPagar(data)

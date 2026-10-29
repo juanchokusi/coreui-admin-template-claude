@@ -1,6 +1,6 @@
 # Estado del Proyecto — Panel Administrativo (Remesas & Agente Bancario)
 
-**Última actualización:** 2026-10-28 21:41:00-05:00  
+**Última actualización:** 2026-10-29 15:51:00-05:00  
 **Entorno:** React 19 + CoreUI 5 + Vite 8 | PostgreSQL (Supabase)
 
 ---
@@ -26,7 +26,7 @@ El proyecto es un Panel Administrativo SPA diseñado para operar dos líneas de 
 | **Cuentas Empresa (Asociados)** | **Operativo** | 100% | Catálogo y asignaciones operativos. Submódulo de Operaciones/Movimientos diarios 24/7 (`/cuentas/operaciones`) implementado con visor, offcanvas, ticket térmico y reversión de saldo. |
 | **Agentes Bancarios** | **Operativo (Multi-Tenant)** | 100% | Catálogo administrativo ([`AgentesBancariosAdmin.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/admin/AgentesBancariosAdmin.jsx)) 100% aislado por empresa de la sesión, unicidad compuesta por `(id_empresa, id_banco, numero_cuenta)`, soporte de agentes sin sucursal asignada (inventario), y consola de ventanilla ([`OperacionesAgentes.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/agentes/OperacionesAgentes.jsx)) corregida y blindada. |
 | **Administración & Catálogos** | **Operativo** | 95% | Empresas, sucursales, empleados, bancos, billeteras, tipos de transacción, conceptos de caja y plantilla de tickets. |
-| **Comprobantes y Facturación** | **Parcial** | 40% | Catálogo y correlativos configurados en BD y frontend. Emisión manual y reportes de facturación pendientes. |
+| **Comprobantes y Facturación** | **Parcial — F0 Completada** | 45% | Catálogo y correlativos configurados en BD y frontend. (2026-10-29 15:38) Fase F0 completada con 26 reglas de negocio acordadas (`RN-FAC-01` a `RN-FAC-26`). Propuesta de Fase F1 (blindaje de catálogo y series) lista para aprobación. Ver [`facturacion.md`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/docs/modulos/facturacion.md). |
 | **Recursos Humanos (RH)** | **Pendiente UI**| 25% | Tablas y lógica de marcaciones y pagos existen en `schema_RH.sql`. Las vistas de usuario (`/rh/*`) son marcadores (`Blank`). |
 | **Reportes y Auditoría** | **Pendiente** | 15% | Rutas registradas hacia `Blank`. La auditoría opera a nivel de base de datos vía triggers y tabla `auditoria_sesiones`. |
 | **Mensajería y Códigos de Autorización** | **En desarrollo** | 20% | Especificación y reglas acordadas (RN-PIN-01 a RN-PIN-05); en desarrollo script SQL de base de datos, servicio y componentes de UI (Dropdown en Header y panel de supervisor). |
@@ -34,6 +34,11 @@ El proyecto es un Panel Administrativo SPA diseñado para operar dos líneas de 
 ---
 
 ## 3. Últimas Tareas Completadas
+
+1. **Análisis Funcional y Cierre de Reglas de Negocio de Facturación — Fase F0 Completada (MOD-16) (2026-10-29 15:38:00-05:00):**
+   - **Diagnóstico:** Se revisaron `tipo_comprobante`, `numeracion_comprobantes`, `comprobantes`, `comprobantes_detalle`, [`crud_tickets_comprobantes.sql`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/database/crud_tickets_comprobantes.sql), [`comprobantesService.js`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/services/comprobantesService.js) y [`ComprobantesAdmin.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/admin/ComprobantesAdmin.jsx), identificando 9 brechas técnicas (multi-empresa, correlativos, snapshot de cliente, `ON DELETE CASCADE`, enums y vestigios de `SUPERADMIN`).
+   - **26 Reglas de Negocio Definidas (`RN-FAC-01` a `RN-FAC-26`):** Registradas incrementalmente en [`docs/modulos/facturacion.md`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/docs/modulos/facturacion.md) y [`docs/REGLAS_NEGOCIO.md`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/docs/REGLAS_NEGOCIO.md).
+   - **Siguiente paso:** Aprobación de la propuesta de **Fase F1** (blindaje del catálogo existente de tipos y series) antes de programar.
 
 1. **Bloqueo Operativo de Remesas por Caja Cerrada / Sin Apertura y Turno Único por Día (MOD-03 / MOD-04 / MOD-06 / MOD-07) (2026-10-28 21:41:00-05:00):**
    - **Regla de 1 Sola Apertura/Cierre por Día (`sp_aperturar_caja` y `fn_verificar_estado_caja`):** Prohibición de reapertura de caja en la misma sucursal cuando ya existe una caja `CERRADA` del día actual (`estado_caja = 'CERRADA_HOY'`), con pantalla informativa en [`AperturaCaja.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/caja/AperturaCaja.jsx) y permanencia en modo lectura en [`GestionCaja.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/caja/GestionCaja.jsx) tras cerrar el turno de hoy.
@@ -191,11 +196,59 @@ El proyecto es un Panel Administrativo SPA diseñado para operar dos líneas de 
 
 ---
 
-## 4. Tarea Prioritaria Inmediata
+## 4. Tarea Prioritaria Inmediata — Checklist del Módulo de Facturación (MOD-16) (2026-10-29 15:51:00-05:00)
 
-- **Continuación del Módulo de Caja / Pruebas Transaccionales:**
-  - Validación de los flujos de traslados a agentes bancarios y sucursales en entorno de pruebas.
-  - Continuar con las siguientes funcionalidades operativas de caja y reportería transaccional.
+> **Nota de Reanudación (Handoff entre equipos):**
+> - Toda la especificación funcional y el plan de trabajo están guardados dentro del repositorio en [`docs/modulos/facturacion.md`](./modulos/facturacion.md), [`docs/analisis_facturacion.md`](./analisis_facturacion.md) y [`docs/REGLAS_NEGOCIO.md`](./REGLAS_NEGOCIO.md) (Sección 9).
+> - No se ha modificado ningún archivo de código ni `.sql` todavía.
+> - **Al retomar en el otro computador:** indicar *"Continuemos con la Fase F1 de Facturación"* para revisar/aprobar y ejecutar la Fase F1.
+
+### Fase F0 — Análisis Funcional y Reglas de Negocio
+- [x] Diagnóstico técnico del estado actual (`tipo_comprobante`, `numeracion_comprobantes`, `comprobantes`, `comprobantes_detalle`, [`crud_tickets_comprobantes.sql`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/database/crud_tickets_comprobantes.sql), [`comprobantesService.js`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/services/comprobantesService.js) y [`ComprobantesAdmin.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/admin/ComprobantesAdmin.jsx)).
+- [x] Identificación de 9 brechas técnicas (multi-empresa, correlativos, snapshot de cliente, `ON DELETE CASCADE`, enums y vestigios de `SUPERADMIN`).
+- [x] Definición y aprobación de las 26 reglas de negocio (`RN-FAC-01` a `RN-FAC-26`) agrupadas en 8 bloques (Alcance, Disparadores, Cliente, Impuestos, Numeración, Anulación, Caja/Roles e Impresión/Reportes).
+- [x] Registro documental en [`docs/modulos/facturacion.md`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/docs/modulos/facturacion.md) y [`docs/REGLAS_NEGOCIO.md`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/docs/REGLAS_NEGOCIO.md).
+
+### Fase F1 — Blindaje del Catálogo Existente de Tipos y Series (Pendiente de aprobación para implementar)
+- [ ] **BD (`schema_remesas.sql`):** Agregar `codigo_sunat varchar(2)` en `tipo_comprobante`, `es_contingencia boolean` y `activo boolean` en `numeracion_comprobantes`, y cambiar FK de `comprobantes_detalle` a `ON DELETE RESTRICT` (`RN-AUD-01`).
+- [ ] **SPs (`crud_tickets_comprobantes.sql`):** Blindar `sp_listar_tipos_comprobante`, `sp_guardar_tipo_comprobante`, `sp_cambiar_estado_tipo_comprobante`, `sp_listar_numeracion_comprobantes`, `sp_guardar_numeracion_comprobante` y `sp_eliminar_numeracion_comprobante` por empresa del token (`RN-LOG-02`), restringir mutaciones a `rol = 'ADMIN'` (`RN-FAC-17`) e impedir retroceder `correlativo_actual` o alterar serie/sucursal cuando existan comprobantes emitidos.
+- [ ] **Servicio ([`comprobantesService.js`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/services/comprobantesService.js)):** Eliminar consultas directas sin `token` y agregar soporte para `codigo_sunat`, `es_contingencia` y `activo`.
+- [ ] **UI ([`ComprobantesAdmin.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/admin/ComprobantesAdmin.jsx)):** Eliminar lógica obsoleta de `SUPERADMIN`, restringir edición a `ADMIN`, incorporar selector de código SUNAT (`01`, `03`, `07`, `08`, `00`) y switch de serie de contingencia (`RN-FAC-18`), bloquear campos si `total_emitidos > 0` y estandarizar Modo Oscuro.
+
+### Fase F2 — Modelo de Datos Transaccional y SPs de Emisión/Anulación
+- [ ] **BD (`empresas` y `comprobantes`):** Agregar configuración tributaria por empresa (`tipo_afectacion_igv` por defecto `'10'`, `porcentaje_igv` por defecto `18.00`), documentar enums `forma_pago_comprobante` y `estado_cpe_sunat`, y añadir en `comprobantes` los campos `id_sucursal`, `id_caja`, snapshot del cliente (`cliente_tipo_documento`, `cliente_numero_documento`, `cliente_denominacion`, `cliente_direccion`), `porcentaje_igv` y auditoría de anulación (`motivo_anulacion`, `anulado_por`, `fecha_anulacion`).
+- [ ] **Catálogo de PIN (`codigos_autorizacion`):** Incorporar la acción `'ANULACION_COMPROBANTE'` (`RN-FAC-21`, `RN-PIN-02`).
+- [ ] **Procedimientos Almacenados (`crud_tickets_comprobantes.sql`):**
+  - [ ] `sp_listar_remesas_facturables`: remesas de la empresa/sucursal con `comision > 0`, estado no `ANULADA` y sin comprobante vigente (`RN-FAC-02`, `RN-FAC-06`, `RN-FAC-15`, `RN-FAC-16`).
+  - [ ] `sp_emitir_comprobante`: validaciones de rol/caja (`RN-FAC-23`), cliente no `BLOQUEADO` (`RN-FAC-08`), RUC módulo 11 para Factura (`RN-FAC-09`), desglose exacto de IGV (`RN-FAC-12` a `RN-FAC-14`), asignación atómica de correlativo con `SELECT ... FOR UPDATE` o validación de correlativo manual en contingencia (`RN-FAC-17`, `RN-FAC-18`), e inserción en `comprobantes` + `comprobantes_detalle`.
+  - [ ] `sp_emitir_nota_credito_debito`: emisión de NC/ND referenciada (`id_comprobante_referencia`), validación de PIN para `CAJERO` (`RN-FAC-21`), y paso automático del comprobante original a `ANULADO` cuando es NC por anulación (`RN-FAC-19`, `RN-FAC-20`).
+  - [ ] `sp_anular_comprobante_interno`: anulación directa en el mismo día para Ticket interno no fiscal con motivo y validación de PIN para `CAJERO` (`RN-FAC-19` a `RN-FAC-21`).
+  - [ ] `sp_listar_comprobantes` y `sp_obtener_comprobante_detalle`: consultas para Historial, impresión y Registro de Ventas filtradas por empresa y alcance de rol (`RN-FAC-24`).
+
+### Fase F3 — Capa de Servicios y Validadores Frontend
+- [ ] Implementar validador de RUC con algoritmo módulo 11 y helpers de cálculo tributario en centavos enteros en `src/utils/validaciones.js`.
+- [ ] Crear `src/services/facturacionService.js` desacoplado de las vistas.
+
+### Fase F4 — Vista de Emisión (`/facturacion/emitir`) y Formatos de Impresión
+- [ ] Construir `src/views/facturacion/EmitirComprobante.jsx` con `react-hook-form`, buscador/selector de remesa pendiente de facturar, selector/buscador de cliente adquirente (con bloqueo de `BLOQUEADO` y alerta de `OBSERVADO`), previsualización del desglose tributario, soporte de serie automática o contingencia y modal de confirmación.
+- [ ] Implementar generador/visor de **Ticket térmico 80 mm** (integrado con `configuracion_ticket` y código QR fiscal), **PDF A4** y botón de envío rápido por **WhatsApp** (`RN-FAC-25`).
+- [ ] Conectar la ruta `/facturacion/emitir` en [`src/routes.js`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/routes.js) con `React.lazy()`.
+
+### Fase F5 — Integración con el Módulo de Remesas
+- [ ] Actualizar `sp_anular_remesa` en [`crud_remesas.sql`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/database/crud_remesas.sql) para bloquear la anulación si la remesa tiene Factura o Boleta vigente, y anular automáticamente el Ticket interno si fue emitido el mismo día (`RN-FAC-22`).
+- [ ] Mostrar badge/indicador de comprobante emitido y acceso directo a facturar/reimprimir en las bandejas de Remesas.
+
+### Fase F6 — Historial de Facturación, Anulación y Notas de Crédito/Débito (`/facturacion/historial`)
+- [ ] Construir `src/views/facturacion/HistorialFacturacion.jsx` con filtros por fecha, sucursal (según rol), tipo, serie y estado (`DataTableGenerico` compatible con modo oscuro).
+- [ ] Implementar modales de emisión de **Nota de Crédito / Nota de Débito** y de **Anulación de Ticket Interno** con captura obligatoria de motivo y consumo de **PIN de supervisor** para `CAJERO` (`RN-FAC-19` a `RN-FAC-21`).
+- [ ] Conectar la ruta `/facturacion/historial` en [`src/routes.js`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/routes.js).
+
+### Fase F7 — Integración con Proveedor OSE/PSE (SUNAT)
+- [ ] *(Postergada según `RN-FAC-01`)* Integración con API de proveedor OSE/PSE para envío de CPE, recepción de XML/CDR/Hash y actualización de `estado_sunat`.
+
+### Fase F8 — Reporte de Registro de Ventas (`/reportes/facturacion`)
+- [ ] Construir `src/views/reportes/ReporteFacturacion.jsx` con filtros por rango de fechas, sucursal, tipo de comprobante, serie, moneda (`PEN`/`USD`) y estado, tarjetas de totales (gravado, exonerado, inafecto, IGV, total) y exportación a CSV/Excel (`RN-FAC-26`).
+- [ ] Conectar la ruta `/reportes/facturacion` en [`src/routes.js`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/routes.js).
 
 ---
 

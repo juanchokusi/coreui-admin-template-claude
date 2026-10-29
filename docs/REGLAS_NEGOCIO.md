@@ -250,5 +250,46 @@ Este documento compila las directrices, restricciones lógicas y reglas financie
 - El centro de notificaciones y recepción de PINs se ubica en el ícono de sobre del encabezado de la aplicación (`AppHeader.jsx`).
 - Cuenta con un badge indicador de no leídos/activos y actualización instantánea vía Supabase Realtime.
 
+---
+
+## 9. Comprobantes y Facturación (2026-10-29 15:38:00-05:00)
+
+> El detalle exhaustivo de cada regla (`RN-FAC-01` a `RN-FAC-26`) se documenta en [`docs/modulos/facturacion.md`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/docs/modulos/facturacion.md). A continuación se resumen las reglas estructurales transversales:
+
+### RN-FAC-01 / RN-FAC-02 / RN-FAC-03: Alcance, Objeto Facturable y Tipos de Comprobante
+- En la etapa actual los comprobantes se emiten como **registro interno**, con modelo de datos preparado para integrarse en la Fase F7 con SUNAT mediante un proveedor OSE/PSE.
+- **Objeto único facturable:** la comisión de la remesa (`remesas.comision > 0`). El capital del giro (`monto`) y `otros_gastos` nunca integran la base ni el total del comprobante.
+- **Tipos soportados:** Boleta de Venta (`03`), Factura (`01`), Nota de Crédito (`07`), Nota de Débito (`08`) y Ticket / Nota de venta interna no fiscal (`00`).
+
+### RN-FAC-04 a RN-FAC-07: Emisión Manual Posterior y Relación 1 a 1 con la Remesa
+- Las remesas se registran sin comprobante; la emisión es **manual posterior** desde `/facturacion/emitir` sin límite de tiempo desde el registro de la remesa.
+- Cada comprobante corresponde a **una sola remesa** (sin agrupación), y cada remesa admite **como máximo un comprobante vigente** (`estado = 'EMITIDO'`).
+
+### RN-FAC-08 a RN-FAC-11: Adquirente, Validación de RUC y Snapshot Inmutable
+- Todo comprobante exige un cliente identificado del padrón (`id_cliente NOT NULL`, por defecto el remitente de la remesa, modificable por otro cliente no `BLOQUEADO` en `empresa_cliente`).
+- Para Factura se exige `tipo_documento = 'RUC'` validado localmente (11 dígitos, prefijo `10/15/16/17/20` y dígito verificador módulo 11).
+- Al emitir se guarda en `comprobantes` un **snapshot inmutable** de tipo/número de documento, denominación y dirección del cliente.
+
+### RN-FAC-12 a RN-FAC-15: Impuestos, Tasa Parametrizable y Moneda
+- `remesas.comision` **ya incluye el IGV** (`monto_total = remesas.comision`).
+- La afectación (`'10'` Gravada por defecto, `'20'` Exonerada, `'30'` Inafecta) y el `porcentaje_igv` (`18.00%` por defecto) se configuran por empresa en `empresas`. En operaciones gravadas: `monto_gravado = ROUND(monto_total / (1 + porcentaje_igv / 100), 2)` y `total_igv = monto_total - monto_gravado` (cuadre exacto al céntimo, `RN-FIN-01`). En Ticket interno no se desglosa IGV.
+- El comprobante conserva la moneda de la remesa (`PEN` o `USD`); en `USD` exige `tipo_cambio > 0`.
+
+### RN-FAC-16 a RN-FAC-18: Series por Sucursal, Correlativo Atómico y Contingencia
+- Series configuradas en `numeracion_comprobantes` por `(id_empresa, id_sucursal, id_tipo_comprobante, serie)` y administradas solo por `rol = 'ADMIN'`. El comprobante usa la serie de `remesas.id_sucursal_origen`.
+- Si una serie tiene comprobantes emitidos, se bloquea cambiar serie/sucursal/tipo y `correlativo_actual` solo puede avanzar. La asignación normal es atómica (`SELECT ... FOR UPDATE`) a 8 dígitos (`'00000001'`).
+- Se soportan **series físicas de contingencia** (`es_contingencia = true`), donde el cajero digita el correlativo del talonario físico validando unicidad.
+
+### RN-FAC-19 a RN-FAC-22: Anulación, Nota de Crédito, PIN de Supervisor e Inmutabilidad
+- Factura y Boleta se anulan únicamente emitiendo una **Nota de Crédito** (sin límite de días); el Ticket interno se anula cambiando su estado a `ANULADO` con motivo obligatorio solo el mismo día de su emisión (`fecha_emision = CURRENT_DATE`).
+- `ADMIN` y `SUPERVISOR` anulan o emiten NC/ND directamente; `CAJERO` requiere PIN de supervisor (`'ANULACION_COMPROBANTE'` o `'GENERICO'`, `RN-PIN-02`).
+- `sp_anular_remesa` bloquea anular una remesa con Factura/Boleta vigente (exige emitir antes su NC) y anula automáticamente su Ticket interno si es del mismo día. Anular un comprobante nunca anula la remesa. Ningún comprobante emitido es editable (`RN-AUD-01`).
+
+### RN-FAC-23 a RN-FAC-26: Caja Abierta por Rol, Contado, Impresión Dual y Reportes
+- `CAJERO` requiere caja `ABIERTA` hoy en su sucursal (`id_caja` vinculado); `ADMIN` y `SUPERVISOR` pueden emitir/anular sin caja abierta. No genera filas en `movimientos_caja`.
+- `forma_pago` es siempre `'CONTADO'`. En Historial y Reportes, `CAJERO` ve su sucursal activa y `ADMIN`/`SUPERVISOR` toda la empresa.
+- Impresión/descarga en **Ticket térmico 80 mm** (`configuracion_ticket` + QR fiscal) y **A4 PDF**, más envío rápido por WhatsApp, y **Registro de Ventas** exportable a CSV/Excel en `/reportes/facturacion`.
+
+
 
 

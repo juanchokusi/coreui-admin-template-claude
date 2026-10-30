@@ -25,6 +25,7 @@ import DataTableGenerico from '../../components/common/DataTableGenerico'
 import ModalAdvertenciaSucursal from '../../components/common/ModalAdvertenciaSucursal'
 import { useSession } from '../../hooks/useSession'
 import { cajaService } from '../../services/cajaService'
+import { asistenciaService } from '../../services/asistenciaService'
 import { formatMoneySoles, getFechaActualLima } from '../../utils/validaciones'
 import PanelMovimientosCaja from './PanelMovimientosCaja'
 import ModalCierreCaja from './ModalCierreCaja'
@@ -66,6 +67,7 @@ const GestionCaja = () => {
   // Mensajes de alerta y confirmación
   const [alerta, setAlerta] = useState({ visible: false, color: 'danger', mensaje: '' })
   const [modalConfirmacion, setModalConfirmacion] = useState({ visible: false, row: null, motivo: '' })
+  const [sinEntradaHoy, setSinEntradaHoy] = useState(false)
 
   const mostrarAlerta = (mensaje, color = 'danger') => {
     setAlerta({ visible: true, color, mensaje })
@@ -132,6 +134,17 @@ const GestionCaja = () => {
 
     if (token) {
       cargarDatos(cajaSeleccionadaId || null, fechaSeleccionada)
+      // Verificar asistencia de hoy (RN-RH-06)
+      asistenciaService
+        .verificarAsistenciaCaja(token)
+        .then((asis) => {
+          if (asis?.success && !asis.tiene_entrada) {
+            setSinEntradaHoy(true)
+          } else {
+            setSinEntradaHoy(false)
+          }
+        })
+        .catch(() => {})
     }
   }, [token, rol, sessionBranchId, fechaSeleccionada, cajaSeleccionadaId, cargarDatos])
 
@@ -436,6 +449,17 @@ const GestionCaja = () => {
       >
         {alerta.mensaje}
       </CAlert>
+
+      {/* Alerta Preventiva de Asistencia Pendiente (RN-RH-06) */}
+      {sinEntradaHoy && esFechaHoy && (
+        <CAlert color="warning" className="d-flex align-items-center mb-3 shadow-sm border-warning">
+          <CIcon icon={cilWarning} className="me-2 flex-shrink-0" size="lg" />
+          <div className="flex-grow-1">
+            <strong>Aviso de Asistencia (RN-RH-06):</strong> Aún no has registrado tu <strong>ENTRADA</strong> de hoy en el sistema.
+            Puedes registrarla rápidamente desde el botón de la barra superior o en <a href="#/rh/marcaciones" className="alert-link">Mis Marcaciones</a>.
+          </div>
+        </CAlert>
+      )}
 
       {/* Barra de Auditoría para Administradores y Supervisores (A2) */}
       {canAudit && (

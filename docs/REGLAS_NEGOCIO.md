@@ -320,6 +320,67 @@ Este documento compila las directrices, restricciones lógicas y reglas financie
 - **Bandeja Rápida de Pendientes:** Top 10 remesas en estado `REGISTRADA` o `COBRADA_PARCIALMENTE` dirigidas a la sucursal de alcance.
 - **Alertas Inteligentes:** Detección de cajas huérfanas (`PENDIENTE_CIERRE`), advertencia de turno no abierto hoy (`SIN_CAJA_HOY`) y sobregiro de cuentas bancarias o agentes (< 0.00).
 
+---
+
+## 9. Módulo de Recursos Humanos y Control de Empleados (MOD-17) (2026-10-30 17:15:00-05:00)
+
+### RN-RH-01: Origen de la Marcación por Token de Sesión Activa
+- Toda marcación de asistencia se efectúa desde la sesión activa del usuario a través de su token seguro de autenticación (`p_token uuid`).
+- El backend resuelve de forma atómica y segura el `id_empleado`, `id_empresa` y `id_sucursal` del colaborador (`fn_validar_token`), evitando suplantaciones o manipulación de parámetros en el frontend.
+
+### RN-RH-02: Doble Acceso en Interfaz de Usuario
+- El registro de marcas de asistencia está disponible en dos puntos de la aplicación:
+  1. **Acceso Rápido en Header (`AppHeader.jsx`):** Botón y badge interactivo de 1-clic que refleja el estado actual de la jornada (*Sin Marcar*, *En Jornada*, *En Refrigerio*, *Jornada Finalizada*) y permite la acción contextual inmediata.
+  2. **Panel Personal del Colaborador (`/rh/marcaciones`):** Vista dedicada con reloj digital sincronizado, tarjetas de resumen, bitácora de marcas del día y buscador de historial mensual.
+
+### RN-RH-03: Secuencia de Ciclo Continuo de Jornada
+- Cada colaborador realiza una jornada continua de un turno por fecha calendario:
+  $$\text{ENTRADA} \longrightarrow (\text{Opcional } \text{INICIO\_REFRIGERIO} \longrightarrow \text{FIN\_REFRIGERIO}) \longrightarrow \text{SALIDA}$$
+- Una vez registrada la `SALIDA`, la jornada queda finalizada y no se permiten más marcaciones en ese día para ese empleado (salvo regularización supervisada por contingencia).
+
+### RN-RH-04: Refrigerio Opcional y Validación de Transición
+- El ciclo de refrigerio es opcional (para jornadas reducidas o personal que no almuerza en la sede). El empleado puede registrar su `SALIDA` directamente tras haber registrado `ENTRADA`.
+- Se prohíbe registrar `FIN_REFRIGERIO` si no existe previamente un `INICIO_REFRIGERIO` en el mismo día.
+
+### RN-RH-05: Autonomía por Fecha Calendario (`current_date`)
+- Cada día arranca en estado limpio `SIN_ENTRADA`.
+- Si el colaborador olvidó registrar su salida el día anterior, dicha jornada pasada permanece en auditoría como incompleta (*"Sin Salida Registrada"*) sin bloquear ni impedir que el colaborador marque su `ENTRADA` en la fecha actual.
+
+### RN-RH-06: Interdependencia con Caja de Ventanilla (Advertencia Visible)
+- La asistencia y la caja física son operativamente independientes (no generan bloqueo duro), pero el sistema emite una **advertencia visible (toast / alerta contextual)** en los siguientes casos:
+  1. Si el usuario intenta aperturar caja física (`/caja/apertura`) o registrar movimientos en ventanilla sin haber marcado `ENTRADA` en el día.
+  2. Si el usuario intenta registrar `SALIDA` de su jornada manteniendo una caja física en estado `ABIERTA` en la sucursal.
+
+### RN-RH-07: Supervisión y Marcación Manual de Contingencia
+- En la consola de supervisión (`/rh/asistencia`), los usuarios con rol `ADMIN` o `SUPERVISOR` disponen de monitoreo en tiempo real del personal de su alcance.
+- Ante fallas de fluido eléctrico, averías de hardware o comisiones externas, el supervisor puede registrar una marcación manual a nombre del empleado (`metodo_marcacion = 'MANUAL'`), siendo mandatorio registrar el motivo/observación y preservando la autoría inmutable del supervisor en `created_by`.
+
+### RN-RH-08: Gestión de Permisos y Vacaciones
+- Todo permiso es solicitado por el empleado desde `/rh/permisos` en estado `PENDIENTE` (Tipos: `VACACIONES`, `ENFERMEDAD`, `PERSONAL`, `OTRO`), especificando fechas de inicio/fin y justificación.
+- La aprobación o rechazo es potestad exclusiva de usuarios con rol `ADMIN` o `SUPERVISOR`, registrando fecha y responsable (`aprobado_por`).
+
+### RN-RH-09: Deducción Salarial Proporcional por Ausencias Sin Goce
+- Cada permiso aprobado define si es con goce de haber (`con_goce_haber = true`) o sin goce (`false`).
+- Si es sin goce de haber, los días no laborados dentro del período se descuentan de forma proporcional del sueldo base mensual en la pre-liquidación:
+  $$\text{Deducción Ausencias} = \left(\frac{\text{Salario Base}}{30}\right) \times \text{Días Sin Goce}$$
+- Los feriados registrados en `dias_no_laborados` no descuentan del salario base.
+
+### RN-RH-10: Origen de Fondos para Pagos y Adelantos de Sueldo
+- Se prohíbe el uso de dinero en efectivo de la gaveta de ventanilla de las cajas físicas para pagar sueldos o adelantos.
+- El módulo de pagos opera como registro administrativo de Recursos Humanos vinculado como origen a una **Cuenta Bancaria Corporativa específica para este rubro (Planilla / Gastos Administrativos)** (`cuentas_empresa`).
+
+### RN-RH-11: Deducción Automática de Adelantos en Liquidación Mensual
+- No existe límite porcentual acumulativo para adelantos dentro del mes.
+- Al generar la liquidación mensual de un período (`YYYY-MM`), el sistema computa de forma atómica:
+  $$\text{Neto a Pagar} = \text{Salario Base} - \sum \text{Adelantos Pagados del Período} - \text{Deducción Ausencias Sin Goce}$$
+
+### RN-RH-12: Directorio Corporativo y Alertas de Cumpleaños
+- A partir de la fecha de nacimiento (`fecha_nacimiento`) de los colaboradores de la empresa:
+  1. Se presenta una notificación o badge en `AppHeader` para alertar si hoy o en los próximos 7 días un compañero cumple años.
+  2. En `/dashboard`, se visualiza una tarjeta informativa con los cumpleaños del mes.
+  3. En `/rh/directorio`, se expone la lista de compañeros de equipo de la empresa con sus fechas destacadas para fomentar la confraternidad organizacional.
+
+
 
 
 

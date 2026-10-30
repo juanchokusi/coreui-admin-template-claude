@@ -23,3 +23,12 @@
 ### 6. Ejecutar en Supabase los procedimientos actualizados de Remesas Recibidas en Caja
 - **Fecha de adición:** 2026-10-28 17:06:00-05:00
 - Ejecutar en Supabase SQL Editor el nuevo procedimiento `sp_obtener_remesas_recibidas_caja` y la actualización de `sp_obtener_resumen_caja_activa`, `sp_cerrar_caja` y `sp_listar_cajas_activas_sucursal` para consolidar en base de datos la suma de remesas recibidas en el día dentro del saldo de caja.
+
+### 7. Ejecutar procedimientos de Recursos Humanos (Fases 1, 2 y 3) en Supabase
+- **Fecha de adición:** 2026-10-30 17:55:00-05:00
+- Ejecutar en Supabase SQL Editor los procedimientos de [`crud_recursos_humanos.sql`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/database/crud_recursos_humanos.sql): adecuación de tabla `marcaciones` y `permisos`, `fn_obtener_estado_asistencia_hoy`, `sp_marcar_asistencia_app`, `fn_verificar_asistencia_caja`, `sp_listar_mis_marcaciones_mes`, `sp_listar_asistencia_sucursal_dia`, `sp_registrar_marcacion_manual`, `sp_solicitar_permiso`, `sp_listar_mis_permisos`, `sp_listar_permisos_empresa`, `sp_evaluar_permiso`, `sp_listar_dias_no_laborados` y `sp_guardar_dia_no_laborado`.
+
+### 8. Continuar con Fase 4 (Pagos y Adelantos) y Fase 5 (Directorio y Cumpleaños) de MOD-17
+- **Fecha de adición:** 2026-10-30 17:55:00-05:00
+- Retomar implementación de `sp_registrar_adelanto`, `sp_liquidar_pago_mes` (`/rh/pagos`), y `fn_directorio_empleados`, widget de cumpleaños en Header/Dashboard (`/rh/directorio`).
+

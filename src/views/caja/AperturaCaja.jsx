@@ -5,6 +5,7 @@ import { cilLockLocked, cilWarning } from '@coreui/icons'
 import CardGenerico from '../../components/common/CardGenerico'
 import { useSession } from '../../hooks/useSession'
 import { cajaService } from '../../services/cajaService'
+import { asistenciaService } from '../../services/asistenciaService'
 import { useNavigate } from 'react-router-dom'
 import { formatMoneySoles } from '../../utils/validaciones'
 
@@ -35,10 +36,21 @@ const AperturaCaja = () => {
   const [cajaYaAbierta, setCajaYaAbierta] = useState(false)
   const [cajaCerradaHoy, setCajaCerradaHoy] = useState(null)
   const [cajaPendiente, setCajaPendiente] = useState(null)
+  const [sinEntradaHoy, setSinEntradaHoy] = useState(false)
 
   useEffect(() => {
     const fetchDatosIniciales = async () => {
       try {
+        // Verificar asistencia de hoy (RN-RH-06)
+        try {
+          const asis = await asistenciaService.verificarAsistenciaCaja(token)
+          if (asis?.success && !asis.tiene_entrada) {
+            setSinEntradaHoy(true)
+          }
+        } catch (e) {
+          console.warn('No se pudo verificar asistencia:', e)
+        }
+
         // 1. Verificar estado de caja en esta sucursal (RN-CAJA-09 / RN-CAJA-13)
         const estadoCaja = await cajaService.verificarEstadoCaja(token, sessionBranchId)
         
@@ -230,6 +242,15 @@ const AperturaCaja = () => {
         <strong>Apertura de Caja</strong>
       </CCardHeader>
       <CCardBody>
+        {sinEntradaHoy && (
+          <CAlert color="warning" className="d-flex align-items-center mb-3 shadow-sm border-warning">
+            <CIcon icon={cilWarning} className="me-2 flex-shrink-0" size="lg" />
+            <div>
+              <strong>Aviso de Asistencia (RN-RH-06):</strong> Aún no has registrado tu <strong>ENTRADA</strong> de hoy.
+              Recuerda registrar tu asistencia en la barra superior o en <a href="#/rh/marcaciones" className="alert-link">Mis Marcaciones</a>.
+            </div>
+          </CAlert>
+        )}
         <p>Formulario de apertura de caja.</p>
         <CRow className="g-4">
           {/* Columna de Billetes */}

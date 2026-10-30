@@ -1,388 +1,197 @@
-import React from 'react'
-import classNames from 'classnames'
+import React, { useState, useEffect, useCallback } from 'react'
+import { CAlert, CSpinner } from '@coreui/react'
+import { useSession } from '../../hooks/useSession'
+import { branchService } from '../../services/branchService'
+import { dashboardService } from '../../services/dashboardService'
 
-import {
-  CAvatar,
-  CButton,
-  CButtonGroup,
-  CCard,
-  CCardBody,
-  CCardFooter,
-  CCardHeader,
-  CCol,
-  CProgress,
-  CRow,
-  CTable,
-  CTableBody,
-  CTableDataCell,
-  CTableHead,
-  CTableHeaderCell,
-  CTableRow,
-} from '@coreui/react'
-import CIcon from '@coreui/icons-react'
-import {
-  cibCcAmex,
-  cibCcApplePay,
-  cibCcMastercard,
-  cibCcPaypal,
-  cibCcStripe,
-  cibCcVisa,
-  cibGoogle,
-  cibFacebook,
-  cibLinkedin,
-  cifBr,
-  cifEs,
-  cifFr,
-  cifIn,
-  cifPl,
-  cifUs,
-  cibTwitter,
-  cilCloudDownload,
-  cilPeople,
-  cilUser,
-  cilUserFemale,
-} from '@coreui/icons'
-
-import avatar1 from 'src/assets/images/avatars/1.jpg'
-import avatar2 from 'src/assets/images/avatars/2.jpg'
-import avatar3 from 'src/assets/images/avatars/3.jpg'
-import avatar4 from 'src/assets/images/avatars/4.jpg'
-import avatar5 from 'src/assets/images/avatars/5.jpg'
-import avatar6 from 'src/assets/images/avatars/6.jpg'
-
-// import WidgetsBrand from '../widgets/WidgetsBrand'
-// import WidgetsDropdown from '../widgets/WidgetsDropdown'
+// Subcomponentes del Dashboard (Fase D3)
+import BarraContextoDashboard from './BarraContextoDashboard'
+import TarjetasKpiDashboard from './TarjetasKpiDashboard'
 import MainChart from './MainChart'
-import PanelAperturaDiferida from './PanelAperturaDiferida'
+import MonitorOperativoDashboard from './MonitorOperativoDashboard'
 
 const Dashboard = () => {
-  const progressExample = [
-    { title: 'Visits', value: '29.703 Users', percent: 40, color: 'success' },
-    { title: 'Unique', value: '24.093 Users', percent: 20, color: 'info' },
-    { title: 'Pageviews', value: '78.706 Views', percent: 60, color: 'warning' },
-    { title: 'New Users', value: '22.123 Users', percent: 80, color: 'danger' },
-    { title: 'Bounce Rate', value: 'Average Rate', percent: 40.15, color: 'primary' },
-  ]
+  const {
+    token,
+    rol,
+    id_sucursal: sessionBranchId,
+    nombre_sucursal: sessionBranchName,
+    nombre_empresa: sessionCompanyName,
+  } = useSession()
 
-  const progressGroupExample1 = [
-    { title: 'Monday', value1: 34, value2: 78 },
-    { title: 'Tuesday', value1: 56, value2: 94 },
-    { title: 'Wednesday', value1: 12, value2: 67 },
-    { title: 'Thursday', value1: 43, value2: 91 },
-    { title: 'Friday', value1: 22, value2: 73 },
-    { title: 'Saturday', value1: 53, value2: 82 },
-    { title: 'Sunday', value1: 9, value2: 69 },
-  ]
+  const esAdminOSupervisor = rol === 'ADMIN' || rol === 'SUPERVISOR'
 
-  const progressGroupExample2 = [
-    { title: 'Male', icon: cilUser, value: 53 },
-    { title: 'Female', icon: cilUserFemale, value: 43 },
-  ]
+  // Estados de Filtros de Alcance (RN-DSH-01)
+  const [sucursalFiltro, setSucursalFiltro] = useState(
+    esAdminOSupervisor ? 0 : Number(sessionBranchId || 0),
+  )
+  const [sucursales, setSucursales] = useState([])
 
-  const progressGroupExample3 = [
-    { title: 'Organic Search', icon: cibGoogle, percent: 56, value: '191,235' },
-    { title: 'Facebook', icon: cibFacebook, percent: 15, value: '51,223' },
-    { title: 'Twitter', icon: cibTwitter, percent: 11, value: '37,564' },
-    { title: 'LinkedIn', icon: cibLinkedin, percent: 8, value: '27,319' },
-  ]
+  // Estados de Datos
+  const [kpisData, setKpisData] = useState(null)
+  const [graficoData, setGraficoData] = useState(null)
+  const [monitorData, setMonitorData] = useState(null)
 
-  const tableExample = [
-    {
-      avatar: { src: avatar1, status: 'success' },
-      user: {
-        name: 'Yiorgos Avraamu',
-        new: true,
-        registered: 'Jan 1, 2023',
-      },
-      country: { name: 'USA', flag: cifUs },
-      usage: {
-        value: 50,
-        period: 'Jun 11, 2023 - Jul 10, 2023',
-        color: 'success',
-      },
-      payment: { name: 'Mastercard', icon: cibCcMastercard },
-      activity: '10 sec ago',
-    },
-    {
-      avatar: { src: avatar2, status: 'danger' },
-      user: {
-        name: 'Avram Tarasios',
-        new: false,
-        registered: 'Jan 1, 2023',
-      },
-      country: { name: 'Brazil', flag: cifBr },
-      usage: {
-        value: 22,
-        period: 'Jun 11, 2023 - Jul 10, 2023',
-        color: 'info',
-      },
-      payment: { name: 'Visa', icon: cibCcVisa },
-      activity: '5 minutes ago',
-    },
-    {
-      avatar: { src: avatar3, status: 'warning' },
-      user: { name: 'Quintin Ed', new: true, registered: 'Jan 1, 2023' },
-      country: { name: 'India', flag: cifIn },
-      usage: {
-        value: 74,
-        period: 'Jun 11, 2023 - Jul 10, 2023',
-        color: 'warning',
-      },
-      payment: { name: 'Stripe', icon: cibCcStripe },
-      activity: '1 hour ago',
-    },
-    {
-      avatar: { src: avatar4, status: 'secondary' },
-      user: { name: 'Enéas Kwadwo', new: true, registered: 'Jan 1, 2023' },
-      country: { name: 'France', flag: cifFr },
-      usage: {
-        value: 98,
-        period: 'Jun 11, 2023 - Jul 10, 2023',
-        color: 'danger',
-      },
-      payment: { name: 'PayPal', icon: cibCcPaypal },
-      activity: 'Last month',
-    },
-    {
-      avatar: { src: avatar5, status: 'success' },
-      user: {
-        name: 'Agapetus Tadeáš',
-        new: true,
-        registered: 'Jan 1, 2023',
-      },
-      country: { name: 'Spain', flag: cifEs },
-      usage: {
-        value: 22,
-        period: 'Jun 11, 2023 - Jul 10, 2023',
-        color: 'primary',
-      },
-      payment: { name: 'Google Wallet', icon: cibCcApplePay },
-      activity: 'Last week',
-    },
-    {
-      avatar: { src: avatar6, status: 'danger' },
-      user: {
-        name: 'Friderik Dávid',
-        new: true,
-        registered: 'Jan 1, 2023',
-      },
-      country: { name: 'Poland', flag: cifPl },
-      usage: {
-        value: 43,
-        period: 'Jun 11, 2023 - Jul 10, 2023',
-        color: 'success',
-      },
-      payment: { name: 'Amex', icon: cibCcAmex },
-      activity: 'Last week',
-    },
-  ]
+  // Estados de Gráfico (RN-DSH-04)
+  const [periodo, setPeriodo] = useState('7D')
+  const [moneda, setMoneda] = useState('PEN')
+
+  // Estados de Carga y Feedback
+  const [cargandoGeneral, setCargandoGeneral] = useState(true)
+  const [cargandoGrafico, setCargandoGrafico] = useState(false)
+  const [errorGlobal, setErrorGlobal] = useState(null)
+  const [ultimaActualizacion, setUltimaActualizacion] = useState(null)
+
+  // 1. Cargar sucursales para el selector de Admin/Supervisor
+  useEffect(() => {
+    const cargarSucursales = async () => {
+      if (!token || !esAdminOSupervisor) return
+      try {
+        const res = await branchService.listarSucursales(token)
+        if (res.exito) {
+          setSucursales((res.datos || []).filter((s) => s.estado))
+        }
+      } catch (err) {
+        console.warn('Error al cargar catálogo de sucursales para dashboard:', err)
+      }
+    }
+    cargarSucursales()
+  }, [token, esAdminOSupervisor])
+
+  // 2. Cargar todas las métricas operativas (KPIs, Gráfico y Monitor)
+  const cargarDashboardCompleto = useCallback(async () => {
+    if (!token) return
+    try {
+      setCargandoGeneral(true)
+      setErrorGlobal(null)
+
+      const idSucursalQuery =
+        sucursalFiltro && Number(sucursalFiltro) > 0 ? Number(sucursalFiltro) : null
+
+      // Ejecutar llamadas en paralelo
+      const [resKpis, resGrafico, resMonitor] = await Promise.all([
+        dashboardService.obtenerKpisDashboard(token, idSucursalQuery),
+        dashboardService.obtenerGraficoDashboard(token, periodo, moneda, idSucursalQuery),
+        dashboardService.obtenerMonitorOperativoDashboard(token, idSucursalQuery),
+      ])
+
+      setKpisData(resKpis)
+      setGraficoData(resGrafico)
+      setMonitorData(resMonitor)
+
+      const ahora = new Date()
+      setUltimaActualizacion(
+        ahora.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+      )
+    } catch (err) {
+      console.error('Error al cargar dashboard completo:', err)
+      setErrorGlobal(err.message || 'Error al conectar con el servidor para cargar métricas.')
+    } finally {
+      setCargandoGeneral(false)
+    }
+  }, [token, sucursalFiltro, periodo, moneda])
+
+  // Carga inicial y ante cambio de sucursal
+  useEffect(() => {
+    cargarDashboardCompleto()
+  }, [cargarDashboardCompleto])
+
+  // 3. Conmutar filtro de período o moneda en el gráfico sin recargar todo el dashboard
+  const handleCambiarPeriodo = async (nuevoPeriodo) => {
+    if (nuevoPeriodo === periodo) return
+    setPeriodo(nuevoPeriodo)
+    try {
+      setCargandoGrafico(true)
+      const idSucursalQuery =
+        sucursalFiltro && Number(sucursalFiltro) > 0 ? Number(sucursalFiltro) : null
+      const res = await dashboardService.obtenerGraficoDashboard(
+        token,
+        nuevoPeriodo,
+        moneda,
+        idSucursalQuery,
+      )
+      setGraficoData(res)
+    } catch (err) {
+      console.error('Error al actualizar período del gráfico:', err)
+    } finally {
+      setCargandoGrafico(false)
+    }
+  }
+
+  const handleCambiarMoneda = async (nuevaMoneda) => {
+    if (nuevaMoneda === moneda) return
+    setMoneda(nuevaMoneda)
+    try {
+      setCargandoGrafico(true)
+      const idSucursalQuery =
+        sucursalFiltro && Number(sucursalFiltro) > 0 ? Number(sucursalFiltro) : null
+      const res = await dashboardService.obtenerGraficoDashboard(
+        token,
+        periodo,
+        nuevaMoneda,
+        idSucursalQuery,
+      )
+      setGraficoData(res)
+    } catch (err) {
+      console.error('Error al actualizar divisa del gráfico:', err)
+    } finally {
+      setCargandoGrafico(false)
+    }
+  }
+
+  const handleCambiarSucursal = (idSucursal) => {
+    setSucursalFiltro(Number(idSucursal || 0))
+  }
 
   return (
     <>
-      {/* <WidgetsDropdown className="mb-4" /> */}
-      <PanelAperturaDiferida />
-      
-      <CCard className="mb-4">
-        <CCardBody>
-          <CRow>
-            <CCol sm={5}>
-              <h4 id="traffic" className="card-title mb-0">
-                Traffic
-              </h4>
-              <div className="small text-body-secondary">January - July 2023</div>
-            </CCol>
-            <CCol sm={7} className="d-none d-md-block">
-              <CButton color="primary" className="float-end">
-                <CIcon icon={cilCloudDownload} />
-              </CButton>
-              <CButtonGroup className="float-end me-3">
-                {['Day', 'Month', 'Year'].map((value) => (
-                  <CButton
-                    color="outline-secondary"
-                    key={value}
-                    className="mx-0"
-                    active={value === 'Month'}
-                  >
-                    {value}
-                  </CButton>
-                ))}
-              </CButtonGroup>
-            </CCol>
-          </CRow>
-          <MainChart />
-        </CCardBody>
-        <CCardFooter>
-          <CRow
-            xs={{ cols: 1, gutter: 4 }}
-            sm={{ cols: 2 }}
-            lg={{ cols: 4 }}
-            xl={{ cols: 5 }}
-            className="mb-2 text-center"
-          >
-            {progressExample.map((item, index, items) => (
-              <CCol
-                className={classNames({
-                  'd-none d-xl-block': index + 1 === items.length,
-                })}
-                key={index}
-              >
-                <div className="text-body-secondary">{item.title}</div>
-                <div className="fw-semibold text-truncate">
-                  {item.value} ({item.percent}%)
-                </div>
-                <CProgress thin className="mt-2" color={item.color} value={item.percent} />
-              </CCol>
-            ))}
-          </CRow>
-        </CCardFooter>
-      </CCard>
-      {/* <WidgetsBrand className="mb-4" withCharts /> */}
-      <CRow>
-        <CCol xs>
-          <CCard className="mb-4">
-            <CCardHeader>Traffic {' & '} Sales</CCardHeader>
-            <CCardBody>
-              <CRow>
-                <CCol xs={12} md={6} xl={6}>
-                  <CRow>
-                    <CCol xs={6}>
-                      <div className="border-start border-start-4 border-start-info py-1 px-3">
-                        <div className="text-body-secondary text-truncate small">New Clients</div>
-                        <div className="fs-5 fw-semibold">9,123</div>
-                      </div>
-                    </CCol>
-                    <CCol xs={6}>
-                      <div className="border-start border-start-4 border-start-danger py-1 px-3 mb-3">
-                        <div className="text-body-secondary text-truncate small">
-                          Recurring Clients
-                        </div>
-                        <div className="fs-5 fw-semibold">22,643</div>
-                      </div>
-                    </CCol>
-                  </CRow>
-                  <hr className="mt-0" />
-                  {progressGroupExample1.map((item, index) => (
-                    <div className="progress-group mb-4" key={index}>
-                      <div className="progress-group-prepend">
-                        <span className="text-body-secondary small">{item.title}</span>
-                      </div>
-                      <div className="progress-group-bars">
-                        <CProgress thin color="info" value={item.value1} />
-                        <CProgress thin color="danger" value={item.value2} />
-                      </div>
-                    </div>
-                  ))}
-                </CCol>
-                <CCol xs={12} md={6} xl={6}>
-                  <CRow>
-                    <CCol xs={6}>
-                      <div className="border-start border-start-4 border-start-warning py-1 px-3 mb-3">
-                        <div className="text-body-secondary text-truncate small">Pageviews</div>
-                        <div className="fs-5 fw-semibold">78,623</div>
-                      </div>
-                    </CCol>
-                    <CCol xs={6}>
-                      <div className="border-start border-start-4 border-start-success py-1 px-3 mb-3">
-                        <div className="text-body-secondary text-truncate small">Organic</div>
-                        <div className="fs-5 fw-semibold">49,123</div>
-                      </div>
-                    </CCol>
-                  </CRow>
+      {/* Barra Superior de Contexto, Filtro de Sucursal y Alertas Inteligentes (RN-DSH-01, RN-DSH-05) */}
+      <BarraContextoDashboard
+        sucursales={sucursales}
+        sucursalSeleccionada={sucursalFiltro}
+        onCambiarSucursal={handleCambiarSucursal}
+        esAdminOSupervisor={esAdminOSupervisor}
+        nombreEmpresa={sessionCompanyName}
+        nombreSucursalActual={sessionBranchName}
+        alertaCaja={kpisData?.alertas?.estado_caja || 'ABIERTA_HOY'}
+        alertas={kpisData?.alertas || {}}
+        onRefrescar={cargarDashboardCompleto}
+        cargando={cargandoGeneral}
+        ultimaActualizacion={ultimaActualizacion}
+      />
 
-                  <hr className="mt-0" />
+      {errorGlobal && (
+        <CAlert color="danger" dismissible className="mb-4 shadow-sm border-0">
+          <strong>No se pudieron cargar todas las métricas:</strong> {errorGlobal}
+        </CAlert>
+      )}
 
-                  {progressGroupExample2.map((item, index) => (
-                    <div className="progress-group mb-4" key={index}>
-                      <div className="progress-group-header">
-                        <CIcon className="me-2" icon={item.icon} size="lg" />
-                        <span>{item.title}</span>
-                        <span className="ms-auto fw-semibold">{item.value}%</span>
-                      </div>
-                      <div className="progress-group-bars">
-                        <CProgress thin color="warning" value={item.value} />
-                      </div>
-                    </div>
-                  ))}
+      {/* 4 Tarjetas KPI Superiores Multi-Divisa (RN-DSH-03) */}
+      <TarjetasKpiDashboard
+        kpis={kpisData?.kpis || {}}
+        rol={rol}
+      />
 
-                  <div className="mb-5"></div>
+      {/* Gráfico Principal de Evolución y Footer por Canal (RN-DSH-04) */}
+      <MainChart
+        labels={graficoData?.labels || []}
+        series={graficoData?.series || {}}
+        totales={graficoData?.totales || {}}
+        resumenCanales={graficoData?.resumen_canales || {}}
+        periodo={periodo}
+        onCambiarPeriodo={handleCambiarPeriodo}
+        moneda={moneda}
+        onCambiarMoneda={handleCambiarMoneda}
+        cargando={cargandoGrafico}
+      />
 
-                  {progressGroupExample3.map((item, index) => (
-                    <div className="progress-group" key={index}>
-                      <div className="progress-group-header">
-                        <CIcon className="me-2" icon={item.icon} size="lg" />
-                        <span>{item.title}</span>
-                        <span className="ms-auto fw-semibold">
-                          {item.value}{' '}
-                          <span className="text-body-secondary small">({item.percent}%)</span>
-                        </span>
-                      </div>
-                      <div className="progress-group-bars">
-                        <CProgress thin color="success" value={item.percent} />
-                      </div>
-                    </div>
-                  ))}
-                </CCol>
-              </CRow>
-
-              <br />
-
-              <CTable align="middle" className="mb-0 border" hover responsive>
-                <CTableHead className="text-nowrap">
-                  <CTableRow>
-                    <CTableHeaderCell className="bg-body-tertiary text-center">
-                      <CIcon icon={cilPeople} />
-                    </CTableHeaderCell>
-                    <CTableHeaderCell className="bg-body-tertiary">User</CTableHeaderCell>
-                    <CTableHeaderCell className="bg-body-tertiary text-center">
-                      Country
-                    </CTableHeaderCell>
-                    <CTableHeaderCell className="bg-body-tertiary">Usage</CTableHeaderCell>
-                    <CTableHeaderCell className="bg-body-tertiary text-center">
-                      Payment Method
-                    </CTableHeaderCell>
-                    <CTableHeaderCell className="bg-body-tertiary">Activity</CTableHeaderCell>
-                  </CTableRow>
-                </CTableHead>
-                <CTableBody>
-                  {tableExample.map((item, index) => (
-                    <CTableRow v-for="item in tableItems" key={index}>
-                      <CTableDataCell className="text-center">
-                        <CAvatar size="md" src={item.avatar.src} status={item.avatar.status} />
-                      </CTableDataCell>
-                      <CTableDataCell>
-                        <div>{item.user.name}</div>
-                        <div className="small text-body-secondary text-nowrap">
-                          <span>{item.user.new ? 'New' : 'Recurring'}</span> | Registered:{' '}
-                          {item.user.registered}
-                        </div>
-                      </CTableDataCell>
-                      <CTableDataCell className="text-center">
-                        <CIcon size="xl" icon={item.country.flag} title={item.country.name} />
-                      </CTableDataCell>
-                      <CTableDataCell>
-                        <div className="d-flex justify-content-between text-nowrap">
-                          <div className="fw-semibold">{item.usage.value}%</div>
-                          <div className="ms-3">
-                            <small className="text-body-secondary">{item.usage.period}</small>
-                          </div>
-                        </div>
-                        <CProgress thin color={item.usage.color} value={item.usage.value} />
-                      </CTableDataCell>
-                      <CTableDataCell className="text-center">
-                        <CIcon size="xl" icon={item.payment.icon} />
-                      </CTableDataCell>
-                      <CTableDataCell>
-                        <div className="small text-body-secondary text-nowrap">Last login</div>
-                        <div className="fw-semibold text-nowrap">{item.activity}</div>
-                      </CTableDataCell>
-                    </CTableRow>
-                  ))}
-                </CTableBody>
-              </CTable>
-            </CCardBody>
-          </CCard>
-        </CCol>
-      </CRow>
+      {/* Monitor Operativo Inferior: Cajas del día, Agentes y Bandeja de Remesas Pendientes (RN-DSH-02, RN-DSH-05) */}
+      <MonitorOperativoDashboard
+        cajasDia={monitorData?.cajas_dia || []}
+        agentesActivos={monitorData?.agentes_activos || []}
+        remesasPendientes={monitorData?.remesas_pendientes || []}
+        cargando={cargandoGeneral}
+      />
     </>
   )
 }

@@ -309,6 +309,17 @@ Este documento compila las directrices, restricciones lógicas y reglas financie
 - **Tarjeta 3 (Liquidez en Agentes):** Suma de Saldo en Cuenta POS y Saldo en Efectivo Gaveta de agentes activos dentro del alcance, separado por moneda.
 - **Tarjeta 4 (Diferenciada por Rol):** Para `ADMIN`/`SUPERVISOR` muestra Saldos Globales de `cuentas_empresa` + Comisiones del Día (`PEN`/`USD`); para `EMPLEADO` muestra solo el saldo de sus cuentas asignadas (`asignacion_cuenta_empleado`) + total de Remesas Pendientes de Pago en su sucursal.
 
+### RN-DSH-04: Gráfico Principal (`MainChart.jsx`), Filtros de Período y Pie por Canal (2026-10-30 12:35:00-05:00)
+- **Series:** Remesas Enviadas (`monto + comision + otros_gastos`), Remesas Entregadas (`monto`) y Volumen de Operaciones de Agente (`monto_ing + monto_sal`).
+- **Filtros Temporales:** `7 Días` (diario), `Mes Actual` (diario) y `Año Actual` (mensual).
+- **Aislamiento de Divisa:** Conmutador estricto `PEN (S/)` y `USD ($)` para evitar mezclar escalas (`RN-FIN-02`).
+- **Pie de Canal:** Desglose porcentual y monetario en el período para Ventanilla Efectivo, Cuentas Empresa (Asociados) y Agente Bancario, más contador de remesas pendientes de cobro creadas.
+
+### RN-DSH-05: Monitor Operativo Inferior, Bandeja de Pendientes y Alertas (2026-10-30 12:35:00-05:00)
+- **Monitor en Vivo:** Cajas diarias del día (`ABIERTA`/`CERRADA`, cajero, saldo estimado) y Agentes Corresponsales (`ABIERTA`/`SIN_TURNO`, banco, saldos cuenta/efectivo).
+- **Bandeja Rápida de Pendientes:** Top 10 remesas en estado `REGISTRADA` o `COBRADA_PARCIALMENTE` dirigidas a la sucursal de alcance.
+- **Alertas Inteligentes:** Detección de cajas huérfanas (`PENDIENTE_CIERRE`), advertencia de turno no abierto hoy (`SIN_CAJA_HOY`) y sobregiro de cuentas bancarias o agentes (< 0.00).
+
 
 
 

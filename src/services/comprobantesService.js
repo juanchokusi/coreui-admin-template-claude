@@ -2,16 +2,12 @@ import { supabase } from './supabase'
 
 export const comprobantesService = {
   /**
-   * Obtiene la lista de tipos de comprobante filtrado por empresa
+   * Obtiene la lista de tipos de comprobante de la empresa de la sesión activa (RN-LOG-02)
    */
   listarTiposComprobante: async (token, idEmpresa = null) => {
     try {
       if (!token) {
-        let query = supabase.from('tipo_comprobante').select('*').order('id_tipo_comprobante', { ascending: true })
-        if (idEmpresa) query = query.eq('id_empresa', idEmpresa)
-        const { data, error } = await query
-        if (error) throw error
-        return data || []
+        throw new Error('Sesión no válida. Inicie sesión nuevamente.')
       }
 
       const { data, error } = await supabase.rpc('sp_listar_tipos_comprobante', {
@@ -32,19 +28,55 @@ export const comprobantesService = {
   },
 
   /**
-   * Registra o actualiza un tipo de comprobante
+   * Registra o actualiza un tipo de comprobante (RN-FAC-03, RN-FAC-17)
    */
   guardarTipoComprobante: async (token, tipoData) => {
     try {
-      const { data, error } = await supabase.rpc('sp_guardar_tipo_comprobante', {
+      if (!token) {
+        throw new Error('Sesión no válida. Inicie sesión nuevamente.')
+      }
+
+      const codigoSunat = String(tipoData.codigo_sunat || '00').trim()
+      const esFiscalEfectivo = ['01', '03', '07', '08'].includes(codigoSunat)
+        ? true
+        : Boolean(tipoData.es_fiscal)
+
+      let { data, error } = await supabase.rpc('sp_guardar_tipo_comprobante', {
         p_token: token,
-        p_id_tipo_comprobante: tipoData.id_tipo_comprobante ? Number(tipoData.id_tipo_comprobante) : null,
+        p_id_tipo_comprobante: tipoData.id_tipo_comprobante
+          ? Number(tipoData.id_tipo_comprobante)
+          : null,
         p_id_empresa: Number(tipoData.id_empresa),
         p_nombre: tipoData.nombre,
-        p_es_fiscal: Boolean(tipoData.es_fiscal),
+        p_es_fiscal: esFiscalEfectivo,
         p_genera_correlativo: Boolean(tipoData.genera_correlativo),
         p_activo: tipoData.activo !== false,
+        p_codigo_sunat: codigoSunat,
       })
+
+      // Fallback de compatibilidad mientras se despliega la firma nueva en Supabase
+      if (
+        error &&
+        (error.code === 'PGRST202' ||
+          error.message?.includes('p_codigo_sunat') ||
+          error.message?.includes('schema cache'))
+      ) {
+        const fallback = await supabase.rpc('sp_guardar_tipo_comprobante', {
+          p_token: token,
+          p_id_tipo_comprobante: tipoData.id_tipo_comprobante
+            ? Number(tipoData.id_tipo_comprobante)
+            : null,
+          p_id_empresa: Number(tipoData.id_empresa),
+          p_nombre: tipoData.nombre,
+          p_es_fiscal: esFiscalEfectivo,
+          p_genera_correlativo: Boolean(tipoData.genera_correlativo),
+          p_activo: tipoData.activo !== false,
+        })
+        if (!fallback.error) {
+          data = fallback.data
+          error = null
+        }
+      }
 
       if (error) throw error
       if (data && data.exito === false) {
@@ -59,10 +91,14 @@ export const comprobantesService = {
   },
 
   /**
-   * Activa o desactiva lógicamente un tipo de comprobante
+   * Activa o desactiva lógicamente un tipo de comprobante (RN-FAC-17)
    */
   cambiarEstadoTipoComprobante: async (token, idTipoComprobante, activo) => {
     try {
+      if (!token) {
+        throw new Error('Sesión no válida. Inicie sesión nuevamente.')
+      }
+
       const { data, error } = await supabase.rpc('sp_cambiar_estado_tipo_comprobante', {
         p_token: token,
         p_id_tipo_comprobante: Number(idTipoComprobante),
@@ -82,23 +118,12 @@ export const comprobantesService = {
   },
 
   /**
-   * Obtiene la lista de numeraciones y series para un tipo de comprobante
+   * Obtiene la lista de numeraciones y series para un tipo de comprobante (RN-LOG-02, RN-FAC-16)
    */
   listarNumeraciones: async (token, idTipoComprobante, idSucursal = null) => {
     try {
       if (!token) {
-        let query = supabase
-          .from('numeracion_comprobantes')
-          .select('*, sucursales(nombre, codigo)')
-          .eq('id_tipo_comprobante', idTipoComprobante)
-        if (idSucursal) query = query.eq('id_sucursal', idSucursal)
-        const { data, error } = await query
-        if (error) throw error
-        return (data || []).map((row) => ({
-          ...row,
-          sucursal_nombre: row.sucursales?.nombre || '',
-          sucursal_codigo: row.sucursales?.codigo || '',
-        }))
+        throw new Error('Sesión no válida. Inicie sesión nuevamente.')
       }
 
       const { data, error } = await supabase.rpc('sp_listar_numeracion_comprobantes', {
@@ -120,11 +145,15 @@ export const comprobantesService = {
   },
 
   /**
-   * Guarda o edita una numeración/serie para una sucursal y tipo de comprobante
+   * Guarda o edita una numeración/serie para una sucursal y tipo de comprobante (RN-FAC-17, RN-FAC-18)
    */
   guardarNumeracion: async (token, numeracionData) => {
     try {
-      const { data, error } = await supabase.rpc('sp_guardar_numeracion_comprobante', {
+      if (!token) {
+        throw new Error('Sesión no válida. Inicie sesión nuevamente.')
+      }
+
+      let { data, error } = await supabase.rpc('sp_guardar_numeracion_comprobante', {
         p_token: token,
         p_id_numeracion: numeracionData.id_numeracion ? Number(numeracionData.id_numeracion) : null,
         p_id_empresa: Number(numeracionData.id_empresa),
@@ -132,7 +161,33 @@ export const comprobantesService = {
         p_id_tipo_comprobante: Number(numeracionData.id_tipo_comprobante),
         p_serie: numeracionData.serie,
         p_correlativo_actual: Number(numeracionData.correlativo_actual || 0),
+        p_es_contingencia: Boolean(numeracionData.es_contingencia),
+        p_activo: numeracionData.activo !== false,
       })
+
+      // Fallback de compatibilidad mientras se despliega la firma nueva en Supabase
+      if (
+        error &&
+        (error.code === 'PGRST202' ||
+          error.message?.includes('p_es_contingencia') ||
+          error.message?.includes('schema cache'))
+      ) {
+        const fallback = await supabase.rpc('sp_guardar_numeracion_comprobante', {
+          p_token: token,
+          p_id_numeracion: numeracionData.id_numeracion
+            ? Number(numeracionData.id_numeracion)
+            : null,
+          p_id_empresa: Number(numeracionData.id_empresa),
+          p_id_sucursal: Number(numeracionData.id_sucursal),
+          p_id_tipo_comprobante: Number(numeracionData.id_tipo_comprobante),
+          p_serie: numeracionData.serie,
+          p_correlativo_actual: Number(numeracionData.correlativo_actual || 0),
+        })
+        if (!fallback.error) {
+          data = fallback.data
+          error = null
+        }
+      }
 
       if (error) throw error
       if (data && data.exito === false) {
@@ -147,10 +202,14 @@ export const comprobantesService = {
   },
 
   /**
-   * Elimina una serie si no tiene comprobantes emitidos
+   * Elimina una serie si no tiene comprobantes emitidos (RN-FAC-17)
    */
   eliminarNumeracion: async (token, idNumeracion) => {
     try {
+      if (!token) {
+        throw new Error('Sesión no válida. Inicie sesión nuevamente.')
+      }
+
       const { data, error } = await supabase.rpc('sp_eliminar_numeracion_comprobante', {
         p_token: token,
         p_id_numeracion: Number(idNumeracion),

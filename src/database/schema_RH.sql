@@ -44,6 +44,8 @@ create table empresas (
     telefono        varchar(20),
     email           varchar(100),
     logo_url        text,
+    tipo_afectacion_igv varchar(2) not null default '10', -- '10' Gravado, '20' Exonerado, '30' Inafecto (RN-FAC-12)
+    porcentaje_igv  numeric(5,2) not null default 18.00,  -- Porcentaje IGV configurable por empresa (RN-FAC-13)
     activo          boolean not null default true,
     created_at      timestamp not null default now(),
     updated_at      timestamp not null default now()

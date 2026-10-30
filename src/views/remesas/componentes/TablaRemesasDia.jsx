@@ -1,19 +1,23 @@
 import React, { useState, useEffect } from 'react'
-import { CBadge, CSpinner, CRow, CCol, CModal, CModalHeader, CModalTitle, CModalBody, CImage, CModalFooter, CButton, CFormTextarea } from '@coreui/react'
+import { CBadge, CSpinner, CRow, CCol, CModal, CModalHeader, CModalTitle, CModalBody, CImage, CModalFooter, CButton, CFormTextarea, CAlert } from '@coreui/react'
+import { useNavigate } from 'react-router-dom'
 import DataTableGenerico, { RenderCeldaMedia } from '../../../components/common/DataTableGenerico'
 import CardGenerico from '../../../components/common/CardGenerico'
 import FilaExpandibleGenerica from '../../../components/common/FilaExpandibleGenerica'
 import { remesasService } from '../../../services/remesasService'
 import { useSession } from '../../../hooks/useSession'
-import { cilPencil, cilBan, cilPrint, cilCloudUpload } from '@coreui/icons'
+import { cilPencil, cilBan, cilPrint, cilCloudUpload, cilDescription } from '@coreui/icons'
 import CIcon from '@coreui/icons-react'
 import VoucherUpload from '../../../components/VoucherUpload'
 import ModalEditarRemesa from './ModalEditarRemesa'
 import AutoDismissAlert from '../../../components/common/AutoDismissAlert'
 import ModalImprimirTicket from '../../../components/common/ModalImprimirTicket'
+import ModalImprimirComprobante from '../../facturacion/ModalImprimirComprobante'
 import LogoBilletera from '../../../components/common/LogoBilletera'
+import { aCentavosEnteros, deCentavosAMonto } from '../../../utils/validaciones'
 
 const TablaRemesasDia = ({ refreshKey, fechaFiltro, modoSoloLectura = false }) => {
+  const navigate = useNavigate()
   const [remesas, setRemesas] = useState([])
   const [cargando, setCargando] = useState(false)
   const [modalVoucherVisible, setModalVoucherVisible] = useState(false)
@@ -29,6 +33,8 @@ const TablaRemesasDia = ({ refreshKey, fechaFiltro, modoSoloLectura = false }) =
   const [remesaAEditar, setRemesaAEditar] = useState(null)
   const [modalImprimirVisible, setModalImprimirVisible] = useState(false)
   const [remesaAImprimirId, setRemesaAImprimirId] = useState(null)
+  const [modalComprobanteVisible, setModalComprobanteVisible] = useState(false)
+  const [idComprobanteAImprimir, setIdComprobanteAImprimir] = useState(null)
   const { token, id_sucursal: sessionBranchId, id_empresa: sessionCompanyId } = useSession()
 
   const clearAlert = () => {
@@ -73,11 +79,11 @@ const TablaRemesasDia = ({ refreshKey, fechaFiltro, modoSoloLectura = false }) =
     
     try {
       setProcesandoAnulacion(true)
-      await remesasService.anularRemesa(token, remesaAAnular.id_remesa, motivoAnulacion)
+      const res = await remesasService.anularRemesa(token, remesaAAnular.id_remesa, motivoAnulacion)
       setModalAnularVisible(false)
       setRemesaAAnular(null)
       setMotivoAnulacion('')
-      setAlertConfig({ visible: true, color: 'success', message: 'Remesa anulada correctamente.' })
+      setAlertConfig({ visible: true, color: 'success', message: res?.mensaje || 'Remesa anulada correctamente.' })
       cargarRemesas()
     } catch (error) {
       setAlertConfig({ visible: true, color: 'danger', message: error.message || 'Ocurrió un error al anular la remesa.' })
@@ -169,11 +175,31 @@ const TablaRemesasDia = ({ refreshKey, fechaFiltro, modoSoloLectura = false }) =
       id: 'imprimir',
       icono: cilPrint,
       color: 'secondary',
-      title: 'Imprimir comprobante',
+      title: 'Imprimir ticket de remesa',
       onClick: (data) => {
         clearAlert()
         setRemesaAImprimirId(data.id_remesa)
         setModalImprimirVisible(true)
+      },
+    },
+    {
+      id: 'facturar',
+      icono: cilDescription,
+      color: 'primary',
+      title: 'Comprobante de Pago (Emitir / Ver)',
+      disabled: (data) => !data.id_comprobante && (data.estado === 'ANULADA' || Number(data.comision || 0) <= 0),
+      onClick: (data) => {
+        clearAlert()
+        if (data.id_comprobante) {
+          setIdComprobanteAImprimir(data.id_comprobante)
+          setModalComprobanteVisible(true)
+          return
+        }
+        if (data.estado === 'ANULADA' || Number(data.comision || 0) <= 0) {
+          setAlertConfig({ visible: true, color: 'warning', message: 'Solo se puede emitir comprobante para remesas no anuladas con comisión mayor a cero.' })
+          return
+        }
+        navigate(`/facturacion/emitir?id_remesa=${data.id_remesa}`)
       },
     },
     {
@@ -237,6 +263,23 @@ const TablaRemesasDia = ({ refreshKey, fechaFiltro, modoSoloLectura = false }) =
             </p>
             <p className="mb-1">
               <strong>Moneda:</strong> {data.moneda || 'PEN'}
+            </p>
+            <p className="mb-1">
+              <strong>Comprobante:</strong>{' '}
+              {data.id_comprobante ? (
+                <CBadge
+                  color={data.comprobante_codigo_sunat === '00' ? 'secondary' : 'primary'}
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => {
+                    setIdComprobanteAImprimir(data.id_comprobante)
+                    setModalComprobanteVisible(true)
+                  }}
+                >
+                  {data.comprobante_tipo_nombre}: {data.comprobante_numero}
+                </CBadge>
+              ) : (
+                <span className="text-muted">Sin emitir</span>
+              )}
             </p>
           </CCol>
           <CCol md={4}>
@@ -377,6 +420,9 @@ const TablaRemesasDia = ({ refreshKey, fechaFiltro, modoSoloLectura = false }) =
       right: true,
       cell: (row) => {
         const symbol = row.moneda === 'USD' ? '$' : 'S/'
+        const totalExacto = deCentavosAMonto(
+          aCentavosEnteros(row.monto) + aCentavosEnteros(row.comision)
+        ).toFixed(2)
         return (
           <div className="text-end text-nowrap">
             <div>
@@ -386,19 +432,48 @@ const TablaRemesasDia = ({ refreshKey, fechaFiltro, modoSoloLectura = false }) =
               Com.: {symbol} {row.comision}
             </div>
             <div className="text-success fw-bold">
-              Total: {symbol} {(Number(row.monto) + Number(row.comision)).toFixed(2)}
+              Total: {symbol} {totalExacto}
             </div>
           </div>
         )
       },
     },
     {
-      name: 'Estado',
+      name: 'Estado / CPE',
       selector: (row) => row.estado,
       sortable: true,
-      width: '100px',
+      width: '125px',
       compact: true,
-      cell: (row) => <CBadge color={getBadgeColor(row.estado)}>{row.estado}</CBadge>,
+      cell: (row) => (
+        <div className="d-flex flex-column align-items-start gap-1 my-1">
+          <CBadge color={getBadgeColor(row.estado)}>{row.estado}</CBadge>
+          {row.id_comprobante ? (
+            <CBadge
+              color={row.comprobante_codigo_sunat === '00' ? 'secondary' : 'primary'}
+              style={{ cursor: 'pointer' }}
+              onClick={() => {
+                setIdComprobanteAImprimir(row.id_comprobante)
+                setModalComprobanteVisible(true)
+              }}
+              title={`Ver ${row.comprobante_tipo_nombre || 'Comprobante'}`}
+            >
+              {row.comprobante_numero}
+            </CBadge>
+          ) : (
+            row.estado !== 'ANULADA' &&
+            Number(row.comision || 0) > 0 && (
+              <span
+                className="badge bg-light text-secondary border"
+                style={{ cursor: 'pointer', fontSize: '0.68rem' }}
+                onClick={() => navigate(`/facturacion/emitir?id_remesa=${row.id_remesa}`)}
+                title="Emitir comprobante por la comisión de esta remesa"
+              >
+                + Emitir CPE
+              </span>
+            )
+          )}
+        </div>
+      ),
     },
     {
       name: 'Canal Cobro',
@@ -452,7 +527,7 @@ const TablaRemesasDia = ({ refreshKey, fechaFiltro, modoSoloLectura = false }) =
         nombreExportacion="reporte_remesas_dia"
         mostrarNumeracion={true}
         accionesFila={misAcciones}
-        maxColumnasAcciones={2}
+        maxColumnasAcciones={3}
         paginationPerPage={15}
         expandableRows
         expandableRowsComponent={ExpandedComponent}
@@ -539,6 +614,16 @@ const TablaRemesasDia = ({ refreshKey, fechaFiltro, modoSoloLectura = false }) =
         </CModalHeader>
         <CModalBody>
           <p>¿Está seguro de anular la remesa <strong>{remesaAAnular?.codigo_remesa}</strong>?</p>
+          {remesaAAnular?.id_comprobante && remesaAAnular?.comprobante_codigo_sunat !== '00' && (
+            <CAlert color="danger" className="small py-2">
+              <strong>Comprobante Fiscal Vigente ({remesaAAnular.comprobante_numero}):</strong> Esta remesa cuenta con una {remesaAAnular.comprobante_tipo_nombre} emitida. Debe emitir primero una <strong>Nota de Crédito</strong> antes de poder anular la remesa (`RN-FAC-22`).
+            </CAlert>
+          )}
+          {remesaAAnular?.id_comprobante && remesaAAnular?.comprobante_codigo_sunat === '00' && (
+            <CAlert color="info" className="small py-2">
+              <strong>Ticket Interno Vinculado ({remesaAAnular.comprobante_numero}):</strong> Si fue emitido hoy, se anulará automáticamente junto con la remesa (`RN-FAC-22`).
+            </CAlert>
+          )}
           <CFormTextarea
             label="Motivo de anulación (Obligatorio)"
             rows={3}
@@ -552,7 +637,15 @@ const TablaRemesasDia = ({ refreshKey, fechaFiltro, modoSoloLectura = false }) =
           <CButton color="secondary" onClick={() => setModalAnularVisible(false)} disabled={procesandoAnulacion}>
             Cancelar
           </CButton>
-          <CButton color="danger" onClick={confirmarAnulacion} disabled={procesandoAnulacion || !motivoAnulacion.trim()}>
+          <CButton
+            color="danger"
+            onClick={confirmarAnulacion}
+            disabled={
+              procesandoAnulacion ||
+              !motivoAnulacion.trim() ||
+              Boolean(remesaAAnular?.id_comprobante && remesaAAnular?.comprobante_codigo_sunat !== '00')
+            }
+          >
             {procesandoAnulacion ? <CSpinner size="sm" /> : 'Confirmar Anulación'}
           </CButton>
         </CModalFooter>
@@ -584,6 +677,18 @@ const TablaRemesasDia = ({ refreshKey, fechaFiltro, modoSoloLectura = false }) =
           onClose={() => {
             setModalImprimirVisible(false)
             setRemesaAImprimirId(null)
+          }}
+        />
+      )}
+
+      {/* Modal Imprimir Comprobante de Pago (80mm / A4 / WhatsApp) */}
+      {modalComprobanteVisible && (
+        <ModalImprimirComprobante
+          visible={modalComprobanteVisible}
+          idComprobante={idComprobanteAImprimir}
+          onClose={() => {
+            setModalComprobanteVisible(false)
+            setIdComprobanteAImprimir(null)
           }}
         />
       )}

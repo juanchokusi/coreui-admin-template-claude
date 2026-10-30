@@ -10,6 +10,7 @@ import {
   cilTrash,
   cilDescription,
   cilBuilding,
+  cilLockLocked,
 } from '@coreui/icons'
 import {
   CCard,
@@ -35,11 +36,40 @@ import DataTableGenerico from '../../components/common/DataTableGenerico'
 import { useSession } from '../../hooks/useSession'
 import { comprobantesService } from '../../services/comprobantesService'
 import { branchService } from '../../services/branchService'
-import { companyService } from '../../services/companyService'
 import { toUpperCaseText } from '../../utils/validaciones'
 
+const CODIGOS_SUNAT_CATALOGO = [
+  { codigo: '01', label: '01 — Factura', esFiscal: true, color: 'primary' },
+  { codigo: '03', label: '03 — Boleta de Venta', esFiscal: true, color: 'info' },
+  { codigo: '07', label: '07 — Nota de Crédito', esFiscal: true, color: 'warning' },
+  { codigo: '08', label: '08 — Nota de Débito', esFiscal: true, color: 'danger' },
+  {
+    codigo: '00',
+    label: '00 — Ticket / Nota Interna (No Fiscal)',
+    esFiscal: false,
+    color: 'secondary',
+  },
+]
+
+const obtenerInfoCodigoSunat = (codigo, nombre = '') => {
+  const clean = String(codigo || '').trim()
+  const encontrado = CODIGOS_SUNAT_CATALOGO.find((item) => item.codigo === clean && clean !== '00')
+  if (encontrado) return encontrado
+
+  if (clean === '00' && nombre) {
+    const upper = nombre.toUpperCase()
+    if (upper.includes('FACTURA')) return CODIGOS_SUNAT_CATALOGO[0]
+    if (upper.includes('BOLETA')) return CODIGOS_SUNAT_CATALOGO[1]
+    if (upper.includes('CREDITO') || upper.includes('CRÉDITO')) return CODIGOS_SUNAT_CATALOGO[2]
+    if (upper.includes('DEBITO') || upper.includes('DÉBITO')) return CODIGOS_SUNAT_CATALOGO[3]
+  }
+
+  return CODIGOS_SUNAT_CATALOGO[4]
+}
+
 const ComprobantesAdmin = () => {
-  const { token, id_empresa, rol } = useSession()
+  const { token, id_empresa, nombre_empresa, rol } = useSession()
+  const esAdmin = rol === 'ADMIN'
 
   // 1. Estados principales
   const [tipos, setTipos] = useState([])
@@ -56,10 +86,8 @@ const ComprobantesAdmin = () => {
   const [series, setSeries] = useState([])
   const [loadingSeries, setLoadingSeries] = useState(false)
 
-  // Sucursales y empresas para selects
+  // Sucursales de la empresa activa
   const [sucursales, setSucursales] = useState([])
-  const [empresas, setEmpresas] = useState([])
-  const [empresaFiltro, setEmpresaFiltro] = useState(id_empresa || '')
 
   // Alertas
   const [error, setError] = useState('')
@@ -70,10 +98,12 @@ const ComprobantesAdmin = () => {
   const [formTipo, setFormTipo] = useState({
     id_tipo_comprobante: null,
     id_empresa: id_empresa || '',
+    codigo_sunat: '00',
     nombre: '',
     es_fiscal: false,
     genera_correlativo: true,
     activo: true,
+    total_emitidos: 0,
   })
 
   // Modal para Desactivar / Activar Tipo
@@ -87,30 +117,18 @@ const ComprobantesAdmin = () => {
     id_sucursal: '',
     serie: '',
     correlativo_actual: 0,
+    correlativo_actual_original: 0,
+    es_contingencia: false,
+    activo: true,
+    total_emitidos: 0,
+    max_correlativo_emitido: 0,
   })
 
   // Modal para Eliminar Serie
   const [modalEliminarSerieVisible, setModalEliminarSerieVisible] = useState(false)
   const [serieParaEliminar, setSerieParaEliminar] = useState(null)
 
-  // Determinar empresa efectiva
-  const empresaActivaId = useMemo(() => {
-    return empresaFiltro || id_empresa || null
-  }, [empresaFiltro, id_empresa])
-
-  // Cargar empresas si el rol es SUPERADMIN
-  useEffect(() => {
-    if (rol === 'SUPERADMIN' && token) {
-      companyService.listarEmpresas(token).then((data) => {
-        setEmpresas(data || [])
-        if (!empresaFiltro && data?.length > 0) {
-          setEmpresaFiltro(String(data[0].id_empresa))
-        }
-      }).catch((err) => console.error('Error al cargar empresas:', err))
-    }
-  }, [rol, token, empresaFiltro])
-
-  // Cargar sucursales de la empresa
+  // Cargar sucursales de la empresa de la sesión (RN-LOG-02)
   const cargarSucursales = useCallback(async () => {
     if (!token) return
     try {
@@ -127,39 +145,42 @@ const ComprobantesAdmin = () => {
 
   // Cargar catálogo de tipos de comprobante
   const cargarTipos = useCallback(async () => {
-    if (!token && !empresaActivaId) return
+    if (!token) return
     try {
       setLoadingTipos(true)
       setError('')
-      const data = await comprobantesService.listarTiposComprobante(token, empresaActivaId)
+      const data = await comprobantesService.listarTiposComprobante(token, id_empresa)
       setTipos(data || [])
     } catch (err) {
       setError(err.message || 'Error al cargar los tipos de comprobante.')
     } finally {
       setLoadingTipos(false)
     }
-  }, [token, empresaActivaId])
+  }, [token, id_empresa])
 
   useEffect(() => {
     cargarTipos()
   }, [cargarTipos])
 
   // Cargar series del tipo seleccionado
-  const cargarSeries = useCallback(async (idTipo) => {
-    if (!idTipo) {
-      setSeries([])
-      return
-    }
-    try {
-      setLoadingSeries(true)
-      const data = await comprobantesService.listarNumeraciones(token, idTipo)
-      setSeries(data || [])
-    } catch (err) {
-      setError(err.message || 'Error al cargar las series del comprobante.')
-    } finally {
-      setLoadingSeries(false)
-    }
-  }, [token])
+  const cargarSeries = useCallback(
+    async (idTipo) => {
+      if (!idTipo || !token) {
+        setSeries([])
+        return
+      }
+      try {
+        setLoadingSeries(true)
+        const data = await comprobantesService.listarNumeraciones(token, idTipo)
+        setSeries(data || [])
+      } catch (err) {
+        setError(err.message || 'Error al cargar las series del comprobante.')
+      } finally {
+        setLoadingSeries(false)
+      }
+    },
+    [token],
+  )
 
   useEffect(() => {
     if (selectedTipoId) {
@@ -173,13 +194,16 @@ const ComprobantesAdmin = () => {
   // HANDLERS: TIPOS DE COMPROBANTE
   // ==========================================
   const handleNuevoTipo = () => {
+    if (!esAdmin) return
     setFormTipo({
       id_tipo_comprobante: null,
-      id_empresa: empresaActivaId || '',
+      id_empresa: id_empresa || '',
+      codigo_sunat: '03',
       nombre: '',
-      es_fiscal: false,
+      es_fiscal: true,
       genera_correlativo: true,
       activo: true,
+      total_emitidos: 0,
     })
     setError('')
     setSuccess('')
@@ -187,31 +211,45 @@ const ComprobantesAdmin = () => {
   }
 
   const handleEditarTipo = (tipo) => {
+    if (!esAdmin) return
+    const infoSunat = obtenerInfoCodigoSunat(tipo.codigo_sunat, tipo.nombre)
     setFormTipo({
       id_tipo_comprobante: tipo.id_tipo_comprobante,
-      id_empresa: tipo.id_empresa || empresaActivaId || '',
+      id_empresa: tipo.id_empresa || id_empresa || '',
+      codigo_sunat: tipo.codigo_sunat || infoSunat.codigo || '00',
       nombre: tipo.nombre || '',
       es_fiscal: Boolean(tipo.es_fiscal),
       genera_correlativo: Boolean(tipo.genera_correlativo),
       activo: tipo.activo !== false,
+      total_emitidos: Number(tipo.total_emitidos || 0),
     })
     setError('')
     setSuccess('')
     setModalTipoVisible(true)
   }
 
+  const handleChangeCodigoSunat = (nuevoCodigo) => {
+    const esFiscal = ['01', '03', '07', '08'].includes(nuevoCodigo)
+    setFormTipo((prev) => ({
+      ...prev,
+      codigo_sunat: nuevoCodigo,
+      es_fiscal: esFiscal,
+      genera_correlativo: esFiscal ? true : prev.genera_correlativo,
+    }))
+  }
+
   const handleGuardarTipo = async (e) => {
     e.preventDefault()
-    const trimmedNombre = (formTipo.nombre || '').trim()
+    if (!esAdmin) return
 
+    const trimmedNombre = (formTipo.nombre || '').trim()
     if (!trimmedNombre) {
       setError('El nombre del tipo de comprobante es obligatorio.')
       return
     }
 
-    const idEmpresaDestino = formTipo.id_empresa || empresaActivaId
-    if (!idEmpresaDestino) {
-      setError('Debe seleccionar o tener una empresa asignada.')
+    if (!id_empresa) {
+      setError('No se identificó la empresa activa de su sesión.')
       return
     }
 
@@ -220,7 +258,7 @@ const ComprobantesAdmin = () => {
       setSuccess('')
       await comprobantesService.guardarTipoComprobante(token, {
         ...formTipo,
-        id_empresa: idEmpresaDestino,
+        id_empresa: id_empresa,
         nombre: trimmedNombre,
       })
 
@@ -237,12 +275,13 @@ const ComprobantesAdmin = () => {
   }
 
   const handleEstadoClick = (tipo) => {
+    if (!esAdmin) return
     setTipoParaEstado(tipo)
     setModalEstadoVisible(true)
   }
 
   const handleConfirmarEstado = async () => {
-    if (!tipoParaEstado) return
+    if (!tipoParaEstado || !esAdmin) return
     try {
       setError('')
       setSuccess('')
@@ -269,6 +308,7 @@ const ComprobantesAdmin = () => {
   // HANDLERS: SERIES Y NUMERACIÓN
   // ==========================================
   const handleNuevaSerie = () => {
+    if (!esAdmin) return
     if (!tipoSeleccionado) {
       setError('Primero seleccione un tipo de comprobante arriba.')
       return
@@ -278,6 +318,11 @@ const ComprobantesAdmin = () => {
       id_sucursal: sucursales.length > 0 ? String(sucursales[0].id_sucursal) : '',
       serie: '',
       correlativo_actual: 0,
+      correlativo_actual_original: 0,
+      es_contingencia: false,
+      activo: true,
+      total_emitidos: 0,
+      max_correlativo_emitido: 0,
     })
     setError('')
     setSuccess('')
@@ -285,31 +330,58 @@ const ComprobantesAdmin = () => {
   }
 
   const handleEditarSerie = (item) => {
+    if (!esAdmin) return
     setFormSerie({
       id_numeracion: item.id_numeracion,
       id_sucursal: String(item.id_sucursal),
       serie: item.serie || '',
-      correlativo_actual: item.correlativo_actual || 0,
+      correlativo_actual: Number(item.correlativo_actual || 0),
+      correlativo_actual_original: Number(item.correlativo_actual || 0),
+      es_contingencia: Boolean(item.es_contingencia),
+      activo: item.activo !== false,
+      total_emitidos: Number(item.total_emitidos || 0),
+      max_correlativo_emitido: Number(item.max_correlativo_emitido || 0),
     })
     setError('')
     setSuccess('')
     setModalSerieVisible(true)
   }
 
+  const serieTieneEmitidos = Boolean(
+    formSerie.id_numeracion && Number(formSerie.total_emitidos) > 0,
+  )
+  const minCorrelativoSerie = serieTieneEmitidos
+    ? Math.max(
+        Number(formSerie.correlativo_actual_original || 0),
+        Number(formSerie.max_correlativo_emitido || 0),
+      )
+    : 0
+
   const handleGuardarSerie = async (e) => {
     e.preventDefault()
+    if (!esAdmin) return
+
     const trimmedSerie = (formSerie.serie || '').trim().toUpperCase()
+    const correlativoNum = Number(formSerie.correlativo_actual || 0)
 
     if (!formSerie.id_sucursal) {
       setError('Debe seleccionar una sucursal.')
       return
     }
     if (!trimmedSerie || trimmedSerie.length < 1 || trimmedSerie.length > 4) {
-      setError('La serie es obligatoria y debe tener entre 1 y 4 caracteres alfanuméricos (Ej: F001, B001, T001).')
+      setError(
+        'La serie es obligatoria y debe tener entre 1 y 4 caracteres alfanuméricos (Ej: F001, B001, T001, 0001).',
+      )
       return
     }
-    if (formSerie.correlativo_actual < 0) {
+    if (correlativoNum < 0) {
       setError('El correlativo actual no puede ser menor a cero.')
+      return
+    }
+    if (serieTieneEmitidos && correlativoNum < minCorrelativoSerie) {
+      setError(
+        `El correlativo de la serie ${trimmedSerie} no puede retroceder (mínimo permitido: ${minCorrelativoSerie}) porque ya cuenta con comprobantes emitidos (RN-FAC-17).`,
+      )
       return
     }
 
@@ -318,11 +390,13 @@ const ComprobantesAdmin = () => {
       setSuccess('')
       await comprobantesService.guardarNumeracion(token, {
         id_numeracion: formSerie.id_numeracion,
-        id_empresa: tipoSeleccionado.id_empresa || empresaActivaId,
+        id_empresa: tipoSeleccionado.id_empresa || id_empresa,
         id_sucursal: formSerie.id_sucursal,
         id_tipo_comprobante: tipoSeleccionado.id_tipo_comprobante,
         serie: trimmedSerie,
-        correlativo_actual: Number(formSerie.correlativo_actual || 0),
+        correlativo_actual: correlativoNum,
+        es_contingencia: Boolean(formSerie.es_contingencia),
+        activo: formSerie.activo !== false,
       })
 
       setSuccess(
@@ -339,12 +413,19 @@ const ComprobantesAdmin = () => {
   }
 
   const handleEliminarSerieClick = (item) => {
+    if (!esAdmin) return
+    if (Number(item.total_emitidos) > 0) {
+      setError(
+        `No se puede eliminar la serie ${item.serie} porque ya cuenta con ${item.total_emitidos} comprobantes emitidos (RN-FAC-17).`,
+      )
+      return
+    }
     setSerieParaEliminar(item)
     setModalEliminarSerieVisible(true)
   }
 
   const handleConfirmarEliminarSerie = async () => {
-    if (!serieParaEliminar) return
+    if (!serieParaEliminar || !esAdmin) return
     try {
       setError('')
       setSuccess('')
@@ -370,6 +451,67 @@ const ComprobantesAdmin = () => {
     },
   ]
 
+  // Acciones por fila de Tipos según rol (RN-FAC-17)
+  const accionesTipos = useMemo(() => {
+    const base = [
+      {
+        id: 'series',
+        icono: cilList,
+        color: 'primary',
+        title: 'Ver y Gestionar Series',
+        onClick: (data) => setSelectedTipoId(data.id_tipo_comprobante),
+      },
+    ]
+    if (esAdmin) {
+      base.push(
+        {
+          id: 'editar',
+          icono: cilPencil,
+          color: 'info',
+          title: 'Editar Tipo',
+          onClick: (data) => handleEditarTipo(data),
+        },
+        {
+          id: 'desactivar',
+          icono: (data) => (data.activo ? cilBan : cilCheck),
+          color: (data) => (data.activo ? 'danger' : 'success'),
+          title: (data) => (data.activo ? 'Desactivar' : 'Reactivar'),
+          onClick: (data) => handleEstadoClick(data),
+        },
+      )
+    }
+    return base
+  }, [esAdmin])
+
+  // Acciones por fila de Series según rol (RN-FAC-17)
+  const accionesSeries = useMemo(() => {
+    if (!esAdmin) return []
+    return [
+      {
+        id: 'editar_serie',
+        icono: cilPencil,
+        color: 'info',
+        title: 'Editar Serie / Correlativo',
+        onClick: (data) => handleEditarSerie(data),
+      },
+      {
+        id: 'eliminar_serie',
+        icono: cilTrash,
+        color: 'danger',
+        title: (data) =>
+          Number(data.total_emitidos) > 0
+            ? 'No se puede eliminar (tiene comprobantes emitidos)'
+            : 'Eliminar Serie',
+        disabled: (data) => Number(data.total_emitidos) > 0,
+        onClick: (data) => handleEliminarSerieClick(data),
+      },
+    ]
+  }, [esAdmin])
+
+  const tipoTieneEmitidos = Boolean(
+    formTipo.id_tipo_comprobante && Number(formTipo.total_emitidos) > 0,
+  )
+
   return (
     <CRow>
       {/* 1. SECCIÓN SUPERIOR: CATÁLOGO DE TIPOS DE COMPROBANTE */}
@@ -379,31 +521,26 @@ const ComprobantesAdmin = () => {
             <div className="d-flex align-items-center gap-2">
               <CIcon icon={cilDescription} size="lg" className="text-primary" />
               <strong>Catálogo de Tipos de Comprobante</strong>
+              {nombre_empresa && (
+                <CBadge color="secondary" className="d-inline-flex align-items-center gap-1 ms-1">
+                  <CIcon icon={cilBuilding} size="sm" />
+                  {nombre_empresa}
+                </CBadge>
+              )}
             </div>
 
             <div className="d-flex align-items-center gap-2">
-              {rol === 'SUPERADMIN' && empresas.length > 0 && (
-                <div className="d-flex align-items-center gap-1">
-                  <CIcon icon={cilBuilding} className="text-secondary" />
-                  <CFormSelect
-                    size="sm"
-                    value={empresaFiltro}
-                    onChange={(e) => setEmpresaFiltro(e.target.value)}
-                    style={{ minWidth: '180px' }}
-                  >
-                    {empresas.map((emp) => (
-                      <option key={emp.id_empresa} value={emp.id_empresa}>
-                        {emp.razon_social}
-                      </option>
-                    ))}
-                  </CFormSelect>
-                </div>
+              {!esAdmin ? (
+                <CBadge color="warning" className="d-inline-flex align-items-center gap-1">
+                  <CIcon icon={cilLockLocked} size="sm" />
+                  Modo solo lectura (Solo ADMIN edita)
+                </CBadge>
+              ) : (
+                <CButton color="primary" size="sm" onClick={handleNuevoTipo}>
+                  <CIcon icon={cilPlus} className="me-2" />
+                  Nuevo Tipo
+                </CButton>
               )}
-
-              <CButton color="primary" size="sm" onClick={handleNuevoTipo}>
-                <CIcon icon={cilPlus} className="me-2" />
-                Nuevo Tipo
-              </CButton>
             </div>
           </CCardHeader>
 
@@ -420,7 +557,8 @@ const ComprobantesAdmin = () => {
             )}
 
             <p className="text-body-secondary small mb-3">
-              Seleccione un tipo de comprobante en la tabla para gestionar sus series y numeraciones por sucursal en el panel inferior.
+              Seleccione un tipo de comprobante en la tabla para gestionar sus series y numeraciones
+              por sucursal en el panel inferior.
             </p>
 
             <DataTableGenerico
@@ -435,6 +573,20 @@ const ComprobantesAdmin = () => {
                       <small className="text-body-secondary">ID: #{row.id_tipo_comprobante}</small>
                     </div>
                   ),
+                },
+                {
+                  name: 'Código / Naturaleza',
+                  selector: (row) => row.codigo_sunat || '00',
+                  sortable: true,
+                  center: true,
+                  cell: (row) => {
+                    const info = obtenerInfoCodigoSunat(row.codigo_sunat, row.nombre)
+                    return (
+                      <CBadge color={info.color} className="font-monospace">
+                        {info.label}
+                      </CBadge>
+                    )
+                  },
                 },
                 {
                   name: 'Ámbito Fiscal',
@@ -453,7 +605,7 @@ const ComprobantesAdmin = () => {
                   sortable: true,
                   center: true,
                   cell: (row) => (
-                    <CBadge color={row.genera_correlativo ? 'success' : 'light'} textColor={row.genera_correlativo ? 'white' : 'dark'}>
+                    <CBadge color={row.genera_correlativo ? 'success' : 'secondary'}>
                       {row.genera_correlativo ? 'Sí' : 'No'}
                     </CBadge>
                   ),
@@ -467,6 +619,17 @@ const ComprobantesAdmin = () => {
                     <CBadge color={Number(row.total_series) > 0 ? 'primary' : 'warning'}>
                       {row.total_series || 0} {Number(row.total_series) === 1 ? 'serie' : 'series'}
                     </CBadge>
+                  ),
+                },
+                {
+                  name: 'Emitidos',
+                  selector: (row) => row.total_emitidos || 0,
+                  sortable: true,
+                  center: true,
+                  cell: (row) => (
+                    <span className="badge bg-body-tertiary text-body border font-monospace">
+                      {row.total_emitidos || 0}
+                    </span>
                   ),
                 },
                 {
@@ -491,29 +654,7 @@ const ComprobantesAdmin = () => {
               highlightOnHover={true}
               conditionalRowStyles={conditionalRowStyles}
               onRowClicked={(row) => setSelectedTipoId(row.id_tipo_comprobante)}
-              accionesFila={[
-                {
-                  id: 'series',
-                  icono: cilList,
-                  color: 'primary',
-                  title: 'Ver y Gestionar Series',
-                  onClick: (data) => setSelectedTipoId(data.id_tipo_comprobante),
-                },
-                {
-                  id: 'editar',
-                  icono: cilPencil,
-                  color: 'info',
-                  title: 'Editar Tipo',
-                  onClick: (data) => handleEditarTipo(data),
-                },
-                {
-                  id: 'desactivar',
-                  icono: (data) => (data.activo ? cilBan : cilCheck),
-                  color: (data) => (data.activo ? 'danger' : 'success'),
-                  title: (data) => (data.activo ? 'Desactivar' : 'Reactivar'),
-                  onClick: (data) => handleEstadoClick(data),
-                },
-              ]}
+              accionesFila={accionesTipos}
               paginationPerPage={10}
               noDataText="No se encontraron tipos de comprobante."
             />
@@ -528,13 +669,11 @@ const ComprobantesAdmin = () => {
             <div>
               <strong>Series y Numeración por Sucursal</strong>
               {tipoSeleccionado && (
-                <span className="ms-2 badge bg-primary">
-                  {tipoSeleccionado.nombre}
-                </span>
+                <span className="ms-2 badge bg-primary">{tipoSeleccionado.nombre}</span>
               )}
             </div>
 
-            {tipoSeleccionado && (
+            {tipoSeleccionado && esAdmin && (
               <CButton color="success" size="sm" onClick={handleNuevaSerie}>
                 <CIcon icon={cilPlus} className="me-2" />
                 Nueva Serie
@@ -549,7 +688,8 @@ const ComprobantesAdmin = () => {
                 <div>
                   <strong>No hay tipo de comprobante seleccionado.</strong>
                   <div className="small">
-                    Haga clic sobre una fila del catálogo superior o presione el botón de la lista de acciones para desplegar y configurar sus series y correlativos.
+                    Haga clic sobre una fila del catálogo superior o presione el botón de la lista
+                    de acciones para desplegar y configurar sus series y correlativos.
                   </div>
                 </div>
               </CAlert>
@@ -561,7 +701,8 @@ const ComprobantesAdmin = () => {
                       Configuración de Series: {tipoSeleccionado.nombre}
                     </h6>
                     <small className="text-body-secondary">
-                      Cada sucursal puede emitir comprobantes con una serie única (ej: F001, B001, T001) y su control de correlativo independiente.
+                      Cada sucursal puede emitir comprobantes con series automáticas (ej: F001,
+                      B001, T001) o series físicas de contingencia (ej: 0001).
                     </small>
                   </div>
                 </div>
@@ -595,14 +736,47 @@ const ComprobantesAdmin = () => {
                       ),
                     },
                     {
+                      name: 'Modalidad',
+                      selector: (row) => Boolean(row.es_contingencia),
+                      sortable: true,
+                      center: true,
+                      cell: (row) => (
+                        <CBadge color={row.es_contingencia ? 'warning' : 'info'}>
+                          {row.es_contingencia ? 'Contingencia Física' : 'Automática'}
+                        </CBadge>
+                      ),
+                    },
+                    {
                       name: 'Correlativo Actual',
                       selector: (row) => row.correlativo_actual,
                       sortable: true,
                       center: true,
                       cell: (row) => (
-                        <span className="badge bg-light text-dark border font-monospace fs-6 px-3 py-1">
-                          {String(row.correlativo_actual).padStart(8, '0')}
+                        <span className="badge bg-body-tertiary text-body border font-monospace fs-6 px-3 py-1">
+                          {String(row.correlativo_actual || 0).padStart(8, '0')}
                         </span>
+                      ),
+                    },
+                    {
+                      name: 'Emitidos',
+                      selector: (row) => row.total_emitidos || 0,
+                      sortable: true,
+                      center: true,
+                      cell: (row) => (
+                        <CBadge color={Number(row.total_emitidos) > 0 ? 'primary' : 'secondary'}>
+                          {row.total_emitidos || 0}
+                        </CBadge>
+                      ),
+                    },
+                    {
+                      name: 'Estado',
+                      selector: (row) => row.activo !== false,
+                      sortable: true,
+                      center: true,
+                      cell: (row) => (
+                        <CBadge color={row.activo !== false ? 'success' : 'danger'}>
+                          {row.activo !== false ? 'Activa' : 'Inactiva'}
+                        </CBadge>
                       ),
                     },
                     {
@@ -622,22 +796,7 @@ const ComprobantesAdmin = () => {
                   exportar={true}
                   nombreExportacion={`series_${tipoSeleccionado.nombre.toLowerCase().replace(/\s+/g, '_')}`}
                   mostrarNumeracion={true}
-                  accionesFila={[
-                    {
-                      id: 'editar_serie',
-                      icono: cilPencil,
-                      color: 'info',
-                      title: 'Editar Serie',
-                      onClick: (data) => handleEditarSerie(data),
-                    },
-                    {
-                      id: 'eliminar_serie',
-                      icono: cilTrash,
-                      color: 'danger',
-                      title: 'Eliminar Serie',
-                      onClick: (data) => handleEliminarSerieClick(data),
-                    },
-                  ]}
+                  accionesFila={accionesSeries}
                   paginationPerPage={10}
                   noDataText={`No se han registrado series para '${tipoSeleccionado.nombre}'. Presione 'Nueva Serie' para agregar una.`}
                 />
@@ -657,45 +816,57 @@ const ComprobantesAdmin = () => {
       >
         <CModalHeader>
           <CModalTitle>
-            {formTipo.id_tipo_comprobante ? 'Editar Tipo de Comprobante' : 'Nuevo Tipo de Comprobante'}
+            {formTipo.id_tipo_comprobante
+              ? 'Editar Tipo de Comprobante'
+              : 'Nuevo Tipo de Comprobante'}
           </CModalTitle>
         </CModalHeader>
         <CForm onSubmit={handleGuardarTipo}>
           <CModalBody>
-            {rol === 'SUPERADMIN' && empresas.length > 0 && !formTipo.id_tipo_comprobante && (
-              <div className="mb-3">
-                <CFormLabel htmlFor="id_empresa">Empresa</CFormLabel>
-                <CFormSelect
-                  id="id_empresa"
-                  value={formTipo.id_empresa}
-                  onChange={(e) => setFormTipo({ ...formTipo, id_empresa: e.target.value })}
-                  required
-                >
-                  <option value="">Seleccione una empresa...</option>
-                  {empresas.map((emp) => (
-                    <option key={emp.id_empresa} value={emp.id_empresa}>
-                      {emp.razon_social}
-                    </option>
-                  ))}
-                </CFormSelect>
-              </div>
+            {tipoTieneEmitidos && (
+              <CAlert color="warning" className="small py-2">
+                <CIcon icon={cilLockLocked} className="me-1" />
+                Este tipo ya cuenta con <strong>{formTipo.total_emitidos}</strong> comprobantes
+                emitidos. Su código SUNAT y condición fiscal están protegidos (RN-FAC-17).
+              </CAlert>
             )}
+
+            <div className="mb-3">
+              <CFormLabel htmlFor="codigo_sunat">
+                Código / Naturaleza del Comprobante (RN-FAC-03)
+              </CFormLabel>
+              <CFormSelect
+                id="codigo_sunat"
+                value={formTipo.codigo_sunat}
+                onChange={(e) => handleChangeCodigoSunat(e.target.value)}
+                disabled={tipoTieneEmitidos}
+                required
+              >
+                {CODIGOS_SUNAT_CATALOGO.map((item) => (
+                  <option key={item.codigo} value={item.codigo}>
+                    {item.label}
+                  </option>
+                ))}
+              </CFormSelect>
+              <div className="form-text">
+                Identifica el comportamiento tributario (Factura exige RUC; Nota de Crédito anula
+                Boleta/Factura; Ticket Interno no desglosa IGV).
+              </div>
+            </div>
 
             <div className="mb-3">
               <CFormLabel htmlFor="nombre">Nombre del Comprobante</CFormLabel>
               <CFormInput
                 type="text"
                 id="nombre"
-                placeholder="Ej: FACTURA, BOLETA DE VENTA, TICKET DE RECEPCION"
+                placeholder="Ej: FACTURA, BOLETA DE VENTA, TICKET INTERNO"
                 value={formTipo.nombre}
                 onChange={(e) =>
                   setFormTipo({ ...formTipo, nombre: toUpperCaseText(e.target.value) })
                 }
                 required
               />
-              <div className="form-text">
-                Nombre representativo para las operaciones de caja y remesas.
-              </div>
+              <div className="form-text">Nombre representativo dentro de la empresa.</div>
             </div>
 
             <div className="mb-3">
@@ -703,10 +874,13 @@ const ComprobantesAdmin = () => {
                 id="es_fiscal"
                 label="¿Es comprobante fiscal (SUNAT / CPE)?"
                 checked={formTipo.es_fiscal}
+                disabled={
+                  tipoTieneEmitidos || ['01', '03', '07', '08'].includes(formTipo.codigo_sunat)
+                }
                 onChange={(e) => setFormTipo({ ...formTipo, es_fiscal: e.target.checked })}
               />
               <div className="form-text">
-                Marcar si el documento requiere emisión electrónica hacia la SUNAT (Factura, Boleta, Nota de Crédito).
+                Los comprobantes con código 01, 03, 07 y 08 son siempre fiscales.
               </div>
             </div>
 
@@ -715,9 +889,7 @@ const ComprobantesAdmin = () => {
                 id="genera_correlativo"
                 label="¿Genera control de correlativo automático?"
                 checked={formTipo.genera_correlativo}
-                onChange={(e) =>
-                  setFormTipo({ ...formTipo, genera_correlativo: e.target.checked })
-                }
+                onChange={(e) => setFormTipo({ ...formTipo, genera_correlativo: e.target.checked })}
               />
               <div className="form-text">
                 Habilita el autoincremento secuencial de numeración al emitir comprobantes.
@@ -759,10 +931,20 @@ const ComprobantesAdmin = () => {
         </CModalHeader>
         <CForm onSubmit={handleGuardarSerie}>
           <CModalBody>
-            <div className="alert alert-light border mb-3">
+            <div className="bg-body-tertiary border rounded p-3 mb-3">
               <div className="small text-body-secondary">Tipo de comprobante:</div>
-              <strong>{tipoSeleccionado?.nombre}</strong>
+              <strong className="text-body">{tipoSeleccionado?.nombre}</strong>
             </div>
+
+            {serieTieneEmitidos && (
+              <CAlert color="warning" className="small py-2">
+                <CIcon icon={cilLockLocked} className="me-1" />
+                Esta serie ya tiene <strong>{formSerie.total_emitidos}</strong> comprobantes
+                emitidos. No se puede cambiar su sucursal, código de serie ni modalidad, y el
+                correlativo solo puede avanzar (mínimo: <strong>{minCorrelativoSerie}</strong>)
+                (RN-FAC-17).
+              </CAlert>
+            )}
 
             <div className="mb-3">
               <CFormLabel htmlFor="id_sucursal">Sucursal Asignada</CFormLabel>
@@ -770,6 +952,7 @@ const ComprobantesAdmin = () => {
                 id="id_sucursal"
                 value={formSerie.id_sucursal}
                 onChange={(e) => setFormSerie({ ...formSerie, id_sucursal: e.target.value })}
+                disabled={serieTieneEmitidos}
                 required
               >
                 <option value="">Seleccione una sucursal...</option>
@@ -786,9 +969,10 @@ const ComprobantesAdmin = () => {
               <CFormInput
                 type="text"
                 id="serie"
-                placeholder="Ej: F001, B001, TK01"
+                placeholder={formSerie.es_contingencia ? 'Ej: 0001, 0002' : 'Ej: F001, B001, TK01'}
                 maxLength={4}
                 value={formSerie.serie}
+                disabled={serieTieneEmitidos}
                 onChange={(e) =>
                   setFormSerie({
                     ...formSerie,
@@ -798,16 +982,32 @@ const ComprobantesAdmin = () => {
                 required
               />
               <div className="form-text">
-                Código alfanumérico identificador de la serie (máximo 4 letras/números).
+                Código alfanumérico identificador de la serie (máximo 4 caracteres).
               </div>
             </div>
 
             <div className="mb-3">
-              <CFormLabel htmlFor="correlativo_actual">Correlativo Actual (Último emitido)</CFormLabel>
+              <CFormSwitch
+                id="es_contingencia"
+                label="¿Es serie física de contingencia (talonario manual)?"
+                checked={Boolean(formSerie.es_contingencia)}
+                disabled={serieTieneEmitidos}
+                onChange={(e) => setFormSerie({ ...formSerie, es_contingencia: e.target.checked })}
+              />
+              <div className="form-text">
+                Si se activa, al emitir un comprobante con esta serie el cajero deberá digitar
+                manualmente el número correlativo del talonario físico (RN-FAC-18).
+              </div>
+            </div>
+
+            <div className="mb-3">
+              <CFormLabel htmlFor="correlativo_actual">
+                Correlativo Actual (Último emitido)
+              </CFormLabel>
               <CFormInput
                 type="number"
                 id="correlativo_actual"
-                min="0"
+                min={minCorrelativoSerie}
                 step="1"
                 value={formSerie.correlativo_actual}
                 onChange={(e) =>
@@ -819,8 +1019,19 @@ const ComprobantesAdmin = () => {
                 required
               />
               <div className="form-text">
-                El próximo comprobante emitido tomará el correlativo siguiente (ej: 0 iniciará en 1).
+                {formSerie.es_contingencia
+                  ? 'Referencia del último número registrado del talonario físico.'
+                  : 'El próximo comprobante emitido tomará el correlativo siguiente (ej: 0 iniciará en 00000001).'}
               </div>
+            </div>
+
+            <div className="mb-2">
+              <CFormSwitch
+                id="serie_activa"
+                label="Serie Activa para Emisión"
+                checked={formSerie.activo !== false}
+                onChange={(e) => setFormSerie({ ...formSerie, activo: e.target.checked })}
+              />
             </div>
           </CModalBody>
           <CModalFooter>
@@ -883,11 +1094,12 @@ const ComprobantesAdmin = () => {
             <div>
               <p className="mb-2">
                 ¿Está seguro de eliminar la serie{' '}
-                <strong className="text-danger font-monospace">{serieParaEliminar.serie}</strong> de la sucursal{' '}
-                <strong>{serieParaEliminar.sucursal_nombre}</strong>?
+                <strong className="text-danger font-monospace">{serieParaEliminar.serie}</strong> de
+                la sucursal <strong>{serieParaEliminar.sucursal_nombre}</strong>?
               </p>
               <div className="alert alert-warning small mb-0">
-                <strong>Advertencia:</strong> Solo podrá eliminarse si no existen comprobantes emitidos con esta serie.
+                <strong>Advertencia:</strong> Solo podrá eliminarse si no existen comprobantes
+                emitidos con esta serie.
               </div>
             </div>
           )}

@@ -222,8 +222,9 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 -- sp_anular_remesa (Fuente más reciente: src\database\crud_remesas.sql)
 -- ============================================================================
 -- ============================================================================
--- Función para anular una remesa
+-- Función para anular una remesa (Actualizada Fase F5: RN-FAC-22)
 -- ============================================================================
+DROP FUNCTION IF EXISTS sp_anular_remesa(UUID, bigint, VARCHAR);
 CREATE OR REPLACE FUNCTION sp_anular_remesa(
     p_token UUID,
     p_id_remesa bigint,
@@ -231,12 +232,15 @@ CREATE OR REPLACE FUNCTION sp_anular_remesa(
 ) RETURNS JSON AS $function$
 DECLARE
     v_empleado bigint;
+    v_empresa_sesion bigint;
     v_estado_actual estado_remesa;
     v_id_sucursal_origen bigint;
     v_id_empresa bigint;
+    v_comp RECORD;
 BEGIN
     -- Validamos sesión
     SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    SELECT e.id_empresa INTO v_empresa_sesion FROM empleados e WHERE e.id_empleado = v_empleado;
 
     -- Obtenemos el estado actual y sucursal de origen
     SELECT estado, id_sucursal_origen, id_empresa
@@ -244,7 +248,7 @@ BEGIN
     FROM remesas
     WHERE id_remesa = p_id_remesa;
 
-    IF NOT FOUND THEN
+    IF NOT FOUND OR v_id_empresa != v_empresa_sesion THEN
         RETURN json_build_object('exito', false, 'mensaje', 'Remesa no encontrada.');
     END IF;
 
@@ -267,6 +271,49 @@ BEGIN
         RETURN json_build_object('exito', false, 'mensaje', 'No se puede anular una remesa que ya fue cobrada.');
     END IF;
 
+    -- RN-FAC-22: Verificar si la remesa cuenta con un comprobante base vigente
+    SELECT
+        cp.id_comprobante,
+        cp.serie,
+        cp.correlativo,
+        cp.fecha_emision,
+        tc.nombre AS tipo_nombre,
+        COALESCE(tc.codigo_sunat, '00') AS codigo_sunat
+    INTO v_comp
+    FROM comprobantes cp
+    JOIN tipo_comprobante tc ON cp.id_tipo_comprobante = tc.id_tipo_comprobante
+    WHERE cp.id_remesa = p_id_remesa
+      AND cp.id_comprobante_referencia IS NULL
+      AND cp.estado = 'EMITIDO'
+    ORDER BY cp.id_comprobante DESC
+    LIMIT 1;
+
+    IF v_comp.id_comprobante IS NOT NULL THEN
+        IF v_comp.codigo_sunat != '00' THEN
+            RETURN json_build_object(
+                'exito', false,
+                'mensaje', 'No se puede anular la remesa porque tiene el comprobante fiscal vigente ' || v_comp.serie || '-' || v_comp.correlativo || ' (' || v_comp.tipo_nombre || '). Primero debe emitir una Nota de Crédito para anular el comprobante.'
+            );
+        END IF;
+
+        -- Es Ticket / Nota de venta interna no fiscal ('00'): solo puede anularse automáticamente el mismo día (RN-FAC-20 / RN-FAC-22)
+        IF v_comp.fecha_emision != CURRENT_DATE THEN
+            RETURN json_build_object(
+                'exito', false,
+                'mensaje', 'No se puede anular automáticamente el Ticket Interno ' || v_comp.serie || '-' || v_comp.correlativo || ' porque fue emitido en una fecha anterior (' || v_comp.fecha_emision || ').'
+            );
+        END IF;
+
+        UPDATE comprobantes
+        SET estado = 'ANULADO',
+            motivo_anulacion = 'Anulación automática por anulación de remesa: ' || COALESCE(NULLIF(TRIM(p_motivo), ''), 'Sin motivo'),
+            anulado_por = v_empleado,
+            fecha_anulacion = NOW(),
+            updated_at = NOW(),
+            updated_by = v_empleado
+        WHERE id_comprobante = v_comp.id_comprobante;
+    END IF;
+
     -- Actualizamos la remesa
     UPDATE remesas 
     SET estado = 'ANULADA',
@@ -276,7 +323,13 @@ BEGIN
         END
     WHERE id_remesa = p_id_remesa;
 
-    RETURN json_build_object('exito', true, 'mensaje', 'Remesa anulada correctamente.');
+    RETURN json_build_object(
+        'exito', true,
+        'mensaje', CASE
+            WHEN v_comp.id_comprobante IS NOT NULL THEN 'Remesa y Ticket Interno (' || v_comp.serie || '-' || v_comp.correlativo || ') anulados correctamente.'
+            ELSE 'Remesa anulada correctamente.'
+        END
+    );
 END;
 $function$ LANGUAGE plpgsql SECURITY DEFINER;
 
@@ -293,6 +346,7 @@ $function$ LANGUAGE plpgsql SECURITY DEFINER;
 -- sp_listar_remesas_dia.sql
 -- Función para listar remesas del día por sucursal de origen o destino
 -- ============================================================================
+DROP FUNCTION IF EXISTS sp_listar_remesas_dia(UUID);
 CREATE OR REPLACE FUNCTION sp_listar_remesas_dia(
     p_token UUID
 ) RETURNS TABLE (
@@ -333,15 +387,21 @@ CREATE OR REPLACE FUNCTION sp_listar_remesas_dia(
     voucher_url VARCHAR,
     voucher_created_by VARCHAR,
     voucher_created_at TIMESTAMP,
-    fracciones JSON
+    fracciones JSON,
+    id_comprobante bigint,
+    comprobante_numero VARCHAR,
+    comprobante_tipo_nombre VARCHAR,
+    comprobante_codigo_sunat VARCHAR
 ) AS $function$
 DECLARE
     v_empleado bigint;
     v_sucursal bigint;
+    v_empresa bigint;
 BEGIN
-    -- Validar sesión y obtener empleado y sucursal
+    -- Validar sesión y obtener empleado, sucursal y empresa
     SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal 
     FROM fn_validar_token(p_token) f;
+    SELECT e.id_empresa INTO v_empresa FROM empleados e WHERE e.id_empleado = v_empleado;
     
     RETURN QUERY
     SELECT 
@@ -382,7 +442,11 @@ BEGIN
         (SELECT v.imagen_url FROM vouchers v WHERE v.id_remesa = r.id_remesa AND v.estado = 'ACTIVO' ORDER BY v.created_at DESC LIMIT 1)::VARCHAR AS voucher_url,
         (SELECT (emp.nombres || ' ' || emp.apellidos) FROM vouchers v LEFT JOIN empleados emp ON v.created_by = emp.id_empleado WHERE v.id_remesa = r.id_remesa AND v.estado = 'ACTIVO' ORDER BY v.created_at DESC LIMIT 1)::VARCHAR AS voucher_created_by,
         (SELECT v.created_at FROM vouchers v WHERE v.id_remesa = r.id_remesa AND v.estado = 'ACTIVO' ORDER BY v.created_at DESC LIMIT 1)::TIMESTAMP AS voucher_created_at,
-        (SELECT COALESCE(json_agg(json_build_object('id_fraccion', rf.id_fraccion, 'numero_parte', rf.numero_parte, 'monto', rf.monto, 'estado', rf.estado)), '[]'::json) FROM remesas_fracciones rf WHERE rf.id_remesa = r.id_remesa) AS fracciones
+        (SELECT COALESCE(json_agg(json_build_object('id_fraccion', rf.id_fraccion, 'numero_parte', rf.numero_parte, 'monto', rf.monto, 'estado', rf.estado)), '[]'::json) FROM remesas_fracciones rf WHERE rf.id_remesa = r.id_remesa) AS fracciones,
+        comp_vig.id_comprobante,
+        comp_vig.comprobante_numero,
+        comp_vig.comprobante_tipo_nombre,
+        comp_vig.comprobante_codigo_sunat
     FROM remesas r
     JOIN clientes c_rem ON r.id_remitente = c_rem.id_cliente
     JOIN clientes c_ben ON r.id_beneficiario = c_ben.id_cliente
@@ -395,7 +459,22 @@ BEGIN
     LEFT JOIN bancos b ON cc.id_banco = b.id_banco
     LEFT JOIN billeteras_digitales bd ON r.id_billetera_digital = bd.id_billetera_digital
     LEFT JOIN billeteras bi ON bd.id_billetera = bi.id_billetera
+    LEFT JOIN LATERAL (
+        SELECT
+            c.id_comprobante,
+            (c.serie || '-' || c.correlativo)::VARCHAR AS comprobante_numero,
+            tc.nombre::VARCHAR AS comprobante_tipo_nombre,
+            COALESCE(tc.codigo_sunat, '00')::VARCHAR AS comprobante_codigo_sunat
+        FROM comprobantes c
+        JOIN tipo_comprobante tc ON c.id_tipo_comprobante = tc.id_tipo_comprobante
+        WHERE c.id_remesa = r.id_remesa
+          AND c.id_comprobante_referencia IS NULL
+          AND c.estado = 'EMITIDO'
+        ORDER BY c.id_comprobante DESC
+        LIMIT 1
+    ) comp_vig ON true
     WHERE DATE(r.fecha_creacion) = CURRENT_DATE
+      AND r.id_empresa = v_empresa
       AND (
           (v_sucursal != 0 AND r.id_sucursal_origen = v_sucursal)
           OR 
@@ -558,6 +637,7 @@ $function$ LANGUAGE plpgsql SECURITY DEFINER;
 -- Si envía una sucursal específica (p_id_sucursal = 5), solo verá las remesas que se emitieron en esa sucursal.
 -- Si no envía nada, o envía 0 (selecciona "Todas"), podrá ver las remesas emitidas desde todas las sucursales.
 -- ============================================================================
+DROP FUNCTION IF EXISTS sp_listar_remesas_filtros(UUID, DATE, DATE, bigint, bigint);
 CREATE OR REPLACE FUNCTION sp_listar_remesas_filtros(
     p_token UUID,
     p_fecha_inicio DATE DEFAULT NULL,
@@ -602,7 +682,11 @@ CREATE OR REPLACE FUNCTION sp_listar_remesas_filtros(
     voucher_url VARCHAR,
     voucher_created_by VARCHAR,
     voucher_created_at TIMESTAMP,
-    fracciones JSON
+    fracciones JSON,
+    id_comprobante bigint,
+    comprobante_numero VARCHAR,
+    comprobante_tipo_nombre VARCHAR,
+    comprobante_codigo_sunat VARCHAR
 ) AS $function$
 DECLARE
     v_empleado bigint;
@@ -613,7 +697,7 @@ BEGIN
     SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal 
     FROM fn_validar_token(p_token) f;
     
-    -- Obtener la empresa del empleado
+    -- Obtener la empresa del empleado (RN-LOG-02)
     SELECT e.id_empresa INTO v_empresa FROM empleados e WHERE e.id_empleado = v_empleado;
     
     RETURN QUERY
@@ -655,7 +739,11 @@ BEGIN
         (SELECT v.imagen_url FROM vouchers v WHERE v.id_remesa = r.id_remesa AND v.estado = 'ACTIVO' ORDER BY v.created_at DESC LIMIT 1)::VARCHAR AS voucher_url,
         (SELECT (emp.nombres || ' ' || emp.apellidos) FROM vouchers v LEFT JOIN empleados emp ON v.created_by = emp.id_empleado WHERE v.id_remesa = r.id_remesa AND v.estado = 'ACTIVO' ORDER BY v.created_at DESC LIMIT 1)::VARCHAR AS voucher_created_by,
         (SELECT v.created_at FROM vouchers v WHERE v.id_remesa = r.id_remesa AND v.estado = 'ACTIVO' ORDER BY v.created_at DESC LIMIT 1)::TIMESTAMP AS voucher_created_at,
-        (SELECT COALESCE(json_agg(json_build_object('id_fraccion', rf.id_fraccion, 'numero_parte', rf.numero_parte, 'monto', rf.monto, 'estado', rf.estado)), '[]'::json) FROM remesas_fracciones rf WHERE rf.id_remesa = r.id_remesa) AS fracciones
+        (SELECT COALESCE(json_agg(json_build_object('id_fraccion', rf.id_fraccion, 'numero_parte', rf.numero_parte, 'monto', rf.monto, 'estado', rf.estado)), '[]'::json) FROM remesas_fracciones rf WHERE rf.id_remesa = r.id_remesa) AS fracciones,
+        comp_vig.id_comprobante,
+        comp_vig.comprobante_numero,
+        comp_vig.comprobante_tipo_nombre,
+        comp_vig.comprobante_codigo_sunat
     FROM remesas r
     JOIN clientes c_rem ON r.id_remitente = c_rem.id_cliente
     JOIN clientes c_ben ON r.id_beneficiario = c_ben.id_cliente
@@ -668,9 +756,23 @@ BEGIN
     LEFT JOIN bancos b ON cc.id_banco = b.id_banco
     LEFT JOIN billeteras_digitales bd ON r.id_billetera_digital = bd.id_billetera_digital
     LEFT JOIN billeteras bi ON bd.id_billetera = bi.id_billetera
+    LEFT JOIN LATERAL (
+        SELECT
+            c.id_comprobante,
+            (c.serie || '-' || c.correlativo)::VARCHAR AS comprobante_numero,
+            tc.nombre::VARCHAR AS comprobante_tipo_nombre,
+            COALESCE(tc.codigo_sunat, '00')::VARCHAR AS comprobante_codigo_sunat
+        FROM comprobantes c
+        JOIN tipo_comprobante tc ON c.id_tipo_comprobante = tc.id_tipo_comprobante
+        WHERE c.id_remesa = r.id_remesa
+          AND c.id_comprobante_referencia IS NULL
+          AND c.estado = 'EMITIDO'
+        ORDER BY c.id_comprobante DESC
+        LIMIT 1
+    ) comp_vig ON true
     WHERE (p_fecha_inicio IS NULL OR DATE(r.fecha_creacion) >= p_fecha_inicio)
       AND (p_fecha_fin IS NULL OR DATE(r.fecha_creacion) <= p_fecha_fin)
-      AND (r.id_empresa = COALESCE(p_id_empresa, v_empresa))
+      AND (r.id_empresa = v_empresa)
       AND (
           (v_sucursal != 0 AND r.id_sucursal_origen = v_sucursal)
           OR 

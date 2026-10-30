@@ -26,6 +26,9 @@ const ConceptosAdmin = React.lazy(() => import('./views/admin/ConceptosAdmin'))
 const AperturaCaja = React.lazy(() => import('./views/caja/AperturaCaja'))
 const GestionCaja = React.lazy(() => import('./views/caja/GestionCaja'))
 const ComprobantesAdmin = React.lazy(() => import('./views/admin/ComprobantesAdmin'))
+const EmitirComprobante = React.lazy(() => import('./views/facturacion/EmitirComprobante'))
+const HistorialFacturacion = React.lazy(() => import('./views/facturacion/HistorialFacturacion'))
+const ReporteFacturacion = React.lazy(() => import('./views/reportes/ReporteFacturacion'))
 const GestionAutorizaciones = React.lazy(() => import('./views/administracion/GestionAutorizaciones'))
 
 // Componentes de Página Completa (Rutas Públicas)
@@ -97,14 +100,14 @@ export const protectedRoutes = [
   { path: '/rh/directorio', name: 'Directorio', element: Blank },
 
   // Facturación
-  { path: '/facturacion/emitir', name: 'Emitir Comprobante', element: Blank },
-  { path: '/facturacion/historial', name: 'Historial Facturación', element: Blank },
+  { path: '/facturacion/emitir', name: 'Emitir Comprobante', element: EmitirComprobante },
+  { path: '/facturacion/historial', name: 'Historial Facturación', element: HistorialFacturacion },
 
   // Reportes
   { path: '/reportes/remesas', name: 'Reportes Remesas', element: Blank },
   { path: '/reportes/caja', name: 'Reportes Caja', element: Blank },
   { path: '/reportes/rh', name: 'Reportes Personal', element: Blank },
-  { path: '/reportes/facturacion', name: 'Reportes Facturación', element: Blank },
+  { path: '/reportes/facturacion', name: 'Reportes Facturación', element: ReporteFacturacion },
 
   // Configuración
   { path: '/config/transacciones', name: 'Tipos Transacción', element: Blank },

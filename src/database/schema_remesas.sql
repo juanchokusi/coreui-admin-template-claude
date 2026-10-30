@@ -22,6 +22,8 @@ create type tipo_impacto_saldo as enum ('EFECTIVO', 'CUENTA');
 create type medio_movimiento_caja as enum ('EFECTIVO', 'CUENTA');
 -- (Eliminado el enum tipo_comprobante para usar tabla en módulo 8)
 create type estado_comprobante as enum ('EMITIDO', 'ANULADO');
+create type forma_pago_comprobante as enum ('CONTADO', 'CREDITO');
+create type estado_cpe_sunat as enum ('PENDIENTE', 'ACEPTADO', 'OBSERVADO', 'RECHAZADO', 'ANULADO', 'NO_APLICA');
 create type tipo_documento_cliente as enum ('DNI','CE','PASAPORTE','RUC');
 create type tipo_billetera_digital as enum ('YAPE','PLIN','SIP');
 create type origen_pago_remesa as enum ('EFECTIVO','AGENTE','ASOCIADO');
@@ -467,6 +469,7 @@ comment on table vouchers is 'guarda la ubicacion de los voucher, agentes y cuen
 create table tipo_comprobante (
     id_tipo_comprobante bigint generated always as identity primary key,
     id_empresa bigint not null references empresas(id_empresa) on delete cascade,
+    codigo_sunat varchar(2) not null default '00', /* '01' Factura, '03' Boleta, '07' Nota Credito, '08' Nota Debito, '00' Ticket Interno */
     nombre varchar(100) not null, /* Ej: Ticket Recepcion, Ticket Entrega, Ticket Interno, Boleta, Factura, Nota Credito */
     es_fiscal boolean not null default false,
     genera_correlativo boolean not null default false,
@@ -512,6 +515,8 @@ create table numeracion_comprobantes (
   id_tipo_comprobante bigint not null,
   serie character varying(4) not null,
   correlativo_actual integer not null default 0,
+  es_contingencia boolean not null default false,
+  activo boolean not null default true,
   created_by bigint null,
   updated_by bigint null,
   created_at timestamp without time zone not null default now(),
@@ -537,6 +542,8 @@ execute FUNCTION fn_set_updated_at ();
 create table public.comprobantes (
   id_comprobante bigint generated always as identity not null,
   id_empresa bigint not null,
+  id_sucursal bigint null,
+  id_caja bigint null,
   id_remesa bigint null,
   id_transaccion_agente bigint null,
   id_movimiento_caja bigint null,
@@ -556,10 +563,18 @@ create table public.comprobantes (
   moneda character varying(3) not null default 'PEN'::character varying,
   tipo_cambio numeric(10, 4) null,
   forma_pago public.forma_pago_comprobante not null default 'CONTADO'::forma_pago_comprobante,
+  porcentaje_igv numeric(5, 2) not null default 18.00,
   monto_gravado numeric(12, 2) not null default 0,
   monto_exonerado numeric(12, 2) not null default 0,
   monto_inafecto numeric(12, 2) not null default 0,
   total_igv numeric(12, 2) not null default 0,
+  cliente_tipo_documento character varying(15) null,
+  cliente_numero_documento character varying(20) null,
+  cliente_denominacion character varying(250) null,
+  cliente_direccion character varying(255) null,
+  motivo_anulacion text null,
+  anulado_por bigint null,
+  fecha_anulacion timestamp without time zone null,
   estado_sunat public.estado_cpe_sunat not null default 'PENDIENTE'::estado_cpe_sunat,
   hash_cpe character varying(100) null,
   codigo_respuesta_sunat character varying(10) null,
@@ -573,6 +588,8 @@ create table public.comprobantes (
     correlativo
   ),
   constraint comprobantes_id_empresa_fkey foreign KEY (id_empresa) references empresas (id_empresa),
+  constraint comprobantes_id_sucursal_fkey foreign KEY (id_sucursal) references sucursales (id_sucursal),
+  constraint comprobantes_id_caja_fkey foreign KEY (id_caja) references cajas (id_caja),
   constraint comprobantes_id_remesa_fkey foreign KEY (id_remesa) references remesas (id_remesa),
   constraint comprobantes_id_transaccion_agente_fkey foreign KEY (id_transaccion_agente) references transacciones_agente (id_transaccion_agente),
   constraint comprobantes_id_movimiento_caja_fkey foreign KEY (id_movimiento_caja) references movimientos_caja (id_movimiento_caja),
@@ -580,8 +597,16 @@ create table public.comprobantes (
   constraint comprobantes_id_tipo_comprobante_fkey foreign KEY (id_tipo_comprobante) references tipo_comprobante (id_tipo_comprobante),
   constraint comprobantes_created_by_fkey foreign KEY (created_by) references empleados (id_empleado),
   constraint comprobantes_updated_by_fkey foreign KEY (updated_by) references empleados (id_empleado),
+  constraint comprobantes_anulado_por_fkey foreign KEY (anulado_por) references empleados (id_empleado),
   constraint comprobantes_id_cliente_fkey foreign KEY (id_cliente) references clientes (id_cliente)
 ) TABLESPACE pg_default;
+
+create unique index if not exists idx_comprobantes_remesa_vigente_unico
+  on public.comprobantes (id_remesa)
+  where id_remesa is not null and id_comprobante_referencia is null and estado = 'EMITIDO';
+
+create index if not exists idx_comprobantes_empresa_sucursal_fecha
+  on public.comprobantes (id_empresa, id_sucursal, fecha_emision);
 
 create trigger trg_updated_at_comprobantes BEFORE
 update on comprobantes for EACH row
@@ -600,7 +625,7 @@ create table public.comprobantes_detalle (
   tipo_afectacion_igv character varying(2) not null default '10'::character varying,
   created_at timestamp without time zone not null default now(),
   constraint comprobantes_detalle_pkey primary key (id_detalle),
-  constraint comprobantes_detalle_id_comprobante_fkey foreign KEY (id_comprobante) references comprobantes (id_comprobante) on delete CASCADE
+  constraint comprobantes_detalle_id_comprobante_fkey foreign KEY (id_comprobante) references comprobantes (id_comprobante) on delete RESTRICT
 ) TABLESPACE pg_default;
 
 -- ----------------------------------------------------------------------------

@@ -1,29 +1,31 @@
 # Análisis Funcional y Propuesta Técnica — Módulo de Facturación (MOD-16)
 
-**Última actualización:** 2026-10-29 15:49 (-05:00) · **Estado:** Fase F0 completada (26 reglas acordadas) — **Propuesta de Fase F1 lista para aprobación**
+**Última actualización:** 2026-10-30 09:24 (-05:00) · **Estado:** Fase F0 y Fase F1 completadas — **Propuesta de Fase F2 lista para aprobación**
 
 ---
 
 ## 1. Diagnóstico Inicial del Estado Actual
 
 ### 1.1 Elementos existentes en el proyecto
-| Capa | Elemento | Estado |
-| :--- | :--- | :--- |
-| BD | `tipo_comprobante` (por empresa, `es_fiscal`, `genera_correlativo`) | Existe |
-| BD | `numeracion_comprobantes` (serie por empresa + sucursal + tipo, `correlativo_actual`) | Existe |
-| BD | `comprobantes` (montos gravado/exonerado/inafecto/IGV, `estado_sunat`, `hash_cpe`, `xml_url`, `cdr_url`, referencia a remesa/agente/mov. caja, NC por `id_comprobante_referencia`) | Tabla creada, sin SP de emisión |
-| BD | `comprobantes_detalle` (líneas, `tipo_afectacion_igv`, unidad `ZZ`) | Tabla creada, sin uso |
-| SQL | [`crud_tickets_comprobantes.sql`](../src/database/crud_tickets_comprobantes.sql): CRUD de tipos y series | Operativo |
-| Front | [`ComprobantesAdmin.jsx`](../src/views/admin/ComprobantesAdmin.jsx) + [`comprobantesService.js`](../src/services/comprobantesService.js) | Operativo |
-| Rutas | `/facturacion/emitir`, `/facturacion/historial`, `/reportes/facturacion` → `Blank` | Pendiente |
+
+| Capa  | Elemento                                                                                                                                                                           | Estado                          |
+| :---- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------ |
+| BD    | `tipo_comprobante` (por empresa, `es_fiscal`, `genera_correlativo`)                                                                                                                | Existe                          |
+| BD    | `numeracion_comprobantes` (serie por empresa + sucursal + tipo, `correlativo_actual`)                                                                                              | Existe                          |
+| BD    | `comprobantes` (montos gravado/exonerado/inafecto/IGV, `estado_sunat`, `hash_cpe`, `xml_url`, `cdr_url`, referencia a remesa/agente/mov. caja, NC por `id_comprobante_referencia`) | Tabla creada, sin SP de emisión |
+| BD    | `comprobantes_detalle` (líneas, `tipo_afectacion_igv`, unidad `ZZ`)                                                                                                                | Tabla creada, sin uso           |
+| SQL   | [`crud_tickets_comprobantes.sql`](../src/database/crud_tickets_comprobantes.sql): CRUD de tipos y series                                                                           | Operativo                       |
+| Front | [`ComprobantesAdmin.jsx`](../src/views/admin/ComprobantesAdmin.jsx) + [`comprobantesService.js`](../src/services/comprobantesService.js)                                           | Operativo                       |
+| Rutas | `/facturacion/emitir`, `/facturacion/historial`, `/reportes/facturacion` → `Blank`                                                                                                 | Pendiente                       |
 
 ### 1.2 Brechas detectadas en el código existente
+
 1. **Enums no declarados en el DDL:** `comprobantes` usa `forma_pago_comprobante` y `estado_cpe_sunat`, que no están definidos en [`schema_remesas.sql`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/database/schema_remesas.sql#L537-L584).
 2. **Aislamiento multi-empresa incompleto (`RN-LOG-02`):**
    - `sp_listar_tipos_comprobante` y `sp_guardar_tipo_comprobante` aceptan `p_id_empresa` externo en lugar de usar exclusivamente la empresa del token.
    - `sp_cambiar_estado_tipo_comprobante`, `sp_listar_numeracion_comprobantes`, `sp_guardar_numeracion_comprobante` y `sp_eliminar_numeracion_comprobante` no validan que el registro pertenezca a la empresa de la sesión.
    - `sp_obtener_tipos_comprobante` no exige token.
-   - `comprobantesService.js` tiene *fallback* que consulta tablas directamente sin token, y `ComprobantesAdmin.jsx` conserva referencias a `rol === 'SUPERADMIN'`.
+   - `comprobantesService.js` tiene _fallback_ que consulta tablas directamente sin token, y `ComprobantesAdmin.jsx` conserva referencias a `rol === 'SUPERADMIN'`.
 3. **Correlativo editable sin control:** `sp_guardar_numeracion_comprobante` permite fijar `correlativo_actual` hacia atrás y cambiar serie/sucursal aunque ya existan comprobantes emitidos.
 4. **Falta asignación atómica de correlativo** (`SELECT ... FOR UPDATE`) para emisión concurrente.
 5. **`comprobantes_detalle` con `ON DELETE CASCADE`:** contradice `RN-AUD-01` (debe ser `RESTRICT`).
@@ -36,16 +38,16 @@
 
 El detalle completo está documentado en [`docs/modulos/facturacion.md`](./modulos/facturacion.md) y [`docs/REGLAS_NEGOCIO.md`](./REGLAS_NEGOCIO.md):
 
-| Bloque | Reglas | Decisión Acordada |
-| :--- | :--- | :--- |
-| **A. Alcance** | `RN-FAC-01` a `RN-FAC-03` | Registro interno ahora (preparado para OSE/PSE en F7). Único objeto facturable: **comisión de la remesa** (`remesas.comision > 0`). Tipos: Boleta (`03`), Factura (`01`), Nota de Crédito (`07`), Nota de Débito (`08`) y Ticket interno no fiscal (`00`). |
-| **B. Disparadores** | `RN-FAC-04` a `RN-FAC-07` | Emisión **manual posterior** desde `/facturacion/emitir` sin límite de tiempo. Relación 1 a 1 con la remesa (sin agrupación y máximo 1 comprobante vigente por remesa). |
-| **C. Cliente** | `RN-FAC-08` a `RN-FAC-11` | Adquirente identificado obligatorio (`id_cliente NOT NULL`, por defecto el remitente, cambiable a otro cliente del padrón; bloquea `BLOQUEADO`, advierte `OBSERVADO`). Factura exige RUC validado localmente (11 dígitos + prefijo + módulo 11). **Snapshot inmutable** del cliente en `comprobantes`. |
-| **D. Impuestos** | `RN-FAC-12` a `RN-FAC-15` | `remesas.comision` **ya incluye IGV**. Afectación (`10` Gravada por defecto, `20` Exonerada, `30` Inafecta) y `porcentaje_igv` (`18.00%` por defecto) configurables por empresa. `base = ROUND(total / (1 + tasa/100), 2)` e `igv = total - base`. Ticket interno no desglosa IGV. Moneda igual a `remesas.moneda` (en `USD` exige `tipo_cambio > 0`). |
-| **E. Numeración** | `RN-FAC-16` a `RN-FAC-18` | Series por `(id_empresa, id_sucursal, id_tipo_comprobante, serie)` usando la sucursal origen de la remesa. Solo `ADMIN` administra tipos/series; con emitidos se bloquea cambiar serie/sucursal y el correlativo solo avanza (`SELECT ... FOR UPDATE`, 8 dígitos). Soporte de **series físicas de contingencia** (`es_contingencia = true`) con correlativo digitado por el cajero. |
-| **F. Anulación** | `RN-FAC-19` a `RN-FAC-22` | Factura/Boleta se anulan con **Nota de Crédito** (sin límite de días); Ticket interno pasa a `ANULADO` con motivo (solo el mismo día). `ADMIN`/`SUPERVISOR` directo; `CAJERO` requiere PIN (`ANULACION_COMPROBANTE` o `GENERICO`). `sp_anular_remesa` bloquea si tiene Factura/Boleta vigente y anula automáticamente el Ticket interno del día. Comprobantes son 100% inmutables. |
-| **G. Caja y Roles** | `RN-FAC-23` a `RN-FAC-24` | `CAJERO` requiere caja `ABIERTA` hoy (`id_caja` vinculado); `ADMIN`/`SUPERVISOR` operan sin requerir caja abierta. No impacta `movimientos_caja`. Forma de pago siempre `CONTADO`. En Historial/Reportes, `CAJERO` ve su sucursal y `ADMIN`/`SUPERVISOR` toda la empresa. |
-| **H. Impresión y Reportes** | `RN-FAC-25` a `RN-FAC-26` | Impresión/descarga en **Ticket térmico 80 mm** (`configuracion_ticket` + QR fiscal) y **A4 PDF**, envío rápido por WhatsApp, y **Registro de Ventas** exportable a CSV/Excel en `/reportes/facturacion`. |
+| Bloque                      | Reglas                    | Decisión Acordada                                                                                                                                                                                                                                                                                                                                                                   |
+| :-------------------------- | :------------------------ | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **A. Alcance**              | `RN-FAC-01` a `RN-FAC-03` | Registro interno ahora (preparado para OSE/PSE en F7). Único objeto facturable: **comisión de la remesa** (`remesas.comision > 0`). Tipos: Boleta (`03`), Factura (`01`), Nota de Crédito (`07`), Nota de Débito (`08`) y Ticket interno no fiscal (`00`).                                                                                                                          |
+| **B. Disparadores**         | `RN-FAC-04` a `RN-FAC-07` | Emisión **manual posterior** desde `/facturacion/emitir` sin límite de tiempo. Relación 1 a 1 con la remesa (sin agrupación y máximo 1 comprobante vigente por remesa).                                                                                                                                                                                                             |
+| **C. Cliente**              | `RN-FAC-08` a `RN-FAC-11` | Adquirente identificado obligatorio (`id_cliente NOT NULL`, por defecto el remitente, cambiable a otro cliente del padrón; bloquea `BLOQUEADO`, advierte `OBSERVADO`). Factura exige RUC validado localmente (11 dígitos + prefijo + módulo 11). **Snapshot inmutable** del cliente en `comprobantes`.                                                                              |
+| **D. Impuestos**            | `RN-FAC-12` a `RN-FAC-15` | `remesas.comision` **ya incluye IGV**. Afectación (`10` Gravada por defecto, `20` Exonerada, `30` Inafecta) y `porcentaje_igv` (`18.00%` por defecto) configurables por empresa. `base = ROUND(total / (1 + tasa/100), 2)` e `igv = total - base`. Ticket interno no desglosa IGV. Moneda igual a `remesas.moneda` (en `USD` exige `tipo_cambio > 0`).                              |
+| **E. Numeración**           | `RN-FAC-16` a `RN-FAC-18` | Series por `(id_empresa, id_sucursal, id_tipo_comprobante, serie)` usando la sucursal origen de la remesa. Solo `ADMIN` administra tipos/series; con emitidos se bloquea cambiar serie/sucursal y el correlativo solo avanza (`SELECT ... FOR UPDATE`, 8 dígitos). Soporte de **series físicas de contingencia** (`es_contingencia = true`) con correlativo digitado por el cajero. |
+| **F. Anulación**            | `RN-FAC-19` a `RN-FAC-22` | Factura/Boleta se anulan con **Nota de Crédito** (sin límite de días); Ticket interno pasa a `ANULADO` con motivo (solo el mismo día). `ADMIN`/`SUPERVISOR` directo; `CAJERO` requiere PIN (`ANULACION_COMPROBANTE` o `GENERICO`). `sp_anular_remesa` bloquea si tiene Factura/Boleta vigente y anula automáticamente el Ticket interno del día. Comprobantes son 100% inmutables.  |
+| **G. Caja y Roles**         | `RN-FAC-23` a `RN-FAC-24` | `CAJERO` requiere caja `ABIERTA` hoy (`id_caja` vinculado); `ADMIN`/`SUPERVISOR` operan sin requerir caja abierta. No impacta `movimientos_caja`. Forma de pago siempre `CONTADO`. En Historial/Reportes, `CAJERO` ve su sucursal y `ADMIN`/`SUPERVISOR` toda la empresa.                                                                                                           |
+| **H. Impresión y Reportes** | `RN-FAC-25` a `RN-FAC-26` | Impresión/descarga en **Ticket térmico 80 mm** (`configuracion_ticket` + QR fiscal) y **A4 PDF**, envío rápido por WhatsApp, y **Registro de Ventas** exportable a CSV/Excel en `/reportes/facturacion`.                                                                                                                                                                            |
 
 ---
 
@@ -71,6 +73,7 @@ flowchart LR
 > Siguiendo la regla de trabajo incremental, se presenta primero la propuesta de la **Fase F1** para aprobación antes de modificar código o SQL.
 
 ### 4.1 Cambios en Base de Datos (`schema_remesas.sql` y `crud_tickets_comprobantes.sql`)
+
 1. **Nuevas columnas de catálogo (`tipo_comprobante` y `numeracion_comprobantes`):**
    - `tipo_comprobante.codigo_sunat varchar(2) NOT NULL DEFAULT '00'` (`'01'` Factura, `'03'` Boleta, `'07'` Nota de Crédito, `'08'` Nota de Débito, `'00'` Ticket interno no fiscal).
    - `numeracion_comprobantes.es_contingencia boolean NOT NULL DEFAULT false` (`RN-FAC-18`: distingue series automáticas de talonarios físicos de contingencia).
@@ -88,13 +91,14 @@ flowchart LR
    - `sp_eliminar_numeracion_comprobante`: exige `rol = 'ADMIN'`, valida pertenencia a `v_empresa` y verifica que no tenga comprobantes emitidos.
 
 ### 4.2 Cambios en Servicio Frontend ([`comprobantesService.js`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/services/comprobantesService.js))
-- Eliminar los *fallbacks* inseguros que consultaban `.from('tipo_comprobante')` y `.from('numeracion_comprobantes')` sin `token`.
+
+- Eliminar los _fallbacks_ inseguros que consultaban `.from('tipo_comprobante')` y `.from('numeracion_comprobantes')` sin `token`.
 - Enviar `codigo_sunat` en `guardarTipoComprobante` y `es_contingencia` / `activo` en `guardarNumeracion`.
 
 ### 4.3 Cambios en Vista ([`ComprobantesAdmin.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/admin/ComprobantesAdmin.jsx))
+
 - Eliminar toda referencia obsoleta a `rol === 'SUPERADMIN'` y el selector de empresas foráneas (`RN-LOG-02`).
 - Restringir los botones de crear/editar/eliminar tipos y series a `rol === 'ADMIN'` (`RN-FAC-17`), dejando modo lectura para otros roles que accedan a la vista.
 - Agregar en el modal de Tipo de Comprobante el selector de **Código / Naturaleza Fiscal** (`01 - Factura`, `03 - Boleta de Venta`, `07 - Nota de Crédito`, `08 - Nota de Débito`, `00 - Ticket / Nota Interna`).
 - Agregar en el modal de Serie el switch **¿Es serie física de contingencia (talonario manual)?** (`es_contingencia`) y deshabilitar la edición de Sucursal/Serie cuando `total_emitidos > 0`, fijando `min={max_correlativo_emitido}` en el input de correlativo.
 - Corregir las clases fijas `bg-light text-dark` y `alert-light` para compatibilidad con **Modo Oscuro**.
-

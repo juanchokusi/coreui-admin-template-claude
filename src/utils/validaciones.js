@@ -257,3 +257,153 @@ export const getFechaActualLima = () => {
   const day = parts.find(p => p.type === 'day').value;
   return `${year}-${month}-${day}`;
 };
+
+// ----------------------------------------------------------------------------
+// Utilidades de Facturación y Precisión Monetaria (MOD-16 — RN-FIN-01, RN-FAC-09 a RN-FAC-25)
+// ----------------------------------------------------------------------------
+
+/**
+ * Valida un número de RUC peruano con las reglas oficiales de SUNAT (RN-FAC-09):
+ * 1. Exactamente 11 dígitos numéricos.
+ * 2. Prefijo válido: 10, 15, 16, 17 o 20.
+ * 3. Dígito verificador mediante algoritmo Módulo 11 (pesos 5,4,3,2,7,6,5,4,3,2).
+ * @param {string|number} ruc
+ * @returns {boolean}
+ */
+export const validarRucModulo11 = (ruc) => {
+  const clean = String(ruc ?? '').trim()
+  if (!/^\d{11}$/.test(clean)) return false
+
+  const prefijo = clean.substring(0, 2)
+  if (!['10', '15', '16', '17', '20'].includes(prefijo)) return false
+
+  const pesos = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2]
+  let suma = 0
+  for (let i = 0; i < 10; i += 1) {
+    suma += parseInt(clean.charAt(i), 10) * pesos[i]
+  }
+
+  const resto = 11 - (suma % 11)
+  const digitoCalculado = resto === 10 ? 0 : resto === 11 ? 1 : resto
+  const digitoRuc = parseInt(clean.charAt(10), 10)
+
+  return digitoCalculado === digitoRuc
+}
+
+/**
+ * Convierte cualquier valor numérico a centavos enteros para evitar errores de punto flotante (RN-FIN-01).
+ * @param {number|string} monto
+ * @returns {number} Entero en centavos
+ */
+export const aCentavosEnteros = (monto) => {
+  const parsed = Number(monto)
+  if (!Number.isFinite(parsed)) return 0
+  return Math.round(parsed * 100)
+}
+
+/**
+ * Convierte centavos enteros a número decimal con 2 decimales exactos (RN-FIN-01).
+ * @param {number} centavos
+ * @returns {number}
+ */
+export const deCentavosAMonto = (centavos) => {
+  const intCents = Math.round(Number(centavos) || 0)
+  return Number((intCents / 100).toFixed(2))
+}
+
+/**
+ * Calcula el desglose tributario de un comprobante operando en centavos enteros (RN-FIN-01, RN-FAC-12 a RN-FAC-14).
+ * Garantiza que montoGravado + montoExonerado + montoInafecto + totalIgv === montoTotal al céntimo exacto.
+ * @param {number|string} montoTotal - Comisión de la remesa (IGV incluido)
+ * @param {string} tipoAfectacion - '10' (Gravado), '20' (Exonerado), '30' (Inafecto)
+ * @param {number|string} porcentajeIgv - Porcentaje de IGV (ej. 18.00)
+ * @param {boolean} esFiscal - false para Ticket / Nota de venta interna (código SUNAT '00')
+ */
+export const calcularDesgloseTributario = (
+  montoTotal,
+  tipoAfectacion = '10',
+  porcentajeIgv = 18.0,
+  esFiscal = true,
+) => {
+  const totalCents = Math.max(0, aCentavosEnteros(montoTotal))
+  const tasaIgv = Math.max(0, deCentavosAMonto(aCentavosEnteros(porcentajeIgv ?? 18)))
+  const afectacionEfectiva = !esFiscal ? '30' : String(tipoAfectacion || '10').trim()
+
+  let gravadoCents = 0
+  let exoneradoCents = 0
+  let inafectoCents = 0
+  let igvCents = 0
+  let porcentajeEfectivo = 0
+
+  if (!esFiscal || afectacionEfectiva === '30') {
+    inafectoCents = totalCents
+  } else if (afectacionEfectiva === '20') {
+    exoneradoCents = totalCents
+  } else {
+    porcentajeEfectivo = tasaIgv
+    const factor = 1 + porcentajeEfectivo / 100
+    gravadoCents = Math.round(totalCents / factor)
+    igvCents = totalCents - gravadoCents
+  }
+
+  const subtotalCents = afectacionEfectiva === '10' && esFiscal ? gravadoCents : totalCents
+
+  return {
+    montoTotal: deCentavosAMonto(totalCents),
+    montoGravado: deCentavosAMonto(gravadoCents),
+    montoExonerado: deCentavosAMonto(exoneradoCents),
+    montoInafecto: deCentavosAMonto(inafectoCents),
+    totalIgv: deCentavosAMonto(igvCents),
+    valorUnitario: deCentavosAMonto(subtotalCents),
+    subtotal: deCentavosAMonto(subtotalCents),
+    porcentajeIgv: porcentajeEfectivo,
+    tipoAfectacion: afectacionEfectiva,
+  }
+}
+
+/**
+ * Formatea un importe monetario según la divisa ('PEN' -> 'S/ 0.00', 'USD' -> '$ 0.00') (RN-FIN-01, RN-FAC-15).
+ * @param {number|string} val
+ * @param {string} moneda - 'PEN' o 'USD'
+ * @returns {string}
+ */
+export const formatMoneyDivisa = (val, moneda = 'PEN') => {
+  const cents = aCentavosEnteros(val)
+  const isNegative = cents < 0
+  const absAmount = Math.abs(cents) / 100
+  const formatted = absAmount.toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })
+  const symbol = String(moneda || 'PEN').toUpperCase() === 'USD' ? '$' : 'S/'
+  return `${isNegative ? '-' : ''}${symbol} ${formatted}`
+}
+
+/**
+ * Construye la cadena estándar de SUNAT para el código QR de representación impresa (RN-FAC-25):
+ * RUC_EMISOR|TIPO_CPE|SERIE|CORRELATIVO|IGV|TOTAL|FECHA_EMISION|TIPO_DOC_CLIENTE|NUM_DOC_CLIENTE|
+ * @param {Object} comprobante
+ * @param {Object} empresa
+ * @returns {string}
+ */
+export const construirCadenaQrSunat = (comprobante = {}, empresa = {}) => {
+  const rucEmisor = String(empresa?.ruc || comprobante?.empresa_ruc || '').trim()
+  const codigoSunat = String(comprobante?.codigo_sunat || '00').trim()
+  const serie = String(comprobante?.serie || '').trim()
+  const correlativo = String(comprobante?.correlativo || '').trim()
+  const igv = deCentavosAMonto(aCentavosEnteros(comprobante?.total_igv || 0)).toFixed(2)
+  const total = deCentavosAMonto(aCentavosEnteros(comprobante?.monto_total || 0)).toFixed(2)
+  const fechaEmision = String(comprobante?.fecha_emision || '').trim()
+
+  const mapDocSunat = {
+    RUC: '6',
+    DNI: '1',
+    CE: '4',
+    PASAPORTE: '7',
+  }
+  const tipoDocRaw = String(comprobante?.cliente_tipo_documento || '').toUpperCase().trim()
+  const tipoDocCodigo = mapDocSunat[tipoDocRaw] || '0'
+  const numDocCliente = String(comprobante?.cliente_numero_documento || '-').trim()
+
+  return `${rucEmisor}|${codigoSunat}|${serie}|${correlativo}|${igv}|${total}|${fechaEmision}|${tipoDocCodigo}|${numDocCliente}|`
+}

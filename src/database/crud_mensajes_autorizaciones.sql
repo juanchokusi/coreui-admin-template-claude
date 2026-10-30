@@ -94,8 +94,8 @@ BEGIN
         RETURN json_build_object('exito', false, 'mensaje', 'El empleado de destino no existe, está inactivo o no pertenece a tu empresa.');
     END IF;
 
-    -- 4. Validar acción permitida
-    IF p_accion NOT IN ('GENERICO', 'APERTURA_CAJA', 'ANULACION_REMESA', 'ANULACION_MOVIMIENTO_CAJA', 'ANULACION_AGENTE', 'OTRO') THEN
+    -- 4. Validar acción permitida (RN-FAC-21 incluye ANULACION_COMPROBANTE)
+    IF p_accion NOT IN ('GENERICO', 'APERTURA_CAJA', 'ANULACION_REMESA', 'ANULACION_MOVIMIENTO_CAJA', 'ANULACION_AGENTE', 'ANULACION_COMPROBANTE', 'OTRO') THEN
         RETURN json_build_object('exito', false, 'mensaje', 'Tipo de acción de autorización no válida.');
     END IF;
 

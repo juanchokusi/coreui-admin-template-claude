@@ -290,6 +290,27 @@ Este documento compila las directrices, restricciones lógicas y reglas financie
 - `forma_pago` es siempre `'CONTADO'`. En Historial y Reportes, `CAJERO` ve su sucursal activa y `ADMIN`/`SUPERVISOR` toda la empresa.
 - Impresión/descarga en **Ticket térmico 80 mm** (`configuracion_ticket` + QR fiscal) y **A4 PDF**, más envío rápido por WhatsApp, y **Registro de Ventas** exportable a CSV/Excel en `/reportes/facturacion`.
 
+---
+
+## 10. Reglas del Módulo Dashboard (`MOD-20`)
+
+### RN-DSH-01: Alcance de Visibilidad por Rol y Filtro de Sucursal (2026-10-30 06:30:07-05:00)
+- **Aislamiento Multi-Tenant:** Toda métrica del Dashboard se filtra estrictamente por el `id_empresa` de la sesión activa (`fn_validar_token`).
+- **`ADMIN` y `SUPERVISOR`:** Acceso al consolidado global de la empresa con selector dinámico para filtrar por cualquier sucursal activa de la razón social.
+- **`EMPLEADO`:** Acceso exclusivo a los indicadores operativos de su sucursal activa y su turno en curso.
+
+### RN-DSH-02: Monitor de Estado Operativo en Vivo (Reemplazo de Apertura Diferida) (2026-10-30 06:30:07-05:00)
+- Se descarta el mecanismo antiguo de apertura diferida de cuentas y agentes en el Dashboard (`PanelAperturaDiferida.jsx`) por contradecir `RN-AIS-02` (Cuentas Empresa 24/7) y `RN-AIS-05` (Agentes con doble saldo).
+- Se sustituye por un monitor de estado en vivo de Cajas Diarias y Agentes Corresponsales (`ABIERTA`, `CERRADA`, `SIN TURNO`) con navegación directa a sus consolas operativas.
+
+### RN-DSH-03: Tarjetas KPI Superiores, Multi-Divisa y Privacidad por Rol (2026-10-30 06:55:29-05:00)
+- **Tarjeta 1 (Efectivo en Cajas):** Saldo físico estimado en ventanilla hoy (`saldo_inicial + ingresos + remesas_recibidas - egresos`) y conteo de cajas abiertas según el alcance del rol.
+- **Tarjeta 2 (Remesas del Día):** Cantidad y montos separados en `PEN` y `USD` de remesas enviadas hoy vs. entregadas hoy (sin incluir `ANULADA`).
+- **Tarjeta 3 (Liquidez en Agentes):** Suma de Saldo en Cuenta POS y Saldo en Efectivo Gaveta de agentes activos dentro del alcance, separado por moneda.
+- **Tarjeta 4 (Diferenciada por Rol):** Para `ADMIN`/`SUPERVISOR` muestra Saldos Globales de `cuentas_empresa` + Comisiones del Día (`PEN`/`USD`); para `EMPLEADO` muestra solo el saldo de sus cuentas asignadas (`asignacion_cuenta_empleado`) + total de Remesas Pendientes de Pago en su sucursal.
+
+
+
 
 
 

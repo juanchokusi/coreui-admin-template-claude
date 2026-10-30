@@ -1,6 +1,6 @@
 # Estado del Proyecto — Panel Administrativo (Remesas & Agente Bancario)
 
-**Última actualización:** 2026-10-29 15:51:00-05:00  
+**Última actualización:** 2026-10-30 07:07:47-05:00  
 **Entorno:** React 19 + CoreUI 5 + Vite 8 | PostgreSQL (Supabase)
 
 ---
@@ -30,6 +30,7 @@ El proyecto es un Panel Administrativo SPA diseñado para operar dos líneas de 
 | **Recursos Humanos (RH)** | **Pendiente UI**| 25% | Tablas y lógica de marcaciones y pagos existen en `schema_RH.sql`. Las vistas de usuario (`/rh/*`) son marcadores (`Blank`). |
 | **Reportes y Auditoría** | **Pendiente** | 15% | Rutas registradas hacia `Blank`. La auditoría opera a nivel de base de datos vía triggers y tabla `auditoria_sesiones`. |
 | **Mensajería y Códigos de Autorización** | **En desarrollo** | 20% | Especificación y reglas acordadas (RN-PIN-01 a RN-PIN-05); en desarrollo script SQL de base de datos, servicio y componentes de UI (Dropdown en Header y panel de supervisor). |
+| **Dashboard Operativo y Analítico (`MOD-20`)** | **En Análisis Funcional** | 25% | Definidas reglas `RN-DSH-01` (alcance por rol y filtro de sucursal), `RN-DSH-02` (monitor en vivo de Cajas y Agentes) y `RN-DSH-03` (4 tarjetas KPI superiores con multi-divisa `PEN`/`USD` y privacidad por rol). |
 
 ---
 
@@ -196,7 +197,24 @@ El proyecto es un Panel Administrativo SPA diseñado para operar dos líneas de 
 
 ---
 
-## 4. Tarea Prioritaria Inmediata — Checklist del Módulo de Facturación (MOD-16) (2026-10-29 15:51:00-05:00)
+## 4. Tarea Prioritaria Inmediata — Handoff y Planes Activos
+
+### 4.1. Módulo Dashboard Operativo y Analítico (`MOD-20`) — Listo para retomar en PC de Trabajo (2026-10-30 07:07:47-05:00)
+
+> **📌 Nota de Reanudación (Handoff entre equipos — Dashboard):**
+> - Toda la especificación funcional, reglas acordadas y plan de trabajo están guardados en el repositorio en [`docs/modulos/dashboard.md`](./modulos/dashboard.md) y [`docs/REGLAS_NEGOCIO.md`](./REGLAS_NEGOCIO.md) (Sección 9).
+> - **Reglas ya aprobadas:** `RN-DSH-01` (Alcance por rol y filtro de sucursal), `RN-DSH-02` (Retiro de `PanelAperturaDiferida.jsx` y reemplazo por monitor en vivo de Cajas y Agentes) y `RN-DSH-03` (4 Tarjetas KPI superiores con multi-divisa `PEN`/`USD` y privacidad por rol).
+> - **Al retomar en la PC del trabajo:** Indicar *"Continuemos con el plan del Dashboard desde `docs/modulos/dashboard.md` (confirmar Pasos 3 y 4 e iniciar Fase D1)"*.
+
+- [x] **Fase D0 (Parcial) — Análisis Funcional:** Diagnóstico de [`Dashboard.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/dashboard/Dashboard.jsx), [`MainChart.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/dashboard/MainChart.jsx) y [`PanelAperturaDiferida.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/dashboard/PanelAperturaDiferida.jsx); aprobación de `RN-DSH-01` a `RN-DSH-03`; dejadas propuestas listas para `RN-DSH-04` (Gráfico Principal) y `RN-DSH-05` (Monitor Operativo y Alertas).
+- [ ] **Fase D1 — Base de Datos (`src/database/crud_dashboard.sql`):** Crear `sp_obtener_kpis_dashboard`, `sp_obtener_grafico_dashboard` y `sp_obtener_monitor_operativo_dashboard` con aislamiento multi-tenant y precisión `numeric(12,2)`.
+- [ ] **Fase D2 — Servicio Frontend (`src/services/dashboardService.js`):** Centralizar llamadas RPC del Dashboard.
+- [ ] **Fase D3 — Interfaz de Usuario (`src/views/dashboard/`):** Retirar `PanelAperturaDiferida.jsx`, implementar `TarjetasKpiDashboard.jsx`, conectar `MainChart.jsx` a datos reales (`7D`/`Mes`/`Año` y `PEN`/`USD`) y construir `MonitorOperativoDashboard.jsx` con soporte Dark Mode.
+- [ ] **Fase D4 — Pruebas por Rol y Cierre Documental.**
+
+---
+
+### 4.2. Checklist del Módulo de Facturación (MOD-16) (2026-10-29 15:51:00-05:00)
 
 > **Nota de Reanudación (Handoff entre equipos):**
 > - Toda la especificación funcional y el plan de trabajo están guardados dentro del repositorio en [`docs/modulos/facturacion.md`](./modulos/facturacion.md), [`docs/analisis_facturacion.md`](./analisis_facturacion.md) y [`docs/REGLAS_NEGOCIO.md`](./REGLAS_NEGOCIO.md) (Sección 9).

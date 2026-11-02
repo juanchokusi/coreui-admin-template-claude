@@ -90,3 +90,115 @@ Modernizar la experiencia de usuario en el modal de creación y edición de agen
 ### 5.4. Pruebas Realizadas
 - Compilación de producción con `npm run build` ejecutada exitosamente (0 errores, bundle generado en 33.8s).
 
+---
+
+## 6. Aislamiento Multi-Tenant Estricto en Listado de Agentes (2026-10-31 07:58:00-05:00)
+
+### 6.1. Propósito y Alcance
+Garantizar el aislamiento multi-tenant a nivel de base de datos en la consulta maestra de agentes bancarios (`sp_listar_agentes_bancarios`), impidiendo que un operador o administrador de una empresa visualice terminales, cuentas o agentes pertenecientes a otra entidad corporativa.
+
+### 6.2. Reglas de Negocio
+- **RN-AG-TENANT-01 (Aislamiento por Token de Sesión):** El procedimiento valida el token activo mediante `fn_validar_token(p_token)` y extrae la variable de empresa `v_empresa`.
+- **RN-AG-TENANT-02 (Filtro WHERE Obligatorio):** La consulta filtra estrictamente con `WHERE a.id_empresa = v_empresa` y restringe las sucursales asociadas a la empresa actual (`AND s.id_empresa = v_empresa`).
+- **RN-AG-TENANT-03 (Preservación de Atributos Visuales):** Se mantiene el soporte de logotipos bancarios con `b.logo_url AS banco_logo_url`.
+
+### 6.3. Cambios Implementados
+- **Archivo SQL:** Actualizado [`src/database/crud_agentes_bancarios.sql`](file:///d:/Proys/coreui-admin-template-antigravity/src/database/crud_agentes_bancarios.sql) incorporando `v_empresa` y la cláusula `WHERE a.id_empresa = v_empresa`.
+
+### 6.4. Pruebas Realizadas
+- Verificación de consistencia de sintaxis SQL y compilación frontend con `npm run build` (0 errores).
+
+---
+
+## 7. Corrección de Consulta de Movimientos de Agente (2026-10-31 08:16:00-05:00)
+
+### 7.1. Propósito y Alcance
+Resolver el error de base de datos PostgreSQL `42703 (column ta.monto_cuenta_ing does not exist)` producido al seleccionar un agente bancario en el visor de movimientos / `COffcanvas` de [`OperacionesAgentes.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/agentes/OperacionesAgentes.jsx) mediante la llamada a `sp_listar_movimientos_agente`.
+
+### 7.2. Diagnóstico Técnico y Reglas Acordadas
+- **RN-AG-MOV-01 (Desacoplamiento de Columnas Desnormalizadas):** La tabla física `transacciones_agente` utiliza columnas normalizadas `monto_ing`, `monto_sal`, `impacto_saldo` y `naturaleza`. Las columnas `monto_cuenta_ing`, `monto_cuenta_sal`, `monto_efectivo_ing` y `monto_efectivo_sal` no existen como campos físicos en la tabla.
+- **RN-AG-MOV-02 (Cálculo Dinámico según Tipo e Impacto):**
+  - Para `DEPOSITO`, `PAGO` o `RECARGA`: se computa salida de cuenta POS (`monto_cuenta_sal`) e ingreso de efectivo físico a gaveta (`monto_efectivo_ing`).
+  - Para `RETIRO`: se computa ingreso a cuenta POS (`monto_cuenta_ing`) y entrega de efectivo al cliente (`monto_efectivo_sal`).
+  - Para movimientos directos (ej. traslados de caja o débitos de cuenta): se proyecta el monto hacia Cuenta o Efectivo según `impacto_saldo`.
+- **RN-AG-MOV-03 (Aislamiento Multi-Tenant):** Se añade el filtro mandatorio `ta.id_empresa = v_empresa` obtenido del token de sesión (`fn_validar_token`).
+
+### 7.3. Cambios Implementados
+- **Archivo SQL:** Actualizado [`src/database/crud_agentes_bancarios.sql`](file:///d:/Proys/coreui-admin-template-antigravity/src/database/crud_agentes_bancarios.sql) redefiniendo `sp_listar_movimientos_agente` con bloques `CASE WHEN` para las 4 métricas monetarias y filtro `ta.id_empresa = v_empresa`.
+
+### 7.4. Pruebas Realizadas
+- Compilación de producción con `npm run build` ejecutada exitosamente (0 errores, 4.67s).
+
+---
+
+## 8. Estandarización de Modo Oscuro en Modales de Turno con Componentes Propios (2026-10-31 08:30:00-05:00)
+
+### 8.1. Propósito y Alcance
+Subsanar los problemas de contraste y fondos blancos fijos en el modal de apertura de turno de agente bancario ([`ModalAperturarTurnoAgente.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/agentes/componentes/ModalAperturarTurnoAgente.jsx)) y en el modal de cierre de turno ([`ModalCerrarTurnoAgente.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/agentes/componentes/ModalCerrarTurnoAgente.jsx)) durante el uso del tema oscuro.
+
+### 8.2. Reglas de Negocio y Presentación Visual
+- **RN-AG-UI-01 (Uso de Componentes Propios):** Reemplazar contenedores nativos `div.bg-light` por el componente corporativo [`CardGenerico`](file:///d:/Proys/coreui-admin-template-antigravity/src/components/common/CardGenerico.jsx), el cual detecta dinámicamente el tema de CoreUI y aplica fondos elevados adaptables en dark mode.
+- **RN-AG-UI-02 (Identidad Bancaria Vectorial):** Integrar [`LogoEntidad`](file:///d:/Proys/coreui-admin-template-antigravity/src/components/common/LogoEntidad.jsx) para desplegar el logo del banco en formato circular con fallback y soporte de tema.
+- **RN-AG-UI-03 (Prefijos de Moneda Adaptables):** Migración de `span.input-group-text.bg-light` / `bg-white` a `<CInputGroupText className="fw-bold bg-body-tertiary text-body border-secondary-subtle">` con símbolo dinámico (`S/.` / `$`).
+
+### 8.3. Cambios Implementados
+- **Frontend:**
+  - Modificado [`src/views/agentes/componentes/ModalAperturarTurnoAgente.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/agentes/componentes/ModalAperturarTurnoAgente.jsx): incorporación de `CardGenerico`, `LogoEntidad`, `CInputGroup`, `CInputGroupText` y `CBadge`.
+  - Modificado [`src/views/agentes/componentes/ModalCerrarTurnoAgente.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/agentes/componentes/ModalCerrarTurnoAgente.jsx): estandarización paralela de tarjetas de arqueo y banner de agente con `CardGenerico` y `LogoEntidad`.
+
+### 8.4. Pruebas Realizadas
+- Compilación de producción con `npm run build` ejecutada exitosamente (0 errores, 13.81s).
+
+---
+
+## 9. Formato Monetario ATM en Vivo para Saldos Iniciales de Turno (2026-10-31 08:48:00-05:00)
+
+### 9.1. Propósito y Alcance
+Proveer una experiencia de digitación ergonómica y precisa en los campos de *Saldo Inicial de Cuenta POS* y *Saldo Inicial de Efectivo en Cajón* del modal de apertura ([`ModalAperturarTurnoAgente.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/agentes/componentes/ModalAperturarTurnoAgente.jsx)), formateando en tiempo real con separadores de miles y decimales exactos (`S/. 1,230.00`, `S/. 45,780.25`) utilizando las utilidades de validación corporativas ([`src/utils/validaciones.js`](file:///d:/Proys/coreui-admin-template-antigravity/src/utils/validaciones.js)).
+
+### 9.2. Reglas de Negocio y Formateo
+- **RN-AG-ATM-01 (Formato ATM con Separador de Miles):** La digitación opera bajo la máscara ATM donde cada tecla numérica inserta centavos desplazando el valor a la izquierda, formateando con `en-US` (`minimumFractionDigits: 2`, `maximumFractionDigits: 2`) e incorporando el prefijo de divisa según el agente (`S/. ` para PEN o `$ ` para USD).
+- **RN-AG-ATM-02 (Centralización en Utilidades):** Se extiende la función `formatATM(val, prefix = 'S/. ')` en `src/utils/validaciones.js` para aceptar opcionalmente el prefijo de la moneda del turno.
+- **RN-AG-ATM-03 (Desacoplamiento de Envío):** El estado local preserva el valor numérico en formato decimal estándar (`"1230.00"`) para enviar `parseFloat` a `sp_aperturar_turno_agente`, garantizando que la base de datos reciba valores numéricos limpios sin símbolos ni separadores.
+
+### 9.3. Cambios Implementados
+- **Utilidades (`src/utils/validaciones.js`):**
+  - Actualización de `formatATM(val, prefix = 'S/. ')` para incluir dinámicamente el prefijo monetario solicitado.
+- **Frontend (`ModalAperturarTurnoAgente.jsx` y `ModalCerrarTurnoAgente.jsx`):**
+  - Inputs con `inputMode="numeric"`, `type="text"`, alineación a la derecha `text-end font-monospace fs-5 fw-bold`.
+  - Handlers dedicados `handleCuentaChange` y `handleEfectivoChange` con extracción de dígitos (`replace(/\D/g, '')`) y cálculo centesimal.
+  - Renderizado reactivo con `formatATM(valor, prefixMoneda)`.
+
+### 9.4. Pruebas Realizadas
+- Compilación de producción con `npm run build` ejecutada exitosamente (0 errores, 3.37s).
+
+---
+
+## 10. Modernización del Offcanvas de Operaciones con DataTableGenerico y Formato en Soles (2026-10-31 09:07:00-05:00)
+
+### 10.1. Propósito y Alcance
+Sustituir la tabla artesanal `<CTable>` en el panel lateral Offcanvas (`PanelOperacionesAgente.jsx` / [`TablaSeleccionAgente.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/agentes/componentes/TablaSeleccionAgente.jsx)) por el componente estandarizado [`DataTableGenerico`](file:///d:/Proys/coreui-admin-template-antigravity/src/components/common/DataTableGenerico.jsx) configurado **sin paginación**, unificando la búsqueda y el formateo de montos en Soles mediante las funciones centralizadas de [`src/utils/validaciones.js`](file:///d:/Proys/coreui-admin-template-antigravity/src/utils/validaciones.js).
+
+### 10.2. Reglas de Negocio y Presentación Visual
+- **RN-AG-OFF-01 (Tabla Sin Paginación en Offcanvas):** Dado que el panel lateral está acotado al flujo de selección rápida de agentes de la sucursal, se deshabilita la paginación (`pagination={false}`) permitiendo la visualización directa de la lista con cabecera fija (`fixedHeader`, `fixedHeaderScrollHeight="250px"`) y modo compacto (`dense`).
+- **RN-AG-OFF-02 (Búsqueda Reactiva Integrada):** Se aprovecha el prop `buscador={true}` nativo de `DataTableGenerico`, eliminando inputs redundantes de búsqueda manual y filtrando reactivamente por nombre de agente, abreviatura/nombre de banco y número de cuenta.
+- **RN-AG-OFF-03 (Resaltado Adaptativo de Selección):** Se implementa `conditionalRowStyles` sobre la fila del agente activo utilizando variables CSS adaptables (`--cui-primary-bg-subtle`, `--cui-primary`), asegurando contraste y legibilidad tanto en tema claro como oscuro.
+- **RN-AG-OFF-04 (Formato Monetario en Soles Centralizado):** Todos los montos de la tabla (`Saldo Cuenta`, `Saldo Efectivo`), del selector de cabecera y del formulario de registro utilizan `formatMoneySoles` (o `formatMoneyDivisa` si la cuenta es en USD) de `src/utils/validaciones.js`, garantizando la representación monetaria consistente `S/. 1,230.00` y erradicando formateadores locales `toLocaleString`.
+- **RN-AG-OFF-05 (Input de Monto con Máscara ATM en Formulario):** El campo *Monto en Soles / Dólares* en [`FormularioMovimientoAgente.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/agentes/componentes/FormularioMovimientoAgente.jsx) implementa la máscara en vivo `formatATM(monto, prefixMoneda)` de `src/utils/validaciones.js`. Cada dígito ingresado desplaza los centavos con separador de miles en tiempo real (`S/. 1,250.35`), desacoplando el valor decimal numérico para el registro transaccional exacto.
+
+### 10.3. Cambios Implementados
+- **Componente Común (`src/components/common/DataTableGenerico.jsx`):**
+  - Declaración explícita del prop `pagination = true` y paso condicional `pagination={pagination}` a `<DataTable />` para permitir su deshabilitación limpia con `pagination={false}`.
+- **Frontend (`src/views/agentes/componentes/TablaSeleccionAgente.jsx`):**
+  - Reemplazo completo de `<CTable>` y buscador manual por `<DataTableGenerico pagination={false} buscador={true} />`.
+  - Columnas estructuradas con `LogoEntidad`, badges de turno, y montos en Soles con `formatMoneySoles`.
+- **Formulario y Consola (`FormularioMovimientoAgente.jsx`, `OperacionesAgentes.jsx`, `TablaMovimientosAgente.jsx`):**
+  - Sustitución de `formatMoneda` artesanal por `formatMoneySoles` y `formatMoneyDivisa` de `src/utils/validaciones.js`.
+  - Input de *Monto* en `FormularioMovimientoAgente.jsx` adaptado con `formatATM(monto, prefixMoneda)`, handler centesimal `handleMontoChange`, alineación derecha y tipografía monoespaciada (`text-end font-monospace fs-5 fw-bold`).
+
+### 10.4. Pruebas Realizadas
+- Compilación de producción con `npm run build` ejecutada exitosamente (0 errores, 8.06s).
+
+
+
+

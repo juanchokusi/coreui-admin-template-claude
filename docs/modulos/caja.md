@@ -249,5 +249,32 @@ Garantizar que en cada sucursal exista **una sola apertura y cierre de caja por 
 4. **Modo Solo Lectura Visual en [`ReceptorRemesas.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/remesas/ReceptorRemesas.jsx) y [`EntregaRemesas.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/remesas/EntregaRemesas.jsx):**
    - Cuando la caja no está en estado `'ABIERTA_HOY'`, ambas vistas despliegan un banner superior informativo (`Caja Cerrada` o `Sin Caja Abierta Hoy`) y deshabilitan los botones **`Nuevo Giro`**, **`Editar`**, **`Anular`** y **`Entregar / Pagar`**.
 
+---
+
+## 14. Tabla Interactiva y Repliegue Automático en Traslado de Efectivo a Agente (2026-11-01 23:20:00-05:00)
+
+### 14.1. Objetivo y Alcance
+Homologar la experiencia de usuario y optimización de espacio vertical en el panel lateral de "Registrar Egreso" ([`PanelMovimientosCaja.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/caja/PanelMovimientosCaja.jsx)) para el concepto **"TRASLADO DE EFECTIVO-->AGENTE"** (`id_concepto = 21`), reemplazando el selector desplegable tradicional por una tabla interactiva ([`DataTableGenerico`](file:///d:/Proys/coreui-admin-template-antigravity/src/components/common/DataTableGenerico.jsx)) con buscador integrado y mecanismo de repliegue automático al seleccionar un agente.
+
+### 14.2. Reglas y Comportamiento Implementado
+1. **Ampliación Dinámica del Offcanvas:**
+   - Se configuró `necesitaAnchoExtendido = esCualquierTrasladoCuenta || esTrasladoAgente`, expandiendo automáticamente el ancho del panel lateral a `48vw` (`minWidth: 620px`) cuando se selecciona "TRASLADO DE EFECTIVO-->AGENTE" para permitir una visualización holgada y cómoda de la tabla de agentes.
+2. **Tabla Interactiva de Agentes Destino:**
+   - Utiliza [`DataTableGenerico`](file:///d:/Proys/coreui-admin-template-antigravity/src/components/common/DataTableGenerico.jsx) mostrando:
+     - **Banco y Logo:** Con [`LogoEntidad`](file:///d:/Proys/coreui-admin-template-antigravity/src/components/common/LogoEntidad.jsx) circular, logo y número de cuenta.
+     - **Nombre Agente y Sucursal:** Identificación clara de la agencia y sucursal.
+     - **Saldo en Cuenta:** Formato de moneda con color dinámico.
+     - **Saldo en Efectivo Actual:** Formato en Soles (`formatMoneySoles`) con color verde/rojo según el balance.
+   - Dispone de buscador en tiempo real y selección ergonómica mediante **doble clic** en la fila (`handleDobleClickAgente`).
+3. **Repliegue Automático al Seleccionar:**
+   - Al hacer doble clic en el agente deseado, la tabla se oculta (repliega) de inmediato.
+   - En su lugar se despliega una tarjeta destacada ([`CardGenerico`](file:///d:/Proys/coreui-admin-template-antigravity/src/components/common/CardGenerico.jsx)) con borde warning, logo del banco, nombre del agente, sucursal, saldo en efectivo actual y el estado de su turno (🟢 Abierto u ⚠️ Sin Turno).
+   - Incluye el botón **"Cambiar"** (`<CButton color="warning" variant="outline" size="sm">`), que al pulsarse deselecciona el agente y re-despliega la tabla interactiva de inmediato.
+4. **Validaciones y Alertas de Turno:**
+   - Si el agente seleccionado no tiene turno abierto, se muestra `<CAlert color="warning">` informando que el dinero se acreditará a su saldo general de efectivo.
+   - Si tiene turno abierto, `<CAlert color="info">` indica el operador activo y sucursal.
+   - Al pulsar "Registrar", si no se ha seleccionado un agente de la tabla, se alerta con mensaje explícito guiando al usuario a realizar doble clic sobre la fila.
+
+
 
 

@@ -68,7 +68,7 @@ const TicketMovimientoCuenta = ({ visible, onClose, movimiento, cuenta }) => {
       <CModalHeader>
         <CModalTitle className="h6 mb-0">Constancia de Movimiento</CModalTitle>
       </CModalHeader>
-      <CModalBody className="p-3 bg-light">
+      <CModalBody className="p-3 bg-body-secondary">
         <div
           ref={ticketRef}
           className="bg-white p-3 border shadow-sm mx-auto"

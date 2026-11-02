@@ -33,6 +33,8 @@ const GestionAutorizaciones = React.lazy(() => import('./views/administracion/Ge
 const MisMarcaciones = React.lazy(() => import('./views/rh/MisMarcaciones'))
 const GestionAsistencia = React.lazy(() => import('./views/rh/GestionAsistencia'))
 const GestionPermisos = React.lazy(() => import('./views/rh/GestionPermisos'))
+const GestionPagos = React.lazy(() => import('./views/rh/GestionPagos'))
+const DirectorioPersonal = React.lazy(() => import('./views/rh/DirectorioPersonal'))
 
 // Componentes de Página Completa (Rutas Públicas)
 const Login = React.lazy(() => import('./views/pages/login/Login'))
@@ -99,8 +101,8 @@ export const protectedRoutes = [
   { path: '/rh/marcaciones', name: 'Mis Marcaciones', element: MisMarcaciones },
   { path: '/rh/asistencia', name: 'Gestión Asistencia', element: GestionAsistencia },
   { path: '/rh/permisos', name: 'Permisos y Vacaciones', element: GestionPermisos },
-  { path: '/rh/pagos', name: 'Pagos y Adelantos', element: Blank },
-  { path: '/rh/directorio', name: 'Directorio', element: Blank },
+  { path: '/rh/pagos', name: 'Pagos y Adelantos', element: GestionPagos },
+  { path: '/rh/directorio', name: 'Directorio', element: DirectorioPersonal },
 
   // Facturación
   { path: '/facturacion/emitir', name: 'Emitir Comprobante', element: EmitirComprobante },

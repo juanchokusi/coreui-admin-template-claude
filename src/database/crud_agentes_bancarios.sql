@@ -30,9 +30,11 @@ RETURNS TABLE (
 ) AS $$
 DECLARE
     v_empleado bigint;
+    v_empresa bigint;
 BEGIN
-    -- Validar sesión
-    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    -- Validar sesión y contexto corporativo activo
+    SELECT f.id_empleado, f.id_empresa INTO v_empleado, v_empresa 
+    FROM fn_validar_token(p_token) f;
 
     RETURN QUERY
     SELECT 
@@ -51,11 +53,12 @@ BEGIN
     FROM agentes_bancarios a
     JOIN empresas e ON a.id_empresa = e.id_empresa
     LEFT JOIN asignacion_agentes_sucursales aas ON a.id_agente = aas.id_agente AND aas.estado = 'ACTIVO'
-    LEFT JOIN sucursales s ON aas.id_sucursal = s.id_sucursal
+    LEFT JOIN sucursales s ON aas.id_sucursal = s.id_sucursal AND s.id_empresa = v_empresa
     JOIN bancos b ON a.id_banco = b.id_banco
-    ORDER BY a.created_at DESC;
+    WHERE a.id_empresa = v_empresa
+    ORDER BY a.activo DESC, a.created_at DESC;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
 GRANT EXECUTE ON FUNCTION sp_listar_agentes_bancarios(UUID) TO anon, authenticated;
 
@@ -761,8 +764,10 @@ CREATE OR REPLACE FUNCTION sp_listar_movimientos_agente(
 ) AS $$
 DECLARE
     v_empleado BIGINT;
+    v_empresa BIGINT;
 BEGIN
-    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    SELECT f.id_empleado, f.id_empresa INTO v_empleado, v_empresa 
+    FROM fn_validar_token(p_token) f;
 
     RETURN QUERY
     SELECT 
@@ -773,10 +778,34 @@ BEGIN
         tt.nombre AS tipo_transaccion_nombre,
         ta.naturaleza::VARCHAR,
         ta.nro_operacion,
-        COALESCE(ta.monto_cuenta_ing, 0.00),
-        COALESCE(ta.monto_cuenta_sal, 0.00),
-        COALESCE(ta.monto_efectivo_ing, 0.00),
-        COALESCE(ta.monto_efectivo_sal, 0.00),
+        -- Cuenta POS Ingreso
+        (CASE 
+            WHEN tt.nombre ILIKE '%RETIRO%' THEN COALESCE(ta.monto_ing, ta.monto_sal, 0.00)
+            WHEN tt.nombre ILIKE '%DEPOSITO%' OR tt.nombre ILIKE '%PAGO%' OR tt.nombre ILIKE '%RECARGA%' THEN 0.00
+            WHEN COALESCE(ta.impacto_saldo::VARCHAR, tt.impacto_saldo::VARCHAR, 'EFECTIVO') = 'CUENTA' THEN COALESCE(ta.monto_ing, 0.00)
+            ELSE 0.00
+        END)::NUMERIC(12,2) AS monto_cuenta_ing,
+        -- Cuenta POS Salida
+        (CASE 
+            WHEN tt.nombre ILIKE '%DEPOSITO%' OR tt.nombre ILIKE '%PAGO%' OR tt.nombre ILIKE '%RECARGA%' THEN COALESCE(ta.monto_sal, ta.monto_ing, 0.00)
+            WHEN tt.nombre ILIKE '%RETIRO%' THEN 0.00
+            WHEN COALESCE(ta.impacto_saldo::VARCHAR, tt.impacto_saldo::VARCHAR, 'EFECTIVO') = 'CUENTA' THEN COALESCE(ta.monto_sal, 0.00)
+            ELSE 0.00
+        END)::NUMERIC(12,2) AS monto_cuenta_sal,
+        -- Efectivo Cajón Ingreso
+        (CASE 
+            WHEN tt.nombre ILIKE '%DEPOSITO%' OR tt.nombre ILIKE '%PAGO%' OR tt.nombre ILIKE '%RECARGA%' THEN COALESCE(ta.monto_sal, ta.monto_ing, 0.00)
+            WHEN tt.nombre ILIKE '%RETIRO%' THEN 0.00
+            WHEN COALESCE(ta.impacto_saldo::VARCHAR, tt.impacto_saldo::VARCHAR, 'EFECTIVO') = 'EFECTIVO' THEN COALESCE(ta.monto_ing, 0.00)
+            ELSE 0.00
+        END)::NUMERIC(12,2) AS monto_efectivo_ing,
+        -- Efectivo Cajón Salida
+        (CASE 
+            WHEN tt.nombre ILIKE '%RETIRO%' THEN COALESCE(ta.monto_ing, ta.monto_sal, 0.00)
+            WHEN tt.nombre ILIKE '%DEPOSITO%' OR tt.nombre ILIKE '%PAGO%' OR tt.nombre ILIKE '%RECARGA%' THEN 0.00
+            WHEN COALESCE(ta.impacto_saldo::VARCHAR, tt.impacto_saldo::VARCHAR, 'EFECTIVO') = 'EFECTIVO' THEN COALESCE(ta.monto_sal, 0.00)
+            ELSE 0.00
+        END)::NUMERIC(12,2) AS monto_efectivo_sal,
         ta.observacion,
         ta.estado::VARCHAR,
         ta.created_by,
@@ -785,13 +814,14 @@ BEGIN
     JOIN tipos_transaccion tt ON ta.id_tipo_transaccion = tt.id_tipo_transaccion
     LEFT JOIN empleados e ON ta.created_by = e.id_empleado
     WHERE ta.id_agente = p_id_agente
+      AND ta.id_empresa = v_empresa
       AND (
           p_id_turno IS NOT NULL AND ta.id_turno_agente = p_id_turno
           OR (p_id_turno IS NULL AND (p_fecha IS NULL OR (ta.fecha_tran AT TIME ZONE 'America/Lima')::DATE = p_fecha))
       )
     ORDER BY ta.fecha_tran DESC, ta.id_transaccion_agente DESC;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
 GRANT EXECUTE ON FUNCTION sp_listar_movimientos_agente(UUID, BIGINT, DATE, BIGINT) TO authenticated;
 GRANT EXECUTE ON FUNCTION sp_listar_movimientos_agente(UUID, BIGINT, DATE, BIGINT) TO anon;

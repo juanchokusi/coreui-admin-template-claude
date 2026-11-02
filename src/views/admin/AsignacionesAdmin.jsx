@@ -18,17 +18,17 @@ import {
   CTabPane,
   CFormCheck,
   CBadge,
+  CAlert,
 } from '@coreui/react'
 import DataTableGenerico from '../../components/common/DataTableGenerico'
 import CIcon from '@coreui/icons-react'
-import { cilBank, cilUser, cilHome, cilPencil, cilList } from '@coreui/icons'
+import { cilBank, cilUser, cilHome, cilPencil, cilList, cilCheckCircle, cilWarning } from '@coreui/icons'
 import { useSession } from '../../hooks/useSession'
 import { branchService } from '../../services/branchService'
 import { employeeService } from '../../services/employeeService'
 import { agenteBancarioService } from '../../services/agenteBancarioService'
 import { companyService } from '../../services/companyService'
 import { asignacionesService } from '../../services/asignacionesService'
-import AutoDismissAlert from '../../components/common/AutoDismissAlert'
 
 const AsignacionesAdmin = () => {
   const { token } = useSession()
@@ -237,14 +237,26 @@ const AsignacionesAdmin = () => {
           </CCardHeader>
           <CCardBody>
             {error && (
-              <AutoDismissAlert color="danger" dismissible onClose={() => setError('')}>
-                {error}
-              </AutoDismissAlert>
+              <CAlert
+                color="danger"
+                dismissible
+                onClose={() => setError('')}
+                className="d-flex align-items-center shadow-sm mb-3"
+              >
+                <CIcon icon={cilWarning} className="me-2 flex-shrink-0" size="lg" />
+                <div>{error}</div>
+              </CAlert>
             )}
             {success && (
-              <AutoDismissAlert color="success" dismissible onClose={() => setSuccess('')}>
-                {success}
-              </AutoDismissAlert>
+              <CAlert
+                color="success"
+                dismissible
+                onClose={() => setSuccess('')}
+                className="d-flex align-items-center shadow-sm mb-3"
+              >
+                <CIcon icon={cilCheckCircle} className="me-2 flex-shrink-0" size="lg" />
+                <div>{success}</div>
+              </CAlert>
             )}
 
             <CNav variant="tabs" className="mb-4">
@@ -461,9 +473,15 @@ const AsignacionesAdmin = () => {
         </CModalHeader>
         <CModalBody>
           {modalCuentasError && (
-            <AutoDismissAlert color="danger" dismissible onClose={() => setModalCuentasError('')}>
-              {modalCuentasError}
-            </AutoDismissAlert>
+            <CAlert
+              color="danger"
+              dismissible
+              onClose={() => setModalCuentasError('')}
+              className="d-flex align-items-center shadow-sm mb-3"
+            >
+              <CIcon icon={cilWarning} className="me-2 flex-shrink-0" size="lg" />
+              <div>{modalCuentasError}</div>
+            </CAlert>
           )}
           <p className="text-muted small mb-2">
             Seleccione la cuenta de la empresa que este empleado podrá administrar. Una cuenta solo

@@ -9,6 +9,7 @@ import CIcon from '@coreui/icons-react'
 import { cilPrint, cilBan, cilReload, cilBank } from '@coreui/icons'
 import DataTableGenerico from '../../../components/common/DataTableGenerico'
 import CardGenerico from '../../../components/common/CardGenerico'
+import { formatMoneySoles, formatMoneyDivisa } from '../../../utils/validaciones'
 
 const TablaMovimientosAgente = ({
   agente,
@@ -24,8 +25,8 @@ const TablaMovimientosAgente = ({
 
   const formatMoneda = (val) => {
     if (val === null || val === undefined || val === '') return '-'
-    const num = Number(val)
-    return `${simboloMoneda} ${num.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    if (moneda === 'USD') return formatMoneyDivisa(val, 'USD')
+    return formatMoneySoles(val)
   }
 
   const formatHora = (fechaIso) => {

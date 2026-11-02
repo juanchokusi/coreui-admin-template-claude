@@ -228,6 +228,56 @@ export const cajaService = {
   },
 
   /**
+   * Registra un traslado de dinero desde caja hacia la cuenta de un agente bancario (egreso en caja + abono en cuenta agente).
+   */
+  registrarTrasladoCuentaAgente: async ({
+    token,
+    idAgenteDestino,
+    monto,
+    nroOperacion = null,
+    observaciones = null,
+    idConcepto = 9,
+    idTipoTransaccion = 23,
+  }) => {
+    const { data, error } = await supabase.rpc('sp_registrar_traslado_cuenta_agente', {
+      p_token: token,
+      p_id_agente_destino: Number(idAgenteDestino),
+      p_monto: Number(Number(monto).toFixed(2)),
+      p_nro_operacion: nroOperacion ? String(nroOperacion).trim() : null,
+      p_observaciones: observaciones ? String(observaciones).trim() : null,
+      p_id_concepto: Number(idConcepto),
+      p_id_tipo_transaccion: Number(idTipoTransaccion),
+    })
+    if (error) throw error
+    return data
+  },
+
+  /**
+   * Registra un traslado de dinero desde caja hacia la cuenta de un asociado/empresa (egreso en caja + abono en cuenta empresa).
+   */
+  registrarTrasladoCuentaEmpresa: async ({
+    token,
+    idCuentaDestino,
+    monto,
+    nroOperacion = null,
+    observaciones = null,
+    idConcepto = 8,
+    idTipoTransaccion = 46,
+  }) => {
+    const { data, error } = await supabase.rpc('sp_registrar_traslado_cuenta_empresa', {
+      p_token: token,
+      p_id_cuenta_destino: Number(idCuentaDestino),
+      p_monto: Number(Number(monto).toFixed(2)),
+      p_nro_operacion: nroOperacion ? String(nroOperacion).trim() : null,
+      p_observaciones: observaciones ? String(observaciones).trim() : null,
+      p_id_concepto: Number(idConcepto),
+      p_id_tipo_transaccion: Number(idTipoTransaccion),
+    })
+    if (error) throw error
+    return data
+  },
+
+  /**
    * Anula un movimiento ordinario de caja registrando el motivo de auditoría.
    */
   anularMovimiento: async (token, id_movimiento, motivo = null) => {

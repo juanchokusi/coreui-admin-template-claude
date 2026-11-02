@@ -1,13 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
-import {
-  CCard,
-  CCardBody,
-  CCardHeader,
-  CCol,
-  CRow,
-  CButton,
-  CBadge,
-} from '@coreui/react'
+import { CCardBody, CCardHeader, CCol, CRow, CButton, CBadge } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
 import { cilBank, cilList, cilPlus } from '@coreui/icons'
 import { useSession } from '../../hooks/useSession'
@@ -18,6 +10,7 @@ import TablaMovimientosCuenta from './componentes/TablaMovimientosCuenta'
 import ModalAnularMovimiento from './componentes/ModalAnularMovimiento'
 import TicketMovimientoCuenta from './componentes/TicketMovimientoCuenta'
 import AutoDismissAlert from '../../components/common/AutoDismissAlert'
+import CardGenerico from '../../components/common/CardGenerico'
 
 const OperacionesCuentas = () => {
   const limaHoy = getFechaActualLima()
@@ -94,7 +87,7 @@ const OperacionesCuentas = () => {
       const data = await cuentasEmpresaService.listarMovimientosCuenta(
         token,
         idCuentaActiva,
-        fechaSeleccionada
+        fechaSeleccionada,
       )
       setMovimientos(data || [])
     } catch (err) {
@@ -185,12 +178,12 @@ const OperacionesCuentas = () => {
     <>
       <CRow>
         <CCol xs={12}>
-          <CCard className="mb-4 shadow-sm border-top-primary border-top-3">
-            <CCardHeader className="d-flex justify-content-between align-items-center flex-wrap gap-2 py-3 bg-white">
+          <CardGenerico className="mb-4 shadow-sm border-top-primary border-top-3">
+            <CCardHeader className="d-flex justify-content-between align-items-center flex-wrap gap-2 py-3 bg-transparent border-bottom">
               <div>
-                <h5 className="mb-0 fw-bold text-dark d-flex align-items-center">
+                <h5 className="mb-0 fw-bold text-body d-flex align-items-center">
                   <CIcon icon={cilBank} className="me-2 text-primary" />
-                  Operaciones Cuentas/Empresa
+                  Operaciones Cuentas/Empresa (Asociados)
                 </h5>
                 <small className="text-muted">
                   {fechaSeleccionada === limaHoy
@@ -205,7 +198,7 @@ const OperacionesCuentas = () => {
                   <span className="small text-muted me-1">Fecha:</span>
                   <input
                     type="date"
-                    className="form-control form-control-sm"
+                    className="form-control form-control-sm bg-body text-body border"
                     value={fechaSeleccionada}
                     onChange={(e) => setFechaSeleccionada(e.target.value)}
                     max={limaHoy}
@@ -250,13 +243,13 @@ const OperacionesCuentas = () => {
 
               {/* Ficha resumen de la cuenta activa si está seleccionada */}
               {cuentaSeleccionada && (
-                <div className="p-3 mb-3 bg-light rounded border border-primary border-opacity-25 d-flex justify-content-between align-items-center flex-wrap gap-3">
+                <CardGenerico className="p-3 mb-3 bg-body-secondary rounded border border-primary border-opacity-25 d-flex justify-content-between align-items-center flex-wrap gap-3">
                   <div>
                     <div className="d-flex align-items-center gap-2">
                       <span className="badge bg-primary fs-6">
                         {cuentaSeleccionada.banco_abreviatura || cuentaSeleccionada.banco_nombre}
                       </span>
-                      <h5 className="mb-0 font-monospace fw-bold text-dark">
+                      <h5 className="mb-0 font-monospace fw-bold text-body">
                         {cuentaSeleccionada.numero_cuenta}
                       </h5>
                       <CBadge color={cuentaSeleccionada.moneda === 'USD' ? 'info' : 'secondary'}>
@@ -265,20 +258,30 @@ const OperacionesCuentas = () => {
                     </div>
                     <div className="text-muted small mt-1">
                       Asociado responsable:{' '}
-                      <strong>{cuentaSeleccionada.empleado_asignado_nombre || 'Sin asignar'}</strong>
+                      <strong className="text-body">
+                        {cuentaSeleccionada.empleado_asignado_nombre || 'Sin asignar'}
+                      </strong>
                       {cuentaSeleccionada.alias_cuenta && (
-                        <span className="ms-2">| Alias: <em>{cuentaSeleccionada.alias_cuenta}</em></span>
+                        <span className="ms-2">
+                          | Alias: <em>{cuentaSeleccionada.alias_cuenta}</em>
+                        </span>
                       )}
                     </div>
                   </div>
 
                   <div className="text-end">
                     <span className="text-muted small">Saldo Disponible Actual</span>
-                    <h3 className={`mb-0 fw-bold ${saldoActualNum < 0 ? 'text-danger' : 'text-success'}`}>
-                      {simboloMoneda} {saldoActualNum.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    <h3
+                      className={`mb-0 fw-bold ${saldoActualNum < 0 ? 'text-danger' : 'text-success'}`}
+                    >
+                      {simboloMoneda}{' '}
+                      {saldoActualNum.toLocaleString('es-PE', {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      })}
                     </h3>
                   </div>
-                </div>
+                </CardGenerico>
               )}
 
               {/* Tabla de Movimientos de la Cuenta */}
@@ -292,7 +295,7 @@ const OperacionesCuentas = () => {
                 onRefresh={cargarMovimientos}
               />
             </CCardBody>
-          </CCard>
+          </CardGenerico>
         </CCol>
       </CRow>
 

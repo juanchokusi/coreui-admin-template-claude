@@ -76,6 +76,7 @@ const GestionAsistencia = () => {
 
   // Modal Marcación Manual
   const [modalManual, setModalManual] = useState(false)
+  const [modalManualError, setModalManualError] = useState('')
   const [submittingManual, setSubmittingManual] = useState(false)
   const [manualForm, setManualForm] = useState({
     idEmpleado: '',
@@ -166,6 +167,7 @@ const GestionAsistencia = () => {
     const tzOffset = ahora.getTimezoneOffset() * 60000
     const localISOTime = new Date(ahora.getTime() - tzOffset).toISOString().slice(0, 16)
 
+    setModalManualError('')
     setManualForm({
       idEmpleado: empleado ? empleado.id_empleado : (personalAsistencia[0]?.id_empleado || ''),
       nombreEmpleado: empleado ? `${empleado.nombres} ${empleado.apellidos}` : '',
@@ -180,16 +182,17 @@ const GestionAsistencia = () => {
   // Guardar marcación manual
   const handleGuardarManual = async (e) => {
     e.preventDefault()
+    setModalManualError('')
     if (!manualForm.idEmpleado) {
-      alert('Debe seleccionar un empleado.')
+      setModalManualError('Debe seleccionar un colaborador.')
       return
     }
     if (!manualForm.idSucursal) {
-      alert('Debe indicar la sucursal de la marcación.')
+      setModalManualError('Debe indicar la sucursal de la marcación.')
       return
     }
     if (!manualForm.motivo.trim() || manualForm.motivo.trim().length < 5) {
-      alert('Debe ingresar un motivo o justificación de contingencia válido (mínimo 5 caracteres).')
+      setModalManualError('Debe ingresar un motivo o justificación de contingencia válido (mínimo 5 caracteres).')
       return
     }
 
@@ -208,7 +211,7 @@ const GestionAsistencia = () => {
       window.dispatchEvent(new CustomEvent('attendance-updated'))
       await cargarAsistencia()
     } catch (err) {
-      alert(err.message || 'Error al registrar marcación manual.')
+      setModalManualError(err.message || 'Error al registrar marcación manual.')
     } finally {
       setSubmittingManual(false)
     }
@@ -548,9 +551,16 @@ const GestionAsistencia = () => {
         </CModalHeader>
         <form onSubmit={handleGuardarManual}>
           <CModalBody>
-            <div className="alert alert-info py-2 small mb-3">
+            {modalManualError && (
+              <CAlert color="danger" dismissible onClose={() => setModalManualError('')} className="d-flex align-items-center shadow-sm mb-3">
+                <CIcon icon={cilWarning} className="me-2 flex-shrink-0" />
+                <div>{modalManualError}</div>
+              </CAlert>
+            )}
+
+            <CAlert color="info" className="py-2 small mb-3">
               <strong>Regla RN-RH-07:</strong> Uso exclusivo para contingencias (corte de fluido eléctrico, fallo de equipo o comisión de trabajo fuera de oficina). La marcación quedará inmutablemente auditada bajo su usuario supervisor.
-            </div>
+            </CAlert>
 
             {/* Empleado */}
             <div className="mb-3">

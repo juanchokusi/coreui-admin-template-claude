@@ -9,12 +9,12 @@ import {
   CBadge,
   CAlert,
   CSpinner,
-  CCard,
   CCardBody,
 } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
 import { cilSave, cilWarning, cilCheckCircle, cilBank } from '@coreui/icons'
 import SelectGenerico from '../../../components/common/SelectGenerico'
+import CardGenerico from '../../../components/common/CardGenerico'
 import { cuentasEmpresaService } from '../../../services/cuentasEmpresaService'
 import { isPartialNumeroOperacion, isValidNumeroOperacion } from '../../../utils/validaciones'
 
@@ -122,22 +122,25 @@ const FormularioMovimientoCuenta = ({
 
   if (!cuentaSeleccionada) {
     return (
-      <div className="text-center py-4 bg-light rounded border text-muted">
-        <CIcon icon={cilBank} size="xxl" className="mb-2 text-secondary" />
-        <p className="mb-0">Haga doble clic en una cuenta de la lista superior para habilitar el registro de movimientos.</p>
-      </div>
+      <CardGenerico className="text-center py-4 border-dashed bg-body-secondary">
+        <CIcon icon={cilBank} size="xxl" className="mb-2 text-secondary opacity-50" />
+        <h6 className="text-body fw-bold">Ninguna cuenta seleccionada</h6>
+        <p className="mb-0 text-muted small">
+          Haga clic en una cuenta de la lista superior para habilitar el registro de movimientos.
+        </p>
+      </CardGenerico>
     )
   }
 
   return (
     <div className="formulario-movimiento-cuenta">
       {/* Resumen de Cuenta Seleccionada */}
-      <CCard className="mb-3 border-primary shadow-sm bg-light">
+      <CardGenerico className="mb-3 border-primary shadow-sm bg-body-secondary">
         <CCardBody className="py-2 px-3">
           <div className="d-flex justify-content-between align-items-center">
             <div>
               <span className="badge bg-primary me-2">{cuentaSeleccionada.banco_abreviatura || cuentaSeleccionada.banco_nombre}</span>
-              <strong className="font-monospace">{cuentaSeleccionada.numero_cuenta}</strong>
+              <strong className="font-monospace text-body">{cuentaSeleccionada.numero_cuenta}</strong>
               <div className="text-muted small mt-1">
                 Responsable: {cuentaSeleccionada.empleado_asignado_nombre || 'Sin asignar'}
               </div>
@@ -150,7 +153,7 @@ const FormularioMovimientoCuenta = ({
             </div>
           </div>
         </CCardBody>
-      </CCard>
+      </CardGenerico>
 
       {errorMsg && (
         <CAlert color="danger" dismissible onClose={() => setErrorMsg('')} className="py-2 small">
@@ -204,7 +207,7 @@ const FormularioMovimientoCuenta = ({
             Monto en {simboloMoneda} (*)
           </CFormLabel>
           <div className="input-group">
-            <span className="input-group-text fw-bold bg-light">{simboloMoneda}</span>
+            <span className="input-group-text fw-bold bg-body-secondary text-body">{simboloMoneda}</span>
             <CFormInput
               type="number"
               step="0.01"

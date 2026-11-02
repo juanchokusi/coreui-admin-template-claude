@@ -19,7 +19,12 @@ import {
   cilWallet,
 } from '@coreui/icons'
 import { useSession } from '../../hooks/useSession'
-import { tienePermiso, getFechaActualLima } from '../../utils/validaciones'
+import {
+  tienePermiso,
+  getFechaActualLima,
+  formatMoneySoles,
+  formatMoneyDivisa,
+} from '../../utils/validaciones'
 import { agenteBancarioService } from '../../services/agenteBancarioService'
 import PanelOperacionesAgente from './componentes/PanelOperacionesAgente'
 import TablaMovimientosAgente from './componentes/TablaMovimientosAgente'
@@ -159,10 +164,15 @@ const OperacionesAgentes = () => {
     return agentes.map((a) => {
       const saldoCta = Number(a.saldo_cuenta_actual || 0)
       const saldoEfe = Number(a.saldo_efectivo_actual || 0)
-      const sim = a.moneda === 'USD' ? '$' : 'S/.'
+      const totalSaldos = saldoCta + saldoEfe
+      const textoMonto =
+        a.moneda === 'USD'
+          ? formatMoneyDivisa(totalSaldos, 'USD')
+          : formatMoneySoles(totalSaldos)
+
       return {
         value: a.id_agente,
-        label: `${a.banco_abreviatura || a.banco_nombre} - ${a.nombre_agente} (${a.numero_cuenta}) [${sim} ${(saldoCta + saldoEfe).toFixed(2)}]`,
+        label: `${a.banco_abreviatura || a.banco_nombre} - ${a.nombre_agente} (${a.numero_cuenta}) [${textoMonto}]`,
         agente: a,
       }
     })
@@ -248,8 +258,8 @@ const OperacionesAgentes = () => {
   const simboloMoneda = monedaActiva === 'USD' ? '$' : 'S/.'
 
   const formatMoneda = (val) => {
-    const num = Number(val) || 0
-    return `${simboloMoneda} ${num.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    if (monedaActiva === 'USD') return formatMoneyDivisa(val, 'USD')
+    return formatMoneySoles(val)
   }
 
   const saldoCuentaNum = Number(agenteSeleccionado?.saldo_cuenta_actual) || 0

@@ -1,10 +1,9 @@
 import React, { useState, useRef } from 'react'
 import PropTypes from 'prop-types'
-import { CAvatar, CButton, CSpinner } from '@coreui/react'
+import { CAvatar, CButton, CSpinner, CAlert } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
-import { cilCamera } from '@coreui/icons'
+import { cilCamera, cilWarning } from '@coreui/icons'
 import { storageService } from '../services/storageService'
-import AutoDismissAlert from './common/AutoDismissAlert'
 
 const AvatarUpload = ({ value, onUploadSuccess }) => {
   const [loading, setLoading] = useState(false)
@@ -95,9 +94,10 @@ const AvatarUpload = ({ value, onUploadSuccess }) => {
   return (
     <div className="d-flex flex-column align-items-center mb-3">
       {error && (
-        <AutoDismissAlert color="danger" className="w-100 py-2 mb-2" dismissible onClose={() => setError('')}>
-          <small>{error}</small>
-        </AutoDismissAlert>
+        <CAlert color="danger" className="w-100 py-2 mb-2 small d-flex align-items-center shadow-sm" dismissible onClose={() => setError('')}>
+          <CIcon icon={cilWarning} className="me-2 flex-shrink-0" />
+          <div>{error}</div>
+        </CAlert>
       )}
 
       <div className="position-relative" style={{ width: '128px', height: '128px' }}>

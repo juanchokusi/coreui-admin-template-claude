@@ -9,6 +9,7 @@ import BarraContextoDashboard from './BarraContextoDashboard'
 import TarjetasKpiDashboard from './TarjetasKpiDashboard'
 import MainChart from './MainChart'
 import MonitorOperativoDashboard from './MonitorOperativoDashboard'
+import CumpleanosMesCard from './CumpleanosMesCard'
 
 const Dashboard = () => {
   const {
@@ -192,6 +193,9 @@ const Dashboard = () => {
         remesasPendientes={monitorData?.remesas_pendientes || []}
         cargando={cargandoGeneral}
       />
+
+      {/* Tarjeta de Cumpleaños del Mes (RN-RH-12) */}
+      <CumpleanosMesCard />
     </>
   )
 }

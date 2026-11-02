@@ -34,8 +34,11 @@ import {
 } from '@coreui/icons'
 import { format, parseISO } from 'date-fns'
 import { es } from 'date-fns/locale'
+import { Link } from 'react-router-dom'
 import { useSession } from '../../hooks/useSession'
 import { asistenciaService } from '../../services/asistenciaService'
+import { authService } from '../../services/authService'
+import ModalSeleccionSucursal from '../remesas/componentes/ModalSeleccionSucursal'
 
 /**
  * Vista de Mis Marcaciones de Asistencia (MOD-17 / RN-RH-02)
@@ -45,9 +48,11 @@ import { asistenciaService } from '../../services/asistenciaService'
  * 2. Acciones contextuales del ciclo continuo (RN-RH-03, RN-RH-04).
  * 3. Alerta de caja física abierta al marcar salida (RN-RH-06).
  * 4. Consulta de bitácora mensual de asistencia y cómputo de horas.
+ *
+ * Exclusión: Los usuarios con rol 'ADMIN' no registran asistencia operativa diaria.
  */
 const MisMarcaciones = () => {
-  const { token, nombre } = useSession()
+  const { token, nombre, rol, id_sucursal, setSucursalSession } = useSession()
 
   // Reloj digital en vivo
   const [horaActual, setHoraActual] = useState(new Date())
@@ -60,6 +65,19 @@ const MisMarcaciones = () => {
 
   // Modal para caja abierta (RN-RH-06)
   const [modalCajaAbierta, setModalCajaAbierta] = useState(false)
+
+  // Modal de confirmación para marcaciones (sustituye window.confirm)
+  const [modalConfirmacion, setModalConfirmacion] = useState({
+    visible: false,
+    tipo: null,
+    titulo: '',
+    mensaje: '',
+    color: 'primary',
+  })
+
+  // Modal para selección de sucursal
+  const [modalSucursalVisible, setModalSucursalVisible] = useState(false)
+  const [pendingAction, setPendingAction] = useState(null)
 
   // Filtros de historial mensual
   const [mesSeleccionado, setMesSeleccionado] = useState(new Date().getMonth() + 1)
@@ -117,6 +135,13 @@ const MisMarcaciones = () => {
 
   // Ejecutar marcación
   const ejecutarMarcacion = async (tipo, observacion = null) => {
+    // Si el usuario no tiene sucursal fijada en sesión, solicitarla antes de marcar
+    if (!id_sucursal || id_sucursal === '0' || id_sucursal === 0) {
+      setPendingAction({ tipo, observacion })
+      setModalSucursalVisible(true)
+      return
+    }
+
     setSubmitting(true)
     setMensaje(null)
     try {
@@ -132,14 +157,69 @@ const MisMarcaciones = () => {
     }
   }
 
+  // Callback al seleccionar sucursal en el modal
+  const handleSucursalSelect = async (suc) => {
+    try {
+      setSubmitting(true)
+      let currentTheme = null
+      if (token) {
+        const res = await authService.seleccionarSucursal(token, suc.id_sucursal)
+        currentTheme = res?.theme_slug
+      }
+      setSucursalSession(suc.id_sucursal, suc.nombre, currentTheme)
+      if (pendingAction) {
+        const action = pendingAction
+        setPendingAction(null)
+        const res = await asistenciaService.marcarAsistencia(action.tipo, action.observacion, token)
+        setMensaje({ tipo: 'success', texto: res.mensaje || `Marcación de ${action.tipo} registrada.` })
+        window.dispatchEvent(new CustomEvent('attendance-updated', { detail: { tipo: action.tipo, res } }))
+        await cargarEstadoHoy()
+        await cargarHistorial()
+      }
+    } catch (err) {
+      setMensaje({ tipo: 'danger', texto: err.message || 'Error al seleccionar la sucursal.' })
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  // Solicitar confirmación de marcación con CModal (sustituye window.confirm)
+  const solicitarConfirmacion = (tipo, titulo, mensajeTexto, color = 'primary') => {
+    // Si el usuario no tiene sucursal fijada en sesión, solicitarla antes de marcar
+    if (!id_sucursal || id_sucursal === '0' || id_sucursal === 0) {
+      setPendingAction({ tipo, observacion: null })
+      setModalSucursalVisible(true)
+      return
+    }
+
+    setModalConfirmacion({
+      visible: true,
+      tipo,
+      titulo,
+      mensaje: mensajeTexto,
+      color,
+    })
+  }
+
+  const handleConfirmarModal = () => {
+    const tipo = modalConfirmacion.tipo
+    setModalConfirmacion((prev) => ({ ...prev, visible: false }))
+    if (tipo) {
+      ejecutarMarcacion(tipo)
+    }
+  }
+
   // Pre-validar salida ante caja abierta (RN-RH-06)
   const handleBotonSalida = () => {
     if (estadoHoy?.caja_abierta) {
       setModalCajaAbierta(true)
     } else {
-      if (window.confirm('¿Está seguro de registrar su SALIDA y dar por concluida su jornada de hoy?')) {
-        ejecutarMarcacion('SALIDA')
-      }
+      solicitarConfirmacion(
+        'SALIDA',
+        'Confirmar Salida de Jornada',
+        '¿Está seguro de registrar su SALIDA y dar por concluida su jornada de hoy?',
+        'danger'
+      )
     }
   }
 
@@ -268,6 +348,10 @@ const MisMarcaciones = () => {
               </div>
               {loadingHoy ? (
                 <CSpinner color="primary" />
+              ) : rol === 'ADMIN' ? (
+                <CBadge color="info" className="px-4 py-2 fs-6 shadow-sm">
+                  🛡️ ROL ADMINISTRADOR (EXENTO)
+                </CBadge>
               ) : (
                 <>
                   {estado === 'SIN_ENTRADA' && (
@@ -304,82 +388,103 @@ const MisMarcaciones = () => {
               <div className="text-body-secondary text-uppercase fw-semibold mb-2">
                 Acción Rápida
               </div>
-              <div className="d-grid gap-2 col-10 mx-auto">
-                {/* 1. Entrada */}
-                {estadoHoy?.puede_marcar_entrada && (
-                  <CButton
-                    color="warning"
-                    size="lg"
-                    className="fw-bold text-dark shadow"
-                    disabled={submitting}
-                    onClick={() => {
-                      if (window.confirm('¿Desea registrar su ENTRADA para el día de hoy?')) {
-                        ejecutarMarcacion('ENTRADA')
-                      }
-                    }}
-                  >
-                    {submitting ? <CSpinner size="sm" className="me-2" /> : '👉 '}
-                    Marcar Entrada
-                  </CButton>
-                )}
-
-                {/* 2. Iniciar Refrigerio */}
-                {estadoHoy?.puede_iniciar_refrigerio && (
-                  <CButton
-                    color="info"
-                    size="lg"
-                    className="fw-bold text-white shadow-sm"
-                    disabled={submitting}
-                    onClick={() => {
-                      if (window.confirm('¿Desea registrar el INICIO de su refrigerio?')) {
-                        ejecutarMarcacion('INICIO_REFRIGERIO')
-                      }
-                    }}
-                  >
-                    {submitting ? <CSpinner size="sm" className="me-2" /> : '🍽️ '}
-                    Iniciar Refrigerio
-                  </CButton>
-                )}
-
-                {/* 3. Finalizar Refrigerio */}
-                {estadoHoy?.puede_finalizar_refrigerio && (
-                  <CButton
-                    color="success"
-                    size="lg"
-                    className="fw-bold text-white shadow"
-                    disabled={submitting}
-                    onClick={() => {
-                      if (window.confirm('¿Desea registrar el FIN de su refrigerio y retomar labores?')) {
-                        ejecutarMarcacion('FIN_REFRIGERIO')
-                      }
-                    }}
-                  >
-                    {submitting ? <CSpinner size="sm" className="me-2" /> : '✅ '}
-                    Terminar Refrigerio
-                  </CButton>
-                )}
-
-                {/* 4. Marcar Salida */}
-                {estadoHoy?.puede_marcar_salida && (
-                  <CButton
-                    color="danger"
-                    size="lg"
-                    className="fw-bold text-white shadow-sm"
-                    disabled={submitting}
-                    onClick={handleBotonSalida}
-                  >
-                    {submitting ? <CSpinner size="sm" className="me-2" /> : '🚪 '}
-                    Marcar Salida
-                  </CButton>
-                )}
-
-                {/* Jornada Finalizada */}
-                {estado === 'JORNADA_FINALIZADA' && (
-                  <div className="p-3 bg-body-tertiary rounded text-muted small">
-                    ✅ Ha completado todas sus marcas de la jornada hoy.
+              {rol === 'ADMIN' ? (
+                <CAlert color="info" className="py-3 px-3 mb-0 small text-start shadow-sm mx-auto col-11">
+                  <div className="fw-bold mb-1 d-flex align-items-center">
+                    <CIcon icon={cilUser} className="me-1" /> Exento de Marcación
                   </div>
-                )}
-              </div>
+                  Los administradores no registran asistencia operativa diaria. Para supervisar o registrar marcaciones del personal, diríjase a la{' '}
+                  <Link to="/rh/asistencia" className="fw-bold text-decoration-underline text-info-emphasis">
+                    Consola de Supervisión
+                  </Link>.
+                </CAlert>
+              ) : (
+                <div className="d-grid gap-2 col-10 mx-auto">
+                  {/* 1. Entrada */}
+                  {estadoHoy?.puede_marcar_entrada && (
+                    <CButton
+                      color="warning"
+                      size="lg"
+                      className="fw-bold text-dark shadow"
+                      disabled={submitting}
+                      onClick={() => {
+                        solicitarConfirmacion(
+                          'ENTRADA',
+                          'Registrar Entrada',
+                          '¿Desea registrar su ENTRADA para la jornada del día de hoy?',
+                          'warning'
+                        )
+                      }}
+                    >
+                      {submitting ? <CSpinner size="sm" className="me-2" /> : '👉 '}
+                      Marcar Entrada
+                    </CButton>
+                  )}
+
+                  {/* 2. Iniciar Refrigerio */}
+                  {estadoHoy?.puede_iniciar_refrigerio && (
+                    <CButton
+                      color="info"
+                      size="lg"
+                      className="fw-bold text-white shadow-sm"
+                      disabled={submitting}
+                      onClick={() => {
+                        solicitarConfirmacion(
+                          'INICIO_REFRIGERIO',
+                          'Iniciar Refrigerio',
+                          '¿Desea registrar el INICIO de su refrigerio?',
+                          'info'
+                        )
+                      }}
+                    >
+                      {submitting ? <CSpinner size="sm" className="me-2" /> : '🍽️ '}
+                      Iniciar Refrigerio
+                    </CButton>
+                  )}
+
+                  {/* 3. Finalizar Refrigerio */}
+                  {estadoHoy?.puede_finalizar_refrigerio && (
+                    <CButton
+                      color="success"
+                      size="lg"
+                      className="fw-bold text-white shadow"
+                      disabled={submitting}
+                      onClick={() => {
+                        solicitarConfirmacion(
+                          'FIN_REFRIGERIO',
+                          'Finalizar Refrigerio',
+                          '¿Desea registrar el FIN de su refrigerio y retomar labores?',
+                          'success'
+                        )
+                      }}
+                    >
+                      {submitting ? <CSpinner size="sm" className="me-2" /> : '✅ '}
+                      Terminar Refrigerio
+                    </CButton>
+                  )}
+
+                  {/* 4. Marcar Salida */}
+                  {estadoHoy?.puede_marcar_salida && (
+                    <CButton
+                      color="danger"
+                      size="lg"
+                      className="fw-bold text-white shadow-sm"
+                      disabled={submitting}
+                      onClick={handleBotonSalida}
+                    >
+                      {submitting ? <CSpinner size="sm" className="me-2" /> : '🚪 '}
+                      Marcar Salida
+                    </CButton>
+                  )}
+
+                  {/* Jornada Finalizada */}
+                  {estado === 'JORNADA_FINALIZADA' && (
+                    <div className="p-3 bg-body-tertiary rounded text-muted small">
+                      ✅ Ha completado todas sus marcas de la jornada hoy.
+                    </div>
+                  )}
+                </div>
+              )}
             </CCol>
           </CRow>
 
@@ -578,9 +683,9 @@ const MisMarcaciones = () => {
           <p className="mb-2">
             Estimado(a) <strong>{nombre || 'Colaborador'}</strong>, el sistema ha detectado que mantiene una <strong>caja física en estado ABIERTA</strong> en sucursal.
           </p>
-          <div className="alert alert-warning py-2 mb-2 small">
+          <CAlert color="warning" className="py-2 mb-2 small">
             <strong>Regla RN-RH-06:</strong> Se recomienda realizar el arqueo y cierre diario de caja antes de retirarse para evitar descuadres u omisiones al finalizar su turno.
-          </div>
+          </CAlert>
           <p className="mb-0 text-muted small">
             ¿Desea registrar su <strong>SALIDA</strong> de todas formas?
           </p>
@@ -594,6 +699,51 @@ const MisMarcaciones = () => {
           </CButton>
         </CModalFooter>
       </CModal>
+
+      {/* Modal de Confirmación Estilizado CoreUI (reemplazo de window.confirm) */}
+      <CModal
+        visible={modalConfirmacion.visible}
+        onClose={() => setModalConfirmacion((prev) => ({ ...prev, visible: false }))}
+        alignment="center"
+      >
+        <CModalHeader className={`bg-${modalConfirmacion.color} text-${modalConfirmacion.color === 'warning' ? 'dark' : 'white'}`}>
+          <CModalTitle className="d-flex align-items-center fs-5">
+            <CIcon icon={modalConfirmacion.color === 'danger' ? cilWarning : cilCheckCircle} className="me-2" />
+            {modalConfirmacion.titulo}
+          </CModalTitle>
+        </CModalHeader>
+        <CModalBody className="py-4 text-center">
+          <p className="fs-6 mb-0 fw-medium">
+            {modalConfirmacion.mensaje}
+          </p>
+        </CModalBody>
+        <CModalFooter>
+          <CButton
+            color="secondary"
+            variant="ghost"
+            onClick={() => setModalConfirmacion((prev) => ({ ...prev, visible: false }))}
+            disabled={submitting}
+          >
+            Cancelar
+          </CButton>
+          <CButton
+            color={modalConfirmacion.color}
+            className={`fw-bold ${modalConfirmacion.color === 'warning' ? 'text-dark' : 'text-white'}`}
+            onClick={handleConfirmarModal}
+            disabled={submitting}
+          >
+            {submitting ? <CSpinner size="sm" className="me-1" /> : null}
+            Confirmar
+          </CButton>
+        </CModalFooter>
+      </CModal>
+
+      {/* Modal para selección de sucursal antes de registrar marcación */}
+      <ModalSeleccionSucursal
+        visible={modalSucursalVisible}
+        setVisible={setModalSucursalVisible}
+        onSelect={handleSucursalSelect}
+      />
     </div>
   )
 }

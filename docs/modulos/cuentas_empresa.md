@@ -254,6 +254,36 @@ Mejorar la identificación visual y ergonomía en la administración de cuentas 
 ### 6.4. Tareas Pendientes
 - Ejecutar el script SQL [`src/database/actualizar_fn_cuentas_empresa_logo.sql`](file:///d:/Proys/coreui-admin-template-antigravity/src/database/actualizar_fn_cuentas_empresa_logo.sql) en el SQL Editor de Supabase.
 
+---
+
+## 7. Modernización UI y Optimización de Modo Oscuro en Operaciones Cuentas/Empresa (2026-10-30 23:42)
+
+### 7.1. Propósito y Alcance
+Resolver las discrepancias visuales en modo oscuro reportadas en la vista `/cuentas/operaciones` y su panel lateral de transacciones, reemplazando componentes de renderizado manual por los componentes transversales estandarizados del proyecto: [`CardGenerico`](file:///d:/Proys/coreui-admin-template-antigravity/src/components/common/CardGenerico.jsx), [`DataTableGenerico`](file:///d:/Proys/coreui-admin-template-antigravity/src/components/common/DataTableGenerico.jsx), [`FilaExpandibleGenerica`](file:///d:/Proys/coreui-admin-template-antigravity/src/components/common/FilaExpandibleGenerica.jsx) y [`SelectGenerico`](file:///d:/Proys/coreui-admin-template-antigravity/src/components/common/SelectGenerico.jsx).
+
+### 7.2. Diagnóstico y Problemas Resueltos
+1. **Recuadro Blanco en Paso 2 (`FormularioMovimientoCuenta.jsx`):** El estado inicial sin cuenta seleccionada usaba `<div className="bg-light ...">`, generando un bloque blanco brillante e ilegible en tema oscuro. Se reemplazó por `<CardGenerico className="text-center py-4 border-dashed bg-body-secondary">`.
+2. **Encabezados Blanqueados en Paso 1 (`TablaSeleccionCuenta.jsx`):** `<CTableHead color="light">` forzaba fondo blanco en modo oscuro. Se eliminó `color="light"`, se adaptó el buscador con `bg-body-secondary` e integró [`LogoEntidad`](file:///d:/Proys/coreui-admin-template-antigravity/src/components/common/LogoEntidad.jsx) para bancos.
+3. **Encabezados del Offcanvas (`PanelOperacionesCuenta.jsx`):** Sustitución de `text-dark` y `bg-light text-dark` por `text-body` y `bg-body-secondary text-body border`.
+4. **Tabla de Movimientos Principal (`TablaMovimientosCuenta.jsx`):**
+   - Reemplazada la tabla `CTable` manual estática por [`DataTableGenerico`](file:///d:/Proys/coreui-admin-template-antigravity/src/components/common/DataTableGenerico.jsx).
+   - Integración de buscador en tiempo real (`buscador={true}`) y exportación CSV (`exportar={true}`).
+   - Integración de [`FilaExpandibleGenerica`](file:///d:/Proys/coreui-admin-template-antigravity/src/components/common/FilaExpandibleGenerica.jsx) con desglose exhaustivo: Datos técnicos de la transacción, cuenta origen/destino, voucher, usuario auditor y desglose de observaciones completas.
+5. **Visor Base (`OperacionesCuentas.jsx`):** Reemplazo de `CCard` por `CardGenerico`, uso de `bg-transparent border-bottom` en cabecera y `bg-body-secondary` en la ficha resumen del saldo activo.
+6. **Modales de Auditoría y Comprobantes:**
+   - [`ModalAnularMovimiento.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/cuentas/componentes/ModalAnularMovimiento.jsx): Transición a `bg-body-secondary` y `text-body`.
+   - [`TicketMovimientoCuenta.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/cuentas/componentes/TicketMovimientoCuenta.jsx): Cuerpo del modal actualizado a `bg-body-secondary` preservando el comprobante térmico blanco nítido.
+
+### 7.3. Archivos Modificados
+- [`src/views/cuentas/OperacionesCuentas.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/cuentas/OperacionesCuentas.jsx)
+- [`src/views/cuentas/componentes/PanelOperacionesCuenta.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/cuentas/componentes/PanelOperacionesCuenta.jsx)
+- [`src/views/cuentas/componentes/TablaSeleccionCuenta.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/cuentas/componentes/TablaSeleccionCuenta.jsx)
+- [`src/views/cuentas/componentes/FormularioMovimientoCuenta.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/cuentas/componentes/FormularioMovimientoCuenta.jsx)
+- [`src/views/cuentas/componentes/TablaMovimientosCuenta.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/cuentas/componentes/TablaMovimientosCuenta.jsx)
+- [`src/views/cuentas/componentes/ModalAnularMovimiento.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/cuentas/componentes/ModalAnularMovimiento.jsx)
+- [`src/views/cuentas/componentes/TicketMovimientoCuenta.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/cuentas/componentes/TicketMovimientoCuenta.jsx)
+
+
 
 
 

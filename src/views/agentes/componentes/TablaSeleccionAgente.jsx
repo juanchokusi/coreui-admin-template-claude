@@ -1,150 +1,129 @@
-import React, { useState, useMemo } from 'react'
+import React, { useMemo } from 'react'
 import PropTypes from 'prop-types'
-import {
-  CFormInput,
-  CTable,
-  CTableHead,
-  CTableRow,
-  CTableHeaderCell,
-  CTableBody,
-  CTableDataCell,
-  CBadge,
-  CSpinner,
-} from '@coreui/react'
+import { CBadge } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
-import { cilSearch, cilCheckCircle, cilLockLocked } from '@coreui/icons'
+import { cilCheckCircle, cilLockLocked } from '@coreui/icons'
+import DataTableGenerico from '../../../components/common/DataTableGenerico'
 import LogoEntidad from '../../../components/common/LogoEntidad'
+import { formatMoneySoles, formatMoneyDivisa } from '../../../utils/validaciones'
 
 const TablaSeleccionAgente = ({ agentes, agenteSeleccionado, onSelectAgente, loading }) => {
-  const [busqueda, setBusqueda] = useState('')
+  // Definición de Columnas para DataTableGenerico
+  const columns = useMemo(() => [
+    {
+      name: 'Agente / Banco',
+      selector: (row) => `${row.nombre_agente || ''} ${row.banco_abreviatura || row.banco_nombre || ''} ${row.numero_cuenta || ''}`,
+      sortable: true,
+      grow: 2,
+      cell: (row) => (
+        <div className="d-flex align-items-center py-1">
+          <LogoEntidad
+            tipo="banco"
+            nombre={row.banco_abreviatura || row.banco_nombre || ''}
+            src={row.banco_logo_url}
+            size={28}
+            shape="circle"
+            className="me-2 flex-shrink-0"
+          />
+          <div className="text-truncate" style={{ maxWidth: '170px' }}>
+            <strong className="d-block text-truncate text-body" title={row.nombre_agente}>
+              {row.nombre_agente}
+            </strong>
+            <div className="text-body-secondary small font-monospace">
+              {row.banco_abreviatura || row.banco_nombre} • {row.numero_cuenta}
+            </div>
+          </div>
+        </div>
+      ),
+    },
+    {
+      name: 'Turno',
+      selector: (row) => row.estado_turno,
+      center: true,
+      width: '105px',
+      sortable: true,
+      cell: (row) => {
+        const tieneTurnoAbierto = row.estado_turno === 'ABIERTA'
+        return tieneTurnoAbierto ? (
+          <CBadge color="success" className="d-inline-flex align-items-center gap-1">
+            <CIcon icon={cilCheckCircle} size="sm" /> Abierto
+          </CBadge>
+        ) : (
+          <CBadge color="warning" className="d-inline-flex align-items-center gap-1">
+            <CIcon icon={cilLockLocked} size="sm" /> Sin Turno
+          </CBadge>
+        )
+      },
+    },
+    {
+      name: 'Saldo Cuenta',
+      selector: (row) => Number(row.saldo_cuenta_actual || 0),
+      right: true,
+      width: '125px',
+      sortable: true,
+      cell: (row) => {
+        const saldo = Number(row.saldo_cuenta_actual || 0)
+        return (
+          <strong className={`font-monospace small ${saldo < 0 ? 'text-danger' : 'text-primary'}`}>
+            {row.moneda === 'USD' ? formatMoneyDivisa(saldo, 'USD') : formatMoneySoles(saldo)}
+          </strong>
+        )
+      },
+    },
+    {
+      name: 'Saldo Efectivo',
+      selector: (row) => Number(row.saldo_efectivo_actual || 0),
+      right: true,
+      width: '125px',
+      sortable: true,
+      cell: (row) => {
+        const saldo = Number(row.saldo_efectivo_actual || 0)
+        return (
+          <strong className={`font-monospace small ${saldo < 0 ? 'text-danger' : 'text-success'}`}>
+            {row.moneda === 'USD' ? formatMoneyDivisa(saldo, 'USD') : formatMoneySoles(saldo)}
+          </strong>
+        )
+      },
+    },
+  ], [])
 
-  const agentesFiltrados = useMemo(() => {
-    if (!busqueda.trim()) return agentes
-    const term = busqueda.toLowerCase().trim()
-    return agentes.filter((a) => {
-      const nomAgente = (a.nombre_agente || '').toLowerCase()
-      const banco = (a.banco_nombre || a.banco_abreviatura || '').toLowerCase()
-      const numCuenta = (a.numero_cuenta || '').toLowerCase()
-      return nomAgente.includes(term) || banco.includes(term) || numCuenta.includes(term)
-    })
-  }, [agentes, busqueda])
-
-  const formatMonto = (monto, moneda = 'PEN') => {
-    const num = Number(monto) || 0
-    const simbolo = moneda === 'USD' ? '$' : 'S/.'
-    return `${simbolo} ${num.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-  }
+  // Estilo condicional para resaltar el agente actualmente seleccionado
+  const conditionalRowStyles = useMemo(() => [
+    {
+      when: (row) => Boolean(agenteSeleccionado && agenteSeleccionado.id_agente === row.id_agente),
+      style: {
+        backgroundColor: 'var(--cui-primary-bg-subtle, rgba(50, 31, 219, 0.12))',
+        fontWeight: 'bold',
+        borderLeft: '4px solid var(--cui-primary, #321fdb)',
+      },
+    },
+  ], [agenteSeleccionado])
 
   return (
     <div className="tabla-seleccion-agente">
-      <div className="mb-2">
-        <div className="input-group input-group-sm">
-          <span className="input-group-text bg-body-secondary">
-            <CIcon icon={cilSearch} size="sm" />
-          </span>
-          <CFormInput
-            size="sm"
-            placeholder="Buscar por nombre de agente, banco, nro. cuenta..."
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
-          />
-        </div>
-      </div>
-
-      <div className="table-responsive border rounded" style={{ maxHeight: '250px', overflowY: 'auto' }}>
-        <CTable hover small className="mb-0 align-middle">
-          <CTableHead className="sticky-top">
-            <CTableRow style={{ fontSize: '0.78rem' }}>
-              <CTableHeaderCell>Agente / Banco</CTableHeaderCell>
-              <CTableHeaderCell className="text-center" style={{ width: '85px' }}>Turno</CTableHeaderCell>
-              <CTableHeaderCell className="text-end" style={{ width: '105px' }}>Saldo Cuenta</CTableHeaderCell>
-              <CTableHeaderCell className="text-end" style={{ width: '105px' }}>Saldo Efectivo</CTableHeaderCell>
-            </CTableRow>
-          </CTableHead>
-          <CTableBody style={{ fontSize: '0.80rem' }}>
-            {loading ? (
-              <CTableRow>
-                <CTableDataCell colSpan={4} className="text-center py-4">
-                  <CSpinner size="sm" color="primary" /> Cargando agentes de la sucursal...
-                </CTableDataCell>
-              </CTableRow>
-            ) : agentesFiltrados.length === 0 ? (
-              <CTableRow>
-                <CTableDataCell colSpan={4} className="text-center py-3 text-muted">
-                  No se encontraron agentes activos para esta sucursal
-                </CTableDataCell>
-              </CTableRow>
-            ) : (
-              agentesFiltrados.map((agente) => {
-                const isSelected =
-                  agenteSeleccionado &&
-                  agenteSeleccionado.id_agente === agente.id_agente
-                const saldoCuenta = Number(agente.saldo_cuenta_actual) || 0
-                const saldoEfectivo = Number(agente.saldo_efectivo_actual) || 0
-                const tieneTurnoAbierto = agente.estado_turno === 'ABIERTA'
-
-                return (
-                  <CTableRow
-                    key={agente.id_agente}
-                    active={isSelected}
-                    onClick={() => onSelectAgente(agente)}
-                    onDoubleClick={() => onSelectAgente(agente)}
-                    style={{ cursor: 'pointer' }}
-                    className={`user-select-none ${isSelected ? 'table-primary border-primary' : ''}`}
-                    title="Haga clic para seleccionar este agente"
-                  >
-                    <CTableDataCell>
-                      <div className="d-flex align-items-center">
-                        <LogoEntidad
-                          tipo="banco"
-                          nombre={agente.banco_abreviatura || agente.banco_nombre || ''}
-                          size={28}
-                          className="me-2 flex-shrink-0"
-                        />
-                        <div className="text-truncate" style={{ maxWidth: '160px' }}>
-                          <strong className="d-block text-truncate" title={agente.nombre_agente}>
-                            {agente.nombre_agente}
-                          </strong>
-                          <div className="text-muted small font-monospace">
-                            {agente.banco_abreviatura || agente.banco_nombre} • {agente.numero_cuenta}
-                          </div>
-                        </div>
-                      </div>
-                    </CTableDataCell>
-                    <CTableDataCell className="text-center">
-                      {tieneTurnoAbierto ? (
-                        <CBadge color="success" className="d-inline-flex align-items-center gap-1">
-                          <CIcon icon={cilCheckCircle} size="sm" /> Abierto
-                        </CBadge>
-                      ) : (
-                        <CBadge color="warning" className="d-inline-flex align-items-center gap-1">
-                          <CIcon icon={cilLockLocked} size="sm" /> Sin Turno
-                        </CBadge>
-                      )}
-                    </CTableDataCell>
-                    <CTableDataCell className="text-end">
-                      <strong className={saldoCuenta < 0 ? 'text-danger' : 'text-primary'}>
-                        {formatMonto(saldoCuenta, agente.moneda)}
-                      </strong>
-                    </CTableDataCell>
-                    <CTableDataCell className="text-end">
-                      <strong className={saldoEfectivo < 0 ? 'text-danger' : 'text-success'}>
-                        {formatMonto(saldoEfectivo, agente.moneda)}
-                      </strong>
-                    </CTableDataCell>
-                  </CTableRow>
-                )
-              })
-            )}
-          </CTableBody>
-        </CTable>
-      </div>
-      <div className="d-flex justify-content-between align-items-center mt-1 px-1">
-        <small className="text-muted fst-italic">
+      <DataTableGenerico
+        columns={columns}
+        data={agentes || []}
+        cargando={loading}
+        pagination={false}
+        buscador={true}
+        exportar={false}
+        conditionalRowStyles={conditionalRowStyles}
+        onRowClicked={(row) => onSelectAgente(row)}
+        onRowDoubleClicked={(row) => onSelectAgente(row)}
+        highlightOnHover
+        pointerOnHover
+        dense
+        fixedHeader
+        fixedHeaderScrollHeight="250px"
+        noDataText="No se encontraron agentes activos para esta sucursal."
+      />
+      <div className="d-flex justify-content-between align-items-center mt-2 px-1">
+        <small className="text-body-secondary fst-italic">
           * Haga clic para cargar el agente en el formulario de operaciones.
         </small>
-        <small className="text-muted">
-          Total: {agentesFiltrados.length} agente(s)
+        <small className="text-body-secondary">
+          Total: {agentes?.length || 0} agente(s)
         </small>
       </div>
     </div>

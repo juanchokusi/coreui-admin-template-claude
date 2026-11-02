@@ -32,3 +32,18 @@
 - **Fecha de adición:** 2026-10-30 17:55:00-05:00
 - Retomar implementación de `sp_registrar_adelanto`, `sp_liquidar_pago_mes` (`/rh/pagos`), y `fn_directorio_empleados`, widget de cumpleaños en Header/Dashboard (`/rh/directorio`).
 
+
+### 9. Implementar vinculación estricta de remesa a la caja abierta de la sucursal (`id_caja`) (MOD-03 / MOD-05)
+- **Fecha de adición:** 2026-11-01 23:35:00-05:00
+- **Contexto y Regla Acordada:** En cada sucursal opera **una sola caja abierta por jornada**. Toda remesa registrada en ventanilla (sea por el cajero titular o por un administrador/supervisor por emergencia o apoyo) ingresa directamente a dicha caja abierta y se refleja en su arqueo y saldo en efectivo.
+- **Plan de Acción para la siguiente sesión:**
+  1. **Migración BD:**
+     ```sql
+     ALTER TABLE remesas ADD COLUMN IF NOT EXISTS id_caja BIGINT REFERENCES cajas(id_caja);
+     CREATE INDEX IF NOT EXISTS idx_remesas_id_caja ON remesas(id_caja);
+     ```
+  2. **Actualizar Procedimientos de Registro en [`src/database/crud_remesas.sql`](file:///d:/Proys/coreui-admin-template-antigravity/src/database/crud_remesas.sql):**
+     - En `sp_guardar_remesa` y `sp_registrar_remesa_fraccionada`: obtener `v_id_caja` de la caja `ABIERTA` hoy en `p_id_sucursal_origen` e insertarlo en la columna `id_caja`.
+  3. **Actualizar Consultas de Caja en [`src/database/crud_caja.sql`](file:///d:/Proys/coreui-admin-template-antigravity/src/database/crud_caja.sql):**
+     - En `sp_obtener_remesas_recibidas_caja` y `sp_obtener_resumen_caja_activa`, enlazar por `r.id_caja = v_caja.id_caja` (con fallback `(r.id_caja = v_caja.id_caja OR (r.id_caja IS NULL AND r.id_sucursal_origen = v_caja.id_sucursal AND r.fecha_creacion::date = v_caja.fecha_apertura::date))` para retrocompatibilidad histórica).
+  4. **Ejecutar script en Supabase SQL Editor y verificar en la interfaz.**

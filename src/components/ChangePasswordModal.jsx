@@ -10,9 +10,11 @@ import {
   CFormLabel,
   CFormInput,
   CButton,
-  } from '@coreui/react'
+  CAlert,
+} from '@coreui/react'
+import CIcon from '@coreui/icons-react'
+import { cilCheckCircle, cilWarning } from '@coreui/icons'
 import { employeeService } from '../services/employeeService'
-import AutoDismissAlert from './common/AutoDismissAlert'
 
 const ChangePasswordModal = ({ visible, onClose, idEmpleado }) => {
   const [newPassword, setNewPassword] = useState('')
@@ -68,11 +70,17 @@ const ChangePasswordModal = ({ visible, onClose, idEmpleado }) => {
       <CForm onSubmit={handleSubmit}>
         <CModalBody>
           {error && (
-            <AutoDismissAlert color="danger" dismissible onClose={() => setError('')}>
-              {error}
-            </AutoDismissAlert>
+            <CAlert color="danger" dismissible onClose={() => setError('')} className="d-flex align-items-center shadow-sm mb-3">
+              <CIcon icon={cilWarning} className="me-2 flex-shrink-0" />
+              <div>{error}</div>
+            </CAlert>
           )}
-          {success && <AutoDismissAlert color="success">{success}</AutoDismissAlert>}
+          {success && (
+            <CAlert color="success" dismissible onClose={() => setSuccess('')} className="d-flex align-items-center shadow-sm mb-3">
+              <CIcon icon={cilCheckCircle} className="me-2 flex-shrink-0" />
+              <div>{success}</div>
+            </CAlert>
+          )}
           <div className="mb-3">
             <CFormLabel htmlFor="modalNewPassword">Nueva Contraseña</CFormLabel>
             <CFormInput

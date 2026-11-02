@@ -25,7 +25,7 @@ create type estado_comprobante as enum ('EMITIDO', 'ANULADO');
 create type forma_pago_comprobante as enum ('CONTADO', 'CREDITO');
 create type estado_cpe_sunat as enum ('PENDIENTE', 'ACEPTADO', 'OBSERVADO', 'RECHAZADO', 'ANULADO', 'NO_APLICA');
 create type tipo_documento_cliente as enum ('DNI','CE','PASAPORTE','RUC');
-create type tipo_billetera_digital as enum ('YAPE','PLIN','SIP');
+-- create type tipo_billetera_digital as enum ('YAPE','PLIN','SIP');
 create type origen_pago_remesa as enum ('EFECTIVO','AGENTE','ASOCIADO');
 create type modo_entrega_remesa as enum ('EFECTIVO','CUENTA_BANCARIA','BILLETERA_DIGITAL');
 create type estado_asignacion as enum ('ACTIVO','INACTIVO');
@@ -223,6 +223,7 @@ create table conceptos (
     nombre      varchar(100) not null unique,
     naturaleza  naturaleza_movimiento not null,
     activo      boolean not null default true,
+    visible     boolean not null default true,
     created_at  timestamp not null default now(),
     updated_at  timestamp not null default now()
 );

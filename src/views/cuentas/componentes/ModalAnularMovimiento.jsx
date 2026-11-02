@@ -80,10 +80,10 @@ const ModalAnularMovimiento = ({
 
       <CForm onSubmit={handleAnular}>
         <CModalBody>
-          <div className="bg-light p-3 rounded border mb-3">
+          <div className="bg-body-secondary p-3 rounded border mb-3">
             <div className="d-flex justify-content-between mb-1">
               <span className="text-muted">Operación:</span>
-              <strong>{movimiento.tipo_transaccion_nombre}</strong>
+              <strong className="text-body">{movimiento.tipo_transaccion_nombre}</strong>
             </div>
             <div className="d-flex justify-content-between mb-1">
               <span className="text-muted">Naturaleza:</span>
@@ -93,19 +93,19 @@ const ModalAnularMovimiento = ({
             </div>
             <div className="d-flex justify-content-between mb-1">
               <span className="text-muted">Monto:</span>
-              <strong>
+              <strong className="text-body">
                 {simboloMoneda} {Number(montoDisplay || 0).toFixed(2)}
               </strong>
             </div>
             {movimiento.nro_operacion && (
               <div className="d-flex justify-content-between mb-1">
                 <span className="text-muted">Voucher:</span>
-                <span className="font-monospace">{movimiento.nro_operacion}</span>
+                <span className="font-monospace text-body">{movimiento.nro_operacion}</span>
               </div>
             )}
             <div className="d-flex justify-content-between">
               <span className="text-muted">Registrado por:</span>
-              <span>{movimiento.empleado_nombre || 'N/A'}</span>
+              <span className="text-body">{movimiento.empleado_nombre || 'N/A'}</span>
             </div>
           </div>
 

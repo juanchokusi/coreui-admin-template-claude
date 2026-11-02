@@ -18,9 +18,20 @@ import {
   CFormSelect,
   CFormSwitch,
   CAvatar,
+  CAlert,
 } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
-import { cilPlus, cilMinus, cilPencil, cilUser, cilHome, cilBan } from '@coreui/icons'
+import {
+  cilPlus,
+  cilMinus,
+  cilPencil,
+  cilUser,
+  cilHome,
+  cilBan,
+  cilCheckCircle,
+  cilWarning,
+  cilInfo,
+} from '@coreui/icons'
 import DataTableGenerico from '../../components/common/DataTableGenerico'
 import FilaExpandibleGenerica from '../../components/common/FilaExpandibleGenerica'
 import { useSession } from '../../hooks/useSession'
@@ -42,7 +53,6 @@ import {
   toUpperCaseText,
 } from '../../utils/validaciones'
 import { AvatarUpload } from '../../components/index'
-import AutoDismissAlert from '../../components/common/AutoDismissAlert'
 
 const EmployeeAdmin = () => {
   const { token, empresa } = useSession()
@@ -506,15 +516,27 @@ const EmployeeAdmin = () => {
             </CButton>
           </CCardHeader>
           <CCardBody className="d-flex flex-column overflow-hidden">
-            {error && (
-              <AutoDismissAlert color="danger" dismissible onClose={() => setError('')}>
-                {error}
-              </AutoDismissAlert>
+            {error && !modalEmpleadoVisible && !modalSucursalesVisible && (
+              <CAlert
+                color="danger"
+                dismissible
+                onClose={() => setError('')}
+                className="d-flex align-items-center shadow-sm mb-3"
+              >
+                <CIcon icon={cilWarning} className="me-2 flex-shrink-0" size="lg" />
+                <div>{error}</div>
+              </CAlert>
             )}
             {success && (
-              <AutoDismissAlert color="success" dismissible onClose={() => setSuccess('')}>
-                {success}
-              </AutoDismissAlert>
+              <CAlert
+                color="success"
+                dismissible
+                onClose={() => setSuccess('')}
+                className="d-flex align-items-center shadow-sm mb-3"
+              >
+                <CIcon icon={cilCheckCircle} className="me-2 flex-shrink-0" size="lg" />
+                <div>{success}</div>
+              </CAlert>
             )}
             <DataTableGenerico
               columns={columns}
@@ -538,7 +560,10 @@ const EmployeeAdmin = () => {
       {/* Modal de Crear / Editar Empleado */}
       <CModal
         visible={modalEmpleadoVisible}
-        onClose={() => setModalEmpleadoVisible(false)}
+        onClose={() => {
+          setModalEmpleadoVisible(false)
+          setError('')
+        }}
         alignment="center"
         size="lg"
       >
@@ -550,9 +575,15 @@ const EmployeeAdmin = () => {
         <CForm onSubmit={handleSubmitEmpleado}>
           <CModalBody>
             {error && (
-              <AutoDismissAlert color="danger" dismissible onClose={() => setError('')}>
-                {error}
-              </AutoDismissAlert>
+              <CAlert
+                color="danger"
+                dismissible
+                onClose={() => setError('')}
+                className="d-flex align-items-center shadow-sm mb-3"
+              >
+                <CIcon icon={cilWarning} className="me-2 flex-shrink-0" size="lg" />
+                <div>{error}</div>
+              </CAlert>
             )}
 
             {/* 1. Información Personal */}
@@ -866,6 +897,7 @@ const EmployeeAdmin = () => {
         visible={modalSucursalesVisible}
         onClose={() => {
           setModalSucursalesVisible(false)
+          setError('')
           setBusquedaSucDisponibles('')
           setBusquedaSucAsignadas('')
         }}
@@ -887,23 +919,35 @@ const EmployeeAdmin = () => {
         <CForm onSubmit={handleGuardarSucursales}>
           <CModalBody>
             {error && (
-              <AutoDismissAlert color="danger" dismissible onClose={() => setError('')}>
-                {error}
-              </AutoDismissAlert>
+              <CAlert
+                color="danger"
+                dismissible
+                onClose={() => setError('')}
+                className="d-flex align-items-center shadow-sm mb-3"
+              >
+                <CIcon icon={cilWarning} className="me-2 flex-shrink-0" size="lg" />
+                <div>{error}</div>
+              </CAlert>
             )}
 
             {empleadoSeleccionado?.rol === 'ADMIN' && (
-              <AutoDismissAlert color="info">
-                <strong>Nota:</strong> Los administradores tienen acceso a todas las sucursales por
-                defecto. No es necesario asignarlas manualmente.
-              </AutoDismissAlert>
+              <CAlert color="info" className="d-flex align-items-center shadow-sm mb-3">
+                <CIcon icon={cilInfo} className="me-2 flex-shrink-0" size="lg" />
+                <div>
+                  <strong>Nota:</strong> Los administradores tienen acceso a todas las sucursales por
+                  defecto. No es necesario asignarlas manualmente.
+                </div>
+              </CAlert>
             )}
 
             {empleadoSeleccionado?.rol === 'OPERADOR' && (
-              <AutoDismissAlert color="warning">
-                <strong>Atención:</strong> A los operadores se les remueven las sucursales por
-                defecto al cambiar de rol. Deberá asignarlas manualmente.
-              </AutoDismissAlert>
+              <CAlert color="warning" className="d-flex align-items-center shadow-sm mb-3">
+                <CIcon icon={cilWarning} className="me-2 flex-shrink-0" size="lg" />
+                <div>
+                  <strong>Atención:</strong> A los operadores se les remueven las sucursales por
+                  defecto al cambiar de rol. Deberá asignarlas manualmente.
+                </div>
+              </CAlert>
             )}
 
             <CRow>

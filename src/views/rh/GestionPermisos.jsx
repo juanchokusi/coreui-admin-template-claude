@@ -24,12 +24,6 @@ import {
   CNavLink,
   CTabContent,
   CTabPane,
-  CTable,
-  CTableHead,
-  CTableRow,
-  CTableHeaderCell,
-  CTableBody,
-  CTableDataCell,
 } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
 import {
@@ -49,6 +43,7 @@ import { asistenciaService } from '../../services/asistenciaService'
 import { branchService } from '../../services/branchService'
 import { getFechaActualLima } from '../../utils/validaciones'
 import CardGenerico from '../../components/common/CardGenerico'
+import DataTableGenerico from '../../components/common/DataTableGenerico'
 
 /**
  * Vista de Gestión de Permisos, Vacaciones y Calendario de Feriados (MOD-17 / RN-RH-08, RN-RH-09)
@@ -77,6 +72,7 @@ const GestionPermisos = () => {
   const [misPermisos, setMisPermisos] = useState([])
   const [cargandoMisPermisos, setCargandoMisPermisos] = useState(true)
   const [modalNuevaSolicitud, setModalNuevaSolicitud] = useState(false)
+  const [modalSolicitudError, setModalSolicitudError] = useState('')
   const [submittingSolicitud, setSubmittingSolicitud] = useState(false)
   const [formSolicitud, setFormSolicitud] = useState({
     tipo: 'VACACIONES',
@@ -98,6 +94,7 @@ const GestionPermisos = () => {
 
   // Modal de Evaluación de Solicitud
   const [modalEvaluar, setModalEvaluar] = useState(false)
+  const [modalEvaluarError, setModalEvaluarError] = useState('')
   const [permisoAEvaluar, setPermisoAEvaluar] = useState(null)
   const [evaluacionForm, setEvaluacionForm] = useState({
     nuevoEstado: 'APROBADO',
@@ -112,6 +109,7 @@ const GestionPermisos = () => {
   const [feriados, setFeriados] = useState([])
   const [cargandoFeriados, setCargandoFeriados] = useState(false)
   const [modalFeriado, setModalFeriado] = useState(false)
+  const [modalFeriadoError, setModalFeriadoError] = useState('')
   const [formFeriado, setFormFeriado] = useState({
     fecha: limaHoy,
     motivo: '',
@@ -197,12 +195,13 @@ const GestionPermisos = () => {
   // Guardar nueva solicitud
   const handleEnviarSolicitud = async (e) => {
     e.preventDefault()
+    setModalSolicitudError('')
     if (diasCalculados <= 0) {
-      alert('La fecha de fin debe ser igual o posterior a la fecha de inicio.')
+      setModalSolicitudError('La fecha de fin debe ser igual o posterior a la fecha de inicio.')
       return
     }
     if (!formSolicitud.motivo.trim() || formSolicitud.motivo.trim().length < 5) {
-      alert('Debe ingresar un motivo de al menos 5 caracteres.')
+      setModalSolicitudError('Debe ingresar un motivo de al menos 5 caracteres.')
       return
     }
 
@@ -230,7 +229,7 @@ const GestionPermisos = () => {
       })
       await cargarMisPermisos()
     } catch (err) {
-      alert(err.message || 'Error al enviar solicitud.')
+      setModalSolicitudError(err.message || 'Error al enviar solicitud.')
     } finally {
       setSubmittingSolicitud(false)
     }
@@ -239,6 +238,7 @@ const GestionPermisos = () => {
   // Abrir modal de evaluación para supervisor
   const abrirModalEvaluar = (permiso) => {
     setPermisoAEvaluar(permiso)
+    setModalEvaluarError('')
     setEvaluacionForm({
       nuevoEstado: 'APROBADO',
       conGoce: permiso.con_goce_haber !== undefined ? permiso.con_goce_haber : true,
@@ -251,6 +251,7 @@ const GestionPermisos = () => {
   const handleGuardarEvaluacion = async (e) => {
     e.preventDefault()
     if (!permisoAEvaluar) return
+    setModalEvaluarError('')
 
     try {
       setSubmittingEvaluacion(true)
@@ -268,7 +269,7 @@ const GestionPermisos = () => {
       setModalEvaluar(false)
       await cargarPermisosEmpresa()
     } catch (err) {
-      alert(err.message || 'Error al evaluar la solicitud.')
+      setModalEvaluarError(err.message || 'Error al evaluar la solicitud.')
     } finally {
       setSubmittingEvaluacion(false)
     }
@@ -277,8 +278,9 @@ const GestionPermisos = () => {
   // Guardar nuevo feriado
   const handleGuardarFeriado = async (e) => {
     e.preventDefault()
+    setModalFeriadoError('')
     if (!formFeriado.motivo.trim()) {
-      alert('Debe ingresar una descripción del feriado o día no laborable.')
+      setModalFeriadoError('Debe ingresar una descripción del feriado o día no laborable.')
       return
     }
 
@@ -290,7 +292,7 @@ const GestionPermisos = () => {
       setFormFeriado({ fecha: limaHoy, motivo: '', esNacional: false })
       await cargarFeriados()
     } catch (err) {
-      alert(err.message || 'Error al guardar feriado.')
+      setModalFeriadoError(err.message || 'Error al guardar feriado.')
     } finally {
       setSubmittingFeriado(false)
     }
@@ -311,6 +313,222 @@ const GestionPermisos = () => {
   const conteoPendientes = useMemo(() => {
     return permisosEmpresa.filter((p) => p.estado === 'PENDIENTE').length
   }, [permisosEmpresa])
+
+  // Columnas para DataTableGenerico: Mis Solicitudes
+  const columnsMisPermisos = useMemo(() => [
+    {
+      name: 'Tipo',
+      selector: (row) => row.tipo_permiso,
+      width: '140px',
+      sortable: true,
+      cell: (row) => (
+        <span className="badge bg-primary-subtle text-primary fw-bold">
+          {row.tipo_permiso}
+        </span>
+      ),
+    },
+    {
+      name: 'Período Solicitado',
+      selector: (row) => row.fecha_inicio,
+      width: '200px',
+      sortable: true,
+      cell: (row) => (
+        <div className="fw-semibold small font-monospace">
+          {format(parseISO(row.fecha_inicio), 'dd/MM/yyyy')} al {format(parseISO(row.fecha_fin), 'dd/MM/yyyy')}
+        </div>
+      ),
+    },
+    {
+      name: 'Días',
+      selector: (row) => Number(row.dias) || 0,
+      width: '95px',
+      center: true,
+      sortable: true,
+      cell: (row) => <strong>{row.dias} día(s)</strong>,
+    },
+    {
+      name: 'Goce de Haber',
+      selector: (row) => (row.con_goce_haber ? 'Con Goce' : 'Sin Goce'),
+      width: '130px',
+      center: true,
+      sortable: true,
+      cell: (row) =>
+        row.con_goce_haber ? (
+          <span className="badge bg-success-subtle text-success">Con Goce</span>
+        ) : (
+          <span className="badge bg-danger-subtle text-danger">Sin Goce</span>
+        ),
+    },
+    {
+      name: 'Motivo / Justificación',
+      selector: (row) => row.motivo || '',
+      cell: (row) => (
+        <span className="text-truncate d-inline-block small text-muted" style={{ maxWidth: '240px' }} title={row.motivo}>
+          {row.motivo}
+        </span>
+      ),
+    },
+    {
+      name: 'Estado',
+      selector: (row) => row.estado,
+      width: '125px',
+      center: true,
+      sortable: true,
+      cell: (row) => renderBadgeEstado(row.estado),
+    },
+    {
+      name: 'Resolución',
+      selector: (row) => row.aprobador || '',
+      width: '190px',
+      cell: (row) =>
+        row.aprobador ? (
+          <div className="small">
+            <div className="text-body fw-semibold">{row.aprobador}</div>
+            {row.observacion_resolucion && (
+              <div className="text-muted fst-italic">"{row.observacion_resolucion}"</div>
+            )}
+          </div>
+        ) : (
+          <span className="text-muted small">En espera</span>
+        ),
+    },
+  ], [])
+
+  // Columnas para DataTableGenerico: Bandeja de Supervisión
+  const columnsPermisosEmpresa = useMemo(() => [
+    {
+      name: 'Colaborador',
+      selector: (row) => row.nombres_empleado,
+      sortable: true,
+      cell: (row) => (
+        <div>
+          <div className="fw-bold text-body">{row.nombres_empleado}</div>
+          <div className="small text-muted">{row.cargo} • 📍 {row.nombre_sucursal}</div>
+        </div>
+      ),
+    },
+    {
+      name: 'Tipo',
+      selector: (row) => row.tipo_permiso,
+      width: '135px',
+      sortable: true,
+      cell: (row) => (
+        <span className="badge bg-primary-subtle text-primary fw-bold">
+          {row.tipo_permiso}
+        </span>
+      ),
+    },
+    {
+      name: 'Período',
+      selector: (row) => row.fecha_inicio,
+      width: '190px',
+      sortable: true,
+      cell: (row) => (
+        <div className="fw-semibold small font-monospace">
+          {format(parseISO(row.fecha_inicio), 'dd/MM/yyyy')} al {format(parseISO(row.fecha_fin), 'dd/MM/yyyy')}
+        </div>
+      ),
+    },
+    {
+      name: 'Días',
+      selector: (row) => Number(row.dias) || 0,
+      width: '90px',
+      center: true,
+      sortable: true,
+      cell: (row) => <strong>{row.dias} día(s)</strong>,
+    },
+    {
+      name: 'Goce de Haber',
+      selector: (row) => (row.con_goce_haber ? 'Con Goce' : 'Sin Goce'),
+      width: '125px',
+      center: true,
+      sortable: true,
+      cell: (row) =>
+        row.con_goce_haber ? (
+          <span className="badge bg-success-subtle text-success">Con Goce</span>
+        ) : (
+          <span className="badge bg-danger-subtle text-danger">Sin Goce</span>
+        ),
+    },
+    {
+      name: 'Motivo',
+      selector: (row) => row.motivo || '',
+      cell: (row) => (
+        <span className="text-truncate d-inline-block small text-muted" style={{ maxWidth: '200px' }} title={row.motivo}>
+          {row.motivo}
+        </span>
+      ),
+    },
+    {
+      name: 'Estado',
+      selector: (row) => row.estado,
+      width: '125px',
+      center: true,
+      sortable: true,
+      cell: (row) => renderBadgeEstado(row.estado),
+    },
+    {
+      name: 'Acción',
+      width: '110px',
+      center: true,
+      ignoreRowClick: true,
+      cell: (row) =>
+        row.estado === 'PENDIENTE' ? (
+          <CButton
+            color="primary"
+            size="sm"
+            className="fw-bold shadow-sm"
+            onClick={() => abrirModalEvaluar(row)}
+          >
+            ⚖️ Evaluar
+          </CButton>
+        ) : (
+          <CButton
+            color="secondary"
+            variant="ghost"
+            size="sm"
+            onClick={() => abrirModalEvaluar(row)}
+            title="Revisar o cambiar resolución"
+          >
+            Editar
+          </CButton>
+        ),
+    },
+  ], [])
+
+  // Columnas para DataTableGenerico: Calendario de Feriados
+  const columnsFeriados = useMemo(() => [
+    {
+      name: 'Fecha',
+      selector: (row) => row.fecha,
+      width: '260px',
+      sortable: true,
+      cell: (row) => (
+        <span className="fw-bold font-monospace text-body">
+          {format(parseISO(row.fecha), "dd 'de' MMMM (EEEE)", { locale: es })}
+        </span>
+      ),
+    },
+    {
+      name: 'Descripción / Festividad',
+      selector: (row) => row.motivo,
+      sortable: true,
+      cell: (row) => <span className="text-body">{row.motivo}</span>,
+    },
+    {
+      name: 'Alcance',
+      selector: (row) => (row.es_nacional ? 'Nacional Oficial' : 'Corporativo Empresa'),
+      width: '190px',
+      center: true,
+      sortable: true,
+      cell: (row) =>
+        row.es_nacional ? (
+          <CBadge color="primary">Nacional Oficial</CBadge>
+        ) : (
+          <CBadge color="info">Corporativo Empresa</CBadge>
+        ),
+    },
+  ], [])
 
   return (
     <div className="fade-in">
@@ -444,81 +662,17 @@ const GestionPermisos = () => {
                 </CButton>
               </div>
             </CCardHeader>
-            <CCardBody className="p-0">
-              {cargandoMisPermisos ? (
-                <div className="text-center py-5">
-                  <CSpinner color="primary" />
-                  <div className="text-muted mt-2">Cargando sus solicitudes...</div>
-                </div>
-              ) : misPermisos.length === 0 ? (
-                <div className="text-center py-5 text-muted">
-                  <CIcon icon={cilCalendar} size="3xl" className="mb-2 text-body-tertiary" />
-                  <p className="mb-2">No cuenta con solicitudes de permiso o vacaciones en este año.</p>
-                  <CButton color="primary" size="sm" onClick={() => setModalNuevaSolicitud(true)}>
-                    + Registrar Solicitud
-                  </CButton>
-                </div>
-              ) : (
-                <div className="table-responsive">
-                  <CTable hover align="middle" className="mb-0 border-top">
-                    <CTableHead className="table-light">
-                      <CTableRow>
-                        <CTableHeaderCell>Tipo</CTableHeaderCell>
-                        <CTableHeaderCell>Período Solicitado</CTableHeaderCell>
-                        <CTableHeaderCell>Días</CTableHeaderCell>
-                        <CTableHeaderCell>Goce de Haber</CTableHeaderCell>
-                        <CTableHeaderCell>Motivo / Justificación</CTableHeaderCell>
-                        <CTableHeaderCell>Estado</CTableHeaderCell>
-                        <CTableHeaderCell>Resolución</CTableHeaderCell>
-                      </CTableRow>
-                    </CTableHead>
-                    <CTableBody>
-                      {misPermisos.map((p) => (
-                        <CTableRow key={p.id_permiso}>
-                          <CTableDataCell>
-                            <span className="badge bg-primary-subtle text-primary fw-bold">
-                              {p.tipo_permiso}
-                            </span>
-                          </CTableDataCell>
-                          <CTableDataCell>
-                            <div className="fw-semibold">
-                              {format(parseISO(p.fecha_inicio), 'dd/MM/yyyy')} al {format(parseISO(p.fecha_fin), 'dd/MM/yyyy')}
-                            </div>
-                          </CTableDataCell>
-                          <CTableDataCell>
-                            <strong>{p.dias} día(s)</strong>
-                          </CTableDataCell>
-                          <CTableDataCell>
-                            {p.con_goce_haber ? (
-                              <span className="badge bg-success-subtle text-success">Con Goce</span>
-                            ) : (
-                              <span className="badge bg-danger-subtle text-danger">Sin Goce</span>
-                            )}
-                          </CTableDataCell>
-                          <CTableDataCell>
-                            <div className="small text-muted text-truncate" style={{ maxWidth: '200px' }} title={p.motivo}>
-                              {p.motivo}
-                            </div>
-                          </CTableDataCell>
-                          <CTableDataCell>{renderBadgeEstado(p.estado)}</CTableDataCell>
-                          <CTableDataCell>
-                            {p.aprobador ? (
-                              <div className="small">
-                                <div className="text-dark fw-semibold">{p.aprobador}</div>
-                                {p.observacion_resolucion && (
-                                  <div className="text-muted fst-italic">"{p.observacion_resolucion}"</div>
-                                )}
-                              </div>
-                            ) : (
-                              <span className="text-muted small">En espera</span>
-                            )}
-                          </CTableDataCell>
-                        </CTableRow>
-                      ))}
-                    </CTableBody>
-                  </CTable>
-                </div>
-              )}
+            <CCardBody className="p-3">
+              <DataTableGenerico
+                columns={columnsMisPermisos}
+                data={misPermisos}
+                cargando={cargandoMisPermisos}
+                buscador={true}
+                exportar={true}
+                nombreExportacion={`mis_permisos_${filtroAnio}`}
+                paginationPerPage={10}
+                noDataText="No cuenta con solicitudes de permiso o vacaciones en este año."
+              />
             </CCardBody>
           </CardGenerico>
         </CTabPane>
@@ -602,92 +756,17 @@ const GestionPermisos = () => {
                   {permisosEmpresa.length} registro(s)
                 </span>
               </CCardHeader>
-              <CCardBody className="p-0">
-                {cargandoEmpresa ? (
-                  <div className="text-center py-5">
-                    <CSpinner color="primary" />
-                    <div className="text-muted mt-2">Cargando solicitudes para evaluación...</div>
-                  </div>
-                ) : permisosEmpresa.length === 0 ? (
-                  <div className="text-center py-5 text-muted">
-                    <p className="mb-0">No se encontraron solicitudes con los filtros aplicados.</p>
-                  </div>
-                ) : (
-                  <div className="table-responsive">
-                    <CTable hover align="middle" className="mb-0 border-top">
-                      <CTableHead className="table-light">
-                        <CTableRow>
-                          <CTableHeaderCell>Colaborador</CTableHeaderCell>
-                          <CTableHeaderCell>Tipo</CTableHeaderCell>
-                          <CTableHeaderCell>Período</CTableHeaderCell>
-                          <CTableHeaderCell>Días</CTableHeaderCell>
-                          <CTableHeaderCell>Goce de Haber</CTableHeaderCell>
-                          <CTableHeaderCell>Motivo</CTableHeaderCell>
-                          <CTableHeaderCell>Estado</CTableHeaderCell>
-                          <CTableHeaderCell className="text-end">Acción</CTableHeaderCell>
-                        </CTableRow>
-                      </CTableHead>
-                      <CTableBody>
-                        {permisosEmpresa.map((p) => (
-                          <CTableRow key={p.id_permiso}>
-                            <CTableDataCell>
-                              <div className="fw-bold">{p.nombres_empleado}</div>
-                              <div className="small text-muted">{p.cargo} • 📍 {p.nombre_sucursal}</div>
-                            </CTableDataCell>
-                            <CTableDataCell>
-                              <span className="badge bg-primary-subtle text-primary fw-bold">
-                                {p.tipo_permiso}
-                              </span>
-                            </CTableDataCell>
-                            <CTableDataCell>
-                              <div className="fw-semibold small">
-                                {format(parseISO(p.fecha_inicio), 'dd/MM/yyyy')} al {format(parseISO(p.fecha_fin), 'dd/MM/yyyy')}
-                              </div>
-                            </CTableDataCell>
-                            <CTableDataCell>
-                              <strong>{p.dias} día(s)</strong>
-                            </CTableDataCell>
-                            <CTableDataCell>
-                              {p.con_goce_haber ? (
-                                <span className="badge bg-success-subtle text-success">Con Goce</span>
-                              ) : (
-                                <span className="badge bg-danger-subtle text-danger">Sin Goce</span>
-                              )}
-                            </CTableDataCell>
-                            <CTableDataCell>
-                              <div className="small text-muted text-truncate" style={{ maxWidth: '180px' }} title={p.motivo}>
-                                {p.motivo}
-                              </div>
-                            </CTableDataCell>
-                            <CTableDataCell>{renderBadgeEstado(p.estado)}</CTableDataCell>
-                            <CTableDataCell className="text-end">
-                              {p.estado === 'PENDIENTE' ? (
-                                <CButton
-                                  color="primary"
-                                  size="sm"
-                                  className="fw-bold shadow-sm"
-                                  onClick={() => abrirModalEvaluar(p)}
-                                >
-                                  ⚖️ Evaluar
-                                </CButton>
-                              ) : (
-                                <CButton
-                                  color="secondary"
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => abrirModalEvaluar(p)}
-                                  title="Revisar o cambiar resolución"
-                                >
-                                  Editar
-                                </CButton>
-                              )}
-                            </CTableDataCell>
-                          </CTableRow>
-                        ))}
-                      </CTableBody>
-                    </CTable>
-                  </div>
-                )}
+              <CCardBody className="p-3">
+                <DataTableGenerico
+                  columns={columnsPermisosEmpresa}
+                  data={permisosEmpresa}
+                  cargando={cargandoEmpresa}
+                  buscador={true}
+                  exportar={true}
+                  nombreExportacion={`solicitudes_permisos_empresa_${filtroAnio}`}
+                  paginationPerPage={10}
+                  noDataText="No se encontraron solicitudes con los filtros aplicados."
+                />
               </CCardBody>
             </CardGenerico>
           </CTabPane>
@@ -697,9 +776,9 @@ const GestionPermisos = () => {
         {/* PESTAÑA 3: CALENDARIO DE FERIADOS Y DÍAS NO LABORABLES                     */}
         {/* ========================================================================= */}
         <CTabPane visible={activeTab === 'feriados'}>
-          <div className="alert alert-info py-2 small mb-3">
+          <CAlert color="info" className="py-2 small mb-3">
             <strong>Regla RN-RH-09:</strong> Los feriados oficiales y días no laborables registrados en este calendario son con goce de haber y <strong>no se descuentan</strong> del cómputo del salario mensual del colaborador.
-          </div>
+          </CAlert>
 
           <CardGenerico className="shadow-sm border-0">
             <CCardHeader className="bg-body-tertiary py-3 d-flex justify-content-between align-items-center">
@@ -718,46 +797,17 @@ const GestionPermisos = () => {
                 <option value={2027}>2027</option>
               </CFormSelect>
             </CCardHeader>
-            <CCardBody className="p-0">
-              {cargandoFeriados ? (
-                <div className="text-center py-5">
-                  <CSpinner color="primary" />
-                  <div className="text-muted mt-2">Cargando calendario...</div>
-                </div>
-              ) : feriados.length === 0 ? (
-                <div className="text-center py-5 text-muted">
-                  <p className="mb-0">No hay feriados registrados para este año.</p>
-                </div>
-              ) : (
-                <div className="table-responsive">
-                  <CTable hover align="middle" className="mb-0 border-top">
-                    <CTableHead className="table-light">
-                      <CTableRow>
-                        <CTableHeaderCell>Fecha</CTableHeaderCell>
-                        <CTableHeaderCell>Descripción / Motivo</CTableHeaderCell>
-                        <CTableHeaderCell>Alcance</CTableHeaderCell>
-                      </CTableRow>
-                    </CTableHead>
-                    <CTableBody>
-                      {feriados.map((f) => (
-                        <CTableRow key={f.id_dia_no_laborado}>
-                          <CTableDataCell className="fw-bold">
-                            {format(parseISO(f.fecha), "dd 'de' MMMM (EEEE)", { locale: es })}
-                          </CTableDataCell>
-                          <CTableDataCell>{f.motivo}</CTableDataCell>
-                          <CTableDataCell>
-                            {f.es_nacional ? (
-                              <CBadge color="primary">Nacional Oficial</CBadge>
-                            ) : (
-                              <CBadge color="info">Corporativo Empresa</CBadge>
-                            )}
-                          </CTableDataCell>
-                        </CTableRow>
-                      ))}
-                    </CTableBody>
-                  </CTable>
-                </div>
-              )}
+            <CCardBody className="p-3">
+              <DataTableGenerico
+                columns={columnsFeriados}
+                data={feriados}
+                cargando={cargandoFeriados}
+                buscador={true}
+                exportar={true}
+                nombreExportacion={`feriados_${filtroAnioFeriados}`}
+                paginationPerPage={15}
+                noDataText="No hay feriados registrados para este año."
+              />
             </CCardBody>
           </CardGenerico>
         </CTabPane>
@@ -775,6 +825,12 @@ const GestionPermisos = () => {
         </CModalHeader>
         <form onSubmit={handleEnviarSolicitud}>
           <CModalBody>
+            {modalSolicitudError && (
+              <CAlert color="danger" dismissible onClose={() => setModalSolicitudError('')} className="d-flex align-items-center shadow-sm mb-3">
+                <CIcon icon={cilWarning} className="me-2 flex-shrink-0" />
+                <div>{modalSolicitudError}</div>
+              </CAlert>
+            )}
             <div className="mb-3">
               <CFormLabel className="fw-semibold">Tipo de Solicitud</CFormLabel>
               <CFormSelect
@@ -818,10 +874,10 @@ const GestionPermisos = () => {
             </CRow>
 
             {/* Días calculados */}
-            <div className="alert alert-secondary py-2 small mb-3 d-flex justify-content-between align-items-center">
-              <span>Días Calendario Solicitados:</span>
+            <CardGenerico className="py-2 px-3 mb-3 border bg-body-secondary d-flex justify-content-between align-items-center flex-row">
+              <span className="small text-body fw-medium">Días Calendario Solicitados:</span>
               <strong className="fs-6 text-primary">{diasCalculados} día(s)</strong>
-            </div>
+            </CardGenerico>
 
             <div className="mb-3">
               <CFormLabel className="fw-semibold">
@@ -870,8 +926,14 @@ const GestionPermisos = () => {
         {permisoAEvaluar && (
           <form onSubmit={handleGuardarEvaluacion}>
             <CModalBody>
-              <div className="p-3 bg-body-tertiary rounded mb-3">
-                <div className="fw-bold fs-6">{permisoAEvaluar.nombres_empleado}</div>
+              {modalEvaluarError && (
+                <CAlert color="danger" dismissible onClose={() => setModalEvaluarError('')} className="d-flex align-items-center shadow-sm mb-3">
+                  <CIcon icon={cilWarning} className="me-2 flex-shrink-0" />
+                  <div>{modalEvaluarError}</div>
+                </CAlert>
+              )}
+              <CardGenerico className="p-3 bg-body-secondary border rounded mb-3">
+                <div className="fw-bold fs-6 text-body">{permisoAEvaluar.nombres_empleado}</div>
                 <div className="small text-muted">{permisoAEvaluar.cargo} • 📍 {permisoAEvaluar.nombre_sucursal}</div>
                 <hr className="my-2" />
                 <div className="d-flex justify-content-between small">
@@ -884,7 +946,7 @@ const GestionPermisos = () => {
                 <div className="small mt-1 fst-italic text-muted">
                   <strong>Motivo:</strong> "{permisoAEvaluar.motivo}"
                 </div>
-              </div>
+              </CardGenerico>
 
               {/* Decisión */}
               <div className="mb-3">
@@ -901,7 +963,7 @@ const GestionPermisos = () => {
 
               {/* Con o Sin Goce de Haber */}
               {evaluacionForm.nuevoEstado === 'APROBADO' && (
-                <div className="mb-3 p-3 border rounded bg-light">
+                <CardGenerico className="mb-3 p-3 border rounded bg-body-secondary">
                   <CFormSwitch
                     label="¿Aprobado Con Goce de Haber?"
                     id="switchEvalConGoce"
@@ -917,7 +979,7 @@ const GestionPermisos = () => {
                       </span>
                     )}
                   </div>
-                </div>
+                </CardGenerico>
               )}
 
               {/* Observación / Justificación de la decisión */}
@@ -961,6 +1023,12 @@ const GestionPermisos = () => {
         </CModalHeader>
         <form onSubmit={handleGuardarFeriado}>
           <CModalBody>
+            {modalFeriadoError && (
+              <CAlert color="danger" dismissible onClose={() => setModalFeriadoError('')} className="d-flex align-items-center shadow-sm mb-3">
+                <CIcon icon={cilWarning} className="me-2 flex-shrink-0" />
+                <div>{modalFeriadoError}</div>
+              </CAlert>
+            )}
             <div className="mb-3">
               <CFormLabel className="fw-semibold">Fecha</CFormLabel>
               <CFormInput

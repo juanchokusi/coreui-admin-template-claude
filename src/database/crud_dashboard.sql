@@ -108,7 +108,6 @@ BEGIN
                           FROM remesas r 
                           WHERE r.id_empresa = c.id_empresa 
                             AND r.id_sucursal_origen = c.id_sucursal 
-                            AND r.creado_por = c.id_empleado 
                             AND r.fecha_creacion::date = c.fecha_apertura::date 
                             AND r.estado != 'ANULADA' 
                             AND r.moneda = 'PEN'), 0) -
@@ -138,7 +137,6 @@ BEGIN
                           FROM remesas r 
                           WHERE r.id_empresa = c.id_empresa 
                             AND r.id_sucursal_origen = c.id_sucursal 
-                            AND r.creado_por = c.id_empleado 
                             AND r.fecha_creacion::date = c.fecha_apertura::date 
                             AND r.estado != 'ANULADA' 
                             AND r.moneda = 'PEN'), 0) -
@@ -864,7 +862,6 @@ BEGIN
                            FROM remesas r 
                            WHERE r.id_empresa = c.id_empresa 
                              AND r.id_sucursal_origen = c.id_sucursal 
-                             AND r.creado_por = c.id_empleado 
                              AND r.fecha_creacion::date = c.fecha_apertura::date 
                              AND r.estado::TEXT != 'ANULADA' 
                              AND r.moneda::TEXT = 'PEN'), 0) -

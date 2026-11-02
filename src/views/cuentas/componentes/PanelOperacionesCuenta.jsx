@@ -31,7 +31,7 @@ const PanelOperacionesCuenta = ({
     >
       <COffcanvasHeader className="border-bottom">
         <COffcanvasTitle className="h5 mb-0 fw-bold text-primary">
-          Operaciones Cuentas/Empresa
+          Operaciones Cuentas/Empresa (Asociados)
         </COffcanvasTitle>
         <CCloseButton className="text-reset" onClick={() => setVisible(false)} />
       </COffcanvasHeader>
@@ -40,12 +40,8 @@ const PanelOperacionesCuenta = ({
         {/* SECCIÓN 1: Selector de Cuenta */}
         <div className="mb-4">
           <div className="d-flex justify-content-between align-items-center mb-2">
-            <h6 className="mb-0 fw-bold text-dark">
-              1. Seleccione una Cuenta Empresa
-            </h6>
-            <span className="badge bg-light text-dark border">
-              Paso 1
-            </span>
+            <h6 className="mb-0 fw-bold text-body">1. Seleccione una Cuenta Empresa</h6>
+            <span className="badge bg-body-secondary text-body border">Paso 1</span>
           </div>
           <TablaSeleccionCuenta
             cuentas={cuentas}
@@ -60,12 +56,8 @@ const PanelOperacionesCuenta = ({
         {/* SECCIÓN 2: Formulario de Registro de Movimiento */}
         <div>
           <div className="d-flex justify-content-between align-items-center mb-2">
-            <h6 className="mb-0 fw-bold text-dark">
-              2. Generar Movimiento sobre la Cuenta
-            </h6>
-            <span className="badge bg-light text-dark border">
-              Paso 2
-            </span>
+            <h6 className="mb-0 fw-bold text-body">2. Generar Movimiento sobre la Cuenta</h6>
+            <span className="badge bg-body-secondary text-body border">Paso 2</span>
           </div>
           <FormularioMovimientoCuenta
             key={cuentaSeleccionada?.id_cuenta_empresa || 'sin-cuenta'}

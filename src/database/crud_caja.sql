@@ -32,7 +32,7 @@ DECLARE
 BEGIN
     -- 1. Validar sesión
     SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal FROM fn_validar_token(p_token) f;
-    SELECT e.id_empresa INTO v_empresa FROM empleados e WHERE e.id_empleado = v_empleado;
+    SELECT e.id_empresa, e.rol INTO v_empresa, v_rol FROM empleados e WHERE e.id_empleado = v_empleado;
 
     IF p_id_sucursal IS NOT NULL THEN
         v_sucursal := p_id_sucursal;
@@ -208,7 +208,7 @@ DECLARE
     v_empresa BIGINT;
     v_rol rol_empleado;
     v_empleado_objetivo BIGINT;
-    v_caja RECORD;
+    v_caja cajas%ROWTYPE;
     v_nombre_cajero VARCHAR;
     v_nombre_sucursal VARCHAR;
     v_ingresos_movimientos NUMERIC(12,2) := 0;
@@ -246,7 +246,6 @@ BEGIN
         -- Si además se especificó una fecha distinta a la de esa caja, buscar la caja de ese mismo cajero en esa fecha
         IF v_caja.id_caja IS NOT NULL AND p_fecha IS NOT NULL AND v_caja.fecha_apertura::date != p_fecha THEN
             v_empleado_objetivo := v_caja.id_empleado;
-            v_caja := NULL;
             SELECT * INTO v_caja
             FROM cajas
             WHERE id_empleado = v_empleado_objetivo
@@ -258,16 +257,26 @@ BEGIN
         END IF;
     ELSIF p_fecha IS NOT NULL AND p_fecha != CURRENT_DATE THEN
         -- Consulta histórica por fecha específica
-        SELECT * INTO v_caja 
-        FROM cajas 
-        WHERE id_empleado = v_empleado 
-          AND id_sucursal = v_sucursal 
-          AND id_empresa = v_empresa 
-          AND fecha_apertura::date = p_fecha
-        ORDER BY (estado = 'ABIERTA') DESC, fecha_apertura DESC 
-        LIMIT 1;
+        IF v_rol IN ('ADMIN', 'SUPERVISOR') THEN
+            SELECT * INTO v_caja 
+            FROM cajas 
+            WHERE id_sucursal = v_sucursal 
+              AND id_empresa = v_empresa 
+              AND fecha_apertura::date = p_fecha
+            ORDER BY (estado = 'ABIERTA') DESC, fecha_apertura DESC 
+            LIMIT 1;
+        ELSE
+            SELECT * INTO v_caja 
+            FROM cajas 
+            WHERE id_empleado = v_empleado 
+              AND id_sucursal = v_sucursal 
+              AND id_empresa = v_empresa 
+              AND fecha_apertura::date = p_fecha
+            ORDER BY (estado = 'ABIERTA') DESC, fecha_apertura DESC 
+            LIMIT 1;
+        END IF;
     ELSE
-        -- 1. Buscar primero cualquier caja ABIERTA del empleado en la sucursal activa (incluye pendientes de días previos)
+        -- 1. Buscar primero la caja ABIERTA del empleado en la sucursal activa
         SELECT * INTO v_caja 
         FROM cajas 
         WHERE id_empleado = v_empleado 
@@ -277,16 +286,37 @@ BEGIN
         ORDER BY fecha_apertura DESC 
         LIMIT 1;
 
-        -- 2. Si no tiene caja ABIERTA, devolver su última caja CERRADA de hoy en modo lectura (punto 4.1)
-        IF NOT FOUND OR v_caja.id_caja IS NULL THEN
+        -- Si es ADMIN o SUPERVISOR y no tiene caja propia abierta, buscar la caja ABIERTA de la sucursal
+        IF (v_caja.id_caja IS NULL) AND (v_rol IN ('ADMIN', 'SUPERVISOR')) THEN
             SELECT * INTO v_caja 
             FROM cajas 
-            WHERE id_empleado = v_empleado 
-              AND id_sucursal = v_sucursal 
+            WHERE id_sucursal = v_sucursal 
               AND id_empresa = v_empresa 
-              AND fecha_apertura::date = COALESCE(p_fecha, CURRENT_DATE)
+              AND estado = 'ABIERTA' 
             ORDER BY fecha_apertura DESC 
             LIMIT 1;
+        END IF;
+
+        -- 2. Si no hay caja ABIERTA, buscar la última caja CERRADA de hoy / fecha consultada
+        IF v_caja.id_caja IS NULL THEN
+            IF v_rol IN ('ADMIN', 'SUPERVISOR') THEN
+                SELECT * INTO v_caja 
+                FROM cajas 
+                WHERE id_sucursal = v_sucursal 
+                  AND id_empresa = v_empresa 
+                  AND fecha_apertura::date = COALESCE(p_fecha, CURRENT_DATE)
+                ORDER BY fecha_apertura DESC 
+                LIMIT 1;
+            ELSE
+                SELECT * INTO v_caja 
+                FROM cajas 
+                WHERE id_empleado = v_empleado 
+                  AND id_sucursal = v_sucursal 
+                  AND id_empresa = v_empresa 
+                  AND fecha_apertura::date = COALESCE(p_fecha, CURRENT_DATE)
+                ORDER BY fecha_apertura DESC 
+                LIMIT 1;
+            END IF;
         END IF;
     END IF;
 
@@ -306,13 +336,12 @@ BEGIN
     FROM movimientos_caja
     WHERE id_caja = v_caja.id_caja AND medio = 'EFECTIVO' AND estado = 'ACTIVO';
 
-    -- Calcular ingresos por remesas recibidas en el día por el cajero en la sucursal (RN-FIN-03: monto + comision + otros_gastos)
+    -- Calcular ingresos por remesas recibidas en el día en la sucursal (RN-FIN-03: monto + comision + otros_gastos)
     SELECT COALESCE(SUM(COALESCE(r.monto, 0) + COALESCE(r.comision, 0) + COALESCE(r.otros_gastos, 0)), 0)
     INTO v_ingresos_remesas
     FROM remesas r
     WHERE r.id_empresa = v_caja.id_empresa
       AND r.id_sucursal_origen = v_caja.id_sucursal
-      AND r.creado_por = v_caja.id_empleado
       AND r.fecha_creacion::date = v_caja.fecha_apertura::date
       AND r.estado != 'ANULADA';
 
@@ -499,6 +528,31 @@ BEGIN
 
     IF v_mov.estado = 'ANULADO' THEN
         RETURN json_build_object('exito', false, 'mensaje', 'Este movimiento ya se encuentra anulado.');
+    END IF;
+
+    -- Si el movimiento corresponde a un traslado a cuenta de empresa/asociado
+    IF v_mov.id_transaccion_cuenta IS NOT NULL THEN
+        -- 1. Revertir saldo en cuentas_empresa (descontando el ingreso que se había acreditado)
+        UPDATE cuentas_empresa ce
+        SET saldo_actual = saldo_actual - COALESCE(v_mov.monto_salida, 0),
+            updated_at = NOW(),
+            updated_by = v_empleado
+        FROM transacciones_cuenta_empresa tce
+        WHERE tce.id_transaccion_cuenta = v_mov.id_transaccion_cuenta
+          AND ce.id_cuenta_empresa = tce.id_cuenta_empresa;
+
+        -- 2. Anular la transacción bancaria asociada
+        UPDATE transacciones_cuenta_empresa
+        SET estado = 'ANULADO',
+            observacion = CASE 
+                WHEN p_motivo IS NOT NULL AND TRIM(p_motivo) != '' 
+                THEN SUBSTRING(COALESCE(observacion, '') || ' [ANULADO EN CADENA: ' || TRIM(p_motivo) || ']' FROM 1 FOR 100)
+                ELSE SUBSTRING(COALESCE(observacion, '') || ' [ANULADO EN CADENA (TRASLADO CAJA)]' FROM 1 FOR 100)
+            END,
+            updated_by = v_empleado,
+            updated_at = NOW()
+        WHERE id_transaccion_cuenta = v_mov.id_transaccion_cuenta
+          AND estado != 'ANULADO';
     END IF;
 
     -- Anulación directa cambiando el estado y registrando motivo de auditoría
@@ -697,24 +751,40 @@ BEGIN
     WHERE id_transaccion_agente = v_mov.id_transaccion_agente 
       AND estado != 'ANULADO';
 
-    -- 4. Descontar directamente el efectivo del turno del agente (si tenía turno) y del saldo permanente
-    IF v_trans_agente.id_turno_agente IS NOT NULL THEN
-        UPDATE turnos_agente 
+    -- 4. Descontar directamente el efectivo o saldo de cuenta según el impacto del traslado
+    IF v_trans_agente.impacto_saldo = 'CUENTA' THEN
+        IF v_trans_agente.id_turno_agente IS NOT NULL THEN
+            UPDATE turnos_agente 
+            SET saldo_cuenta_actual = saldo_cuenta_actual - v_monto_revertir,
+                updated_by = v_empleado,
+                updated_at = now()
+            WHERE id_turno_agente = v_trans_agente.id_turno_agente;
+        END IF;
+
+        UPDATE agentes_bancarios 
+        SET saldo_cuenta_actual = saldo_cuenta_actual - v_monto_revertir,
+            updated_by = v_empleado,
+            updated_at = now()
+        WHERE id_agente = v_trans_agente.id_agente;
+    ELSE
+        IF v_trans_agente.id_turno_agente IS NOT NULL THEN
+            UPDATE turnos_agente 
+            SET saldo_efectivo_actual = saldo_efectivo_actual - v_monto_revertir,
+                updated_by = v_empleado,
+                updated_at = now()
+            WHERE id_turno_agente = v_trans_agente.id_turno_agente;
+        END IF;
+
+        UPDATE agentes_bancarios 
         SET saldo_efectivo_actual = saldo_efectivo_actual - v_monto_revertir,
             updated_by = v_empleado,
             updated_at = now()
-        WHERE id_turno_agente = v_trans_agente.id_turno_agente;
+        WHERE id_agente = v_trans_agente.id_agente;
     END IF;
-
-    UPDATE agentes_bancarios 
-    SET saldo_efectivo_actual = saldo_efectivo_actual - v_monto_revertir,
-        updated_by = v_empleado,
-        updated_at = now()
-    WHERE id_agente = v_trans_agente.id_agente;
 
     RETURN json_build_object(
         'exito', true, 
-        'mensaje', 'Traslado a agente bancario anulado correctamente. Se reversó la transacción y se descontó el efectivo del agente.'
+        'mensaje', 'Traslado a agente bancario anulado correctamente. Se reversó la transacción y se descontó el saldo correspondiente del agente.'
     );
 EXCEPTION WHEN OTHERS THEN
     RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
@@ -747,6 +817,8 @@ $function$ LANGUAGE plpgsql SECURITY DEFINER;
 -- ============================================================================
 -- sp_obtener_remesas_recibidas_caja (Remesas recibidas en el día del turno)
 -- ============================================================================
+DROP FUNCTION IF EXISTS sp_obtener_remesas_recibidas_caja(UUID, BIGINT);
+
 CREATE OR REPLACE FUNCTION sp_obtener_remesas_recibidas_caja(
     p_token UUID,
     p_id_caja BIGINT
@@ -763,12 +835,15 @@ RETURNS TABLE (
     otros_gastos NUMERIC(12,2),
     monto_total NUMERIC(12,2),
     moneda VARCHAR,
-    estado VARCHAR
+    estado VARCHAR,
+    creado_por_nombre VARCHAR,
+    creado_por_rol VARCHAR
 ) AS $function$
 DECLARE
     v_empleado BIGINT;
     v_empresa BIGINT;
-    v_caja RECORD;
+    v_rol rol_empleado;
+    v_caja cajas%ROWTYPE;
 BEGIN
     SELECT f.id_empleado, f.id_empresa INTO v_empleado, v_empresa 
     FROM fn_validar_token(p_token) f;
@@ -812,14 +887,19 @@ BEGIN
         COALESCE(r.otros_gastos, 0.00)::NUMERIC(12,2) AS otros_gastos,
         (COALESCE(r.monto, 0.00) + COALESCE(r.comision, 0.00) + COALESCE(r.otros_gastos, 0.00))::NUMERIC(12,2) AS monto_total,
         COALESCE(r.moneda, 'PEN')::VARCHAR AS moneda,
-        r.estado::VARCHAR AS estado
+        r.estado::VARCHAR AS estado,
+        COALESCE(
+            NULLIF(TRIM(COALESCE(e_creador.nombres, '') || ' ' || COALESCE(e_creador.apellidos, '')), ''),
+            '-'
+        )::VARCHAR AS creado_por_nombre,
+        COALESCE(e_creador.rol::VARCHAR, 'EMPLEADO')::VARCHAR AS creado_por_rol
     FROM remesas r
     JOIN sucursales s_des ON r.id_sucursal_destino = s_des.id_sucursal
     JOIN clientes c_ben ON r.id_beneficiario = c_ben.id_cliente
     JOIN clientes c_rem ON r.id_remitente = c_rem.id_cliente
+    LEFT JOIN empleados e_creador ON r.creado_por = e_creador.id_empleado
     WHERE r.id_empresa = v_caja.id_empresa
       AND r.id_sucursal_origen = v_caja.id_sucursal
-      AND r.creado_por = v_caja.id_empleado
       AND r.fecha_creacion::date = v_caja.fecha_apertura::date
     ORDER BY r.fecha_creacion DESC;
 END;
@@ -843,7 +923,7 @@ BEGIN
     RETURN QUERY 
     SELECT c.* 
     FROM conceptos c
-    WHERE c.activo = true
+    WHERE c.activo = true AND c.visible = true
     ORDER BY c.nombre ASC;
 END;
 $function$ LANGUAGE plpgsql SECURITY DEFINER;
@@ -1032,7 +1112,8 @@ DECLARE
     v_empleado BIGINT;
     v_sucursal BIGINT;
     v_empresa BIGINT;
-    v_caja RECORD;
+    v_rol rol_empleado;
+    v_caja cajas%ROWTYPE;
     v_id_caja BIGINT;
     v_id_arqueo BIGINT;
     v_ingresos_movimientos NUMERIC(12,2) := 0;
@@ -1045,7 +1126,7 @@ DECLARE
 BEGIN
     -- 1. Validar sesión
     SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal FROM fn_validar_token(p_token) f;
-    SELECT e.id_empresa INTO v_empresa FROM empleados e WHERE e.id_empleado = v_empleado;
+    SELECT e.id_empresa, e.rol INTO v_empresa, v_rol FROM empleados e WHERE e.id_empleado = v_empleado;
 
     IF p_id_sucursal IS NOT NULL THEN
         v_sucursal := p_id_sucursal;
@@ -1057,20 +1138,30 @@ BEGIN
 
     -- 2. Identificar la caja a cerrar
     IF p_id_caja IS NOT NULL THEN
-        SELECT * INTO v_caja 
-        FROM cajas 
-        WHERE id_caja = p_id_caja 
-          AND id_empleado = v_empleado 
-          AND id_empresa = v_empresa
-          AND estado = 'ABIERTA';
+        IF v_rol IN ('ADMIN', 'SUPERVISOR') THEN
+            SELECT * INTO v_caja 
+            FROM cajas 
+            WHERE id_caja = p_id_caja 
+              AND id_empresa = v_empresa
+              AND estado = 'ABIERTA'
+            LIMIT 1;
+        ELSE
+            SELECT * INTO v_caja 
+            FROM cajas 
+            WHERE id_caja = p_id_caja 
+              AND id_empleado = v_empleado 
+              AND id_empresa = v_empresa
+              AND estado = 'ABIERTA'
+            LIMIT 1;
+        END IF;
     ELSE
         SELECT * INTO v_caja 
         FROM cajas 
-        WHERE id_empleado = v_empleado 
+        WHERE (id_empleado = v_empleado OR v_rol IN ('ADMIN', 'SUPERVISOR'))
           AND id_sucursal = v_sucursal
           AND id_empresa = v_empresa 
           AND estado = 'ABIERTA'
-        ORDER BY fecha_apertura DESC 
+        ORDER BY (id_empleado = v_empleado) DESC, fecha_apertura DESC 
         LIMIT 1;
     END IF;
 
@@ -1090,7 +1181,6 @@ BEGIN
     FROM remesas r
     WHERE r.id_empresa = v_caja.id_empresa
       AND r.id_sucursal_origen = v_caja.id_sucursal
-      AND r.creado_por = v_caja.id_empleado
       AND r.fecha_creacion::date = v_caja.fecha_apertura::date
       AND r.estado != 'ANULADA';
 
@@ -1226,7 +1316,7 @@ BEGIN
             COALESCE(
                 (c.saldo_inicial_efectivo + 
                  COALESCE((SELECT SUM(m.monto_ingreso) FROM movimientos_caja m WHERE m.id_caja = c.id_caja AND m.medio = 'EFECTIVO' AND m.estado = 'ACTIVO'), 0) +
-                 COALESCE((SELECT SUM(COALESCE(r.monto, 0) + COALESCE(r.comision, 0) + COALESCE(r.otros_gastos, 0)) FROM remesas r WHERE r.id_empresa = c.id_empresa AND r.id_sucursal_origen = c.id_sucursal AND r.creado_por = c.id_empleado AND r.fecha_creacion::date = c.fecha_apertura::date AND r.estado != 'ANULADA'), 0) -
+                 COALESCE((SELECT SUM(COALESCE(r.monto, 0) + COALESCE(r.comision, 0) + COALESCE(r.otros_gastos, 0)) FROM remesas r WHERE r.id_empresa = c.id_empresa AND r.id_sucursal_origen = c.id_sucursal AND r.fecha_creacion::date = c.fecha_apertura::date AND r.estado != 'ANULADA'), 0) -
                  COALESCE((SELECT SUM(m.monto_salida) FROM movimientos_caja m WHERE m.id_caja = c.id_caja AND m.medio = 'EFECTIVO' AND m.estado = 'ACTIVO'), 0)
                 ), c.saldo_inicial_efectivo
             ) AS saldo_actual,
@@ -1784,6 +1874,417 @@ $function$ LANGUAGE plpgsql SECURITY DEFINER;
 GRANT EXECUTE ON FUNCTION sp_registrar_traslado_efectivo_agente(UUID, BIGINT, BIGINT, NUMERIC, TEXT, BIGINT, BIGINT) TO anon, authenticated;
 
 -- ============================================================================
+-- sp_registrar_traslado_cuenta_agente (Traslado de Efectivo en Caja a Cuenta de Agente)
+-- ============================================================================
+DROP FUNCTION IF EXISTS sp_registrar_traslado_cuenta_agente(UUID, BIGINT, NUMERIC, VARCHAR, TEXT, BIGINT, BIGINT);
+
+CREATE OR REPLACE FUNCTION sp_registrar_traslado_cuenta_agente(
+    p_token UUID,
+    p_id_agente_destino BIGINT DEFAULT NULL,
+    p_monto NUMERIC(12,2) DEFAULT NULL,
+    p_nro_operacion VARCHAR(50) DEFAULT NULL,
+    p_observaciones TEXT DEFAULT NULL,
+    p_id_concepto BIGINT DEFAULT 9,
+    p_id_tipo_transaccion BIGINT DEFAULT 23
+) RETURNS JSON AS $function$
+DECLARE
+    v_empleado BIGINT;
+    v_sucursal_origen BIGINT;
+    v_empresa BIGINT;
+    v_nombre_empleado VARCHAR;
+    v_nombre_sucursal_origen VARCHAR;
+    v_nombre_sucursal_destino VARCHAR;
+    v_id_caja_origen BIGINT;
+    v_fecha_caja_origen TIMESTAMP WITH TIME ZONE;
+    v_id_turno_agente BIGINT;
+    v_nombre_agente VARCHAR;
+    v_nombre_banco VARCHAR;
+    v_numero_cuenta VARCHAR;
+    v_empleado_turno_nombre VARCHAR;
+    v_desc_caja TEXT;
+    v_desc_agente VARCHAR(100);
+    v_id_mov_egreso BIGINT;
+    v_id_transaccion_agente BIGINT;
+    v_id_concepto_final BIGINT;
+    v_id_tipo_tran_final BIGINT;
+    v_id_sucursal_destino BIGINT;
+BEGIN
+    -- 1. Validar sesión
+    SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal_origen FROM fn_validar_token(p_token) f;
+    SELECT e.id_empresa, (e.nombres || ' ' || e.apellidos) INTO v_empresa, v_nombre_empleado 
+    FROM empleados e WHERE e.id_empleado = v_empleado;
+
+    IF v_empleado IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Sesión no válida o expirada.');
+    END IF;
+
+    -- 2. Validaciones de entrada
+    IF p_monto IS NULL OR p_monto <= 0 THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'El monto a trasladar debe ser mayor a 0.00.');
+    END IF;
+
+    IF p_id_agente_destino IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Debe seleccionar el agente bancario destino.');
+    END IF;
+
+    -- 3. Resolver sucursal del agente destino
+    SELECT aas.id_sucursal INTO v_id_sucursal_destino
+    FROM asignacion_agentes_sucursales aas
+    WHERE aas.id_agente = p_id_agente_destino AND aas.estado = 'ACTIVO'
+    LIMIT 1;
+
+    IF v_id_sucursal_destino IS NULL THEN
+        v_id_sucursal_destino := v_sucursal_origen;
+    END IF;
+
+    -- 4. Validar nombres de sucursales dentro de la empresa
+    SELECT s.nombre INTO v_nombre_sucursal_origen 
+    FROM sucursales s 
+    WHERE s.id_sucursal = v_sucursal_origen AND s.id_empresa = v_empresa;
+
+    SELECT s.nombre INTO v_nombre_sucursal_destino 
+    FROM sucursales s 
+    WHERE s.id_sucursal = v_id_sucursal_destino AND s.id_empresa = v_empresa;
+
+    IF v_nombre_sucursal_destino IS NULL THEN
+        v_nombre_sucursal_destino := 'SUCURSAL PRINCIPAL';
+    END IF;
+
+    -- 5. Validar caja abierta en la sucursal de origen del cajero
+    SELECT id_caja, fecha_apertura INTO v_id_caja_origen, v_fecha_caja_origen 
+    FROM cajas 
+    WHERE id_empleado = v_empleado AND id_sucursal = v_sucursal_origen AND id_empresa = v_empresa AND estado = 'ABIERTA' 
+    LIMIT 1;
+
+    IF v_id_caja_origen IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Debes tener una caja abierta en tu sucursal de origen para realizar traslados.');
+    END IF;
+
+    IF v_fecha_caja_origen::date != CURRENT_DATE THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'La caja de origen tiene fecha distinta al día de hoy. Debe realizar el cierre respectivo antes de realizar traslados.');
+    END IF;
+
+    -- 6. Obtener datos del agente destino
+    SELECT a.nombre_agente, b.nombre, a.numero_cuenta
+    INTO v_nombre_agente, v_nombre_banco, v_numero_cuenta
+    FROM agentes_bancarios a
+    JOIN bancos b ON a.id_banco = b.id_banco
+    WHERE a.id_agente = p_id_agente_destino 
+      AND a.id_empresa = v_empresa 
+      AND a.activo = true;
+
+    IF v_nombre_agente IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'El agente seleccionado no existe, está inactivo o no pertenece a tu empresa.');
+    END IF;
+
+    -- 7. Obtener turno abierto en el agente destino (si existe)
+    SELECT ta.id_turno_agente, (e.nombres || ' ' || e.apellidos)
+    INTO v_id_turno_agente, v_empleado_turno_nombre
+    FROM turnos_agente ta
+    JOIN empleados e ON ta.id_empleado = e.id_empleado
+    WHERE ta.id_agente = p_id_agente_destino 
+      AND ta.estado = 'ABIERTA'
+    ORDER BY ta.fecha_apertura DESC 
+    LIMIT 1;
+
+    -- 8. Resolver Concepto y Tipo de Transacción
+    v_id_concepto_final := COALESCE(p_id_concepto, 9);
+    v_id_tipo_tran_final := COALESCE(p_id_tipo_transaccion, 23);
+
+    -- 9. Construir descripciones y observaciones
+    v_desc_caja := CASE 
+        WHEN p_observaciones IS NOT NULL AND TRIM(p_observaciones) != '' 
+        THEN TRIM(p_observaciones) || ' [TRASLADO A CUENTA AGENTE: ' || v_nombre_agente || ' (' || v_nombre_banco || ' - Cta: ' || COALESCE(v_numero_cuenta, 'S/N') || ')' || CASE WHEN p_nro_operacion IS NOT NULL AND TRIM(p_nro_operacion) != '' THEN ' - Op: ' || TRIM(p_nro_operacion) ELSE '' END || ']'
+        ELSE 'TRASLADO A CUENTA AGENTE: ' || v_nombre_agente || ' (' || v_nombre_banco || ' - Cta: ' || COALESCE(v_numero_cuenta, 'S/N') || ')' || CASE WHEN p_nro_operacion IS NOT NULL AND TRIM(p_nro_operacion) != '' THEN ' - Op: ' || TRIM(p_nro_operacion) ELSE '' END
+    END;
+
+    v_desc_agente := SUBSTRING(
+        CASE 
+            WHEN p_observaciones IS NOT NULL AND TRIM(p_observaciones) != '' 
+            THEN TRIM(p_observaciones) || ' [ABONO A CUENTA DESDE CAJA ' || v_nombre_sucursal_origen || ' (Por: ' || v_nombre_empleado || ')' || CASE WHEN p_nro_operacion IS NOT NULL AND TRIM(p_nro_operacion) != '' THEN ' - Op: ' || TRIM(p_nro_operacion) ELSE '' END || ']'
+            ELSE 'ABONO A CUENTA DESDE CAJA: ' || v_nombre_sucursal_origen || ' (Por: ' || v_nombre_empleado || ')' || CASE WHEN p_nro_operacion IS NOT NULL AND TRIM(p_nro_operacion) != '' THEN ' - Op: ' || TRIM(p_nro_operacion) ELSE '' END
+        END
+        FROM 1 FOR 100
+    );
+
+    -- 10. Registrar ingreso en transacciones_agente (impacto CUENTA)
+    INSERT INTO transacciones_agente (
+        id_turno_agente,
+        id_agente,
+        id_tipo_transaccion,
+        fecha_tran,
+        nro_cuenta,
+        nro_operacion,
+        naturaleza,
+        monto_ing,
+        monto_sal,
+        impacto_saldo,
+        observacion,
+        created_by,
+        id_empresa,
+        estado
+    ) VALUES (
+        v_id_turno_agente,
+        p_id_agente_destino,
+        v_id_tipo_tran_final,
+        now(),
+        v_numero_cuenta,
+        NULLIF(TRIM(p_nro_operacion), ''),
+        'INGRESO',
+        p_monto,
+        0.00,
+        'CUENTA',
+        v_desc_agente,
+        v_empleado,
+        v_empresa,
+        'ACTIVO'
+    ) RETURNING id_transaccion_agente INTO v_id_transaccion_agente;
+
+    -- 11. Actualizar saldo de CUENTA en el turno del agente (si tiene turno) y en el agente permanente
+    IF v_id_turno_agente IS NOT NULL THEN
+        UPDATE turnos_agente
+        SET saldo_cuenta_actual = saldo_cuenta_actual + p_monto,
+            updated_by = v_empleado,
+            updated_at = now()
+        WHERE id_turno_agente = v_id_turno_agente;
+    END IF;
+
+    UPDATE agentes_bancarios
+    SET saldo_cuenta_actual = saldo_cuenta_actual + p_monto,
+        updated_by = v_empleado,
+        updated_at = now()
+    WHERE id_agente = p_id_agente_destino;
+
+    -- 12. Registrar egreso en movimientos_caja (responsable = 'Sistema')
+    INSERT INTO movimientos_caja (
+        id_caja,
+        id_concepto,
+        id_tipo_transaccion,
+        id_transaccion_agente,
+        medio,
+        monto_salida,
+        descripcion,
+        responsable,
+        estado,
+        created_by
+    ) VALUES (
+        v_id_caja_origen,
+        v_id_concepto_final,
+        v_id_tipo_tran_final,
+        v_id_transaccion_agente,
+        'EFECTIVO',
+        p_monto,
+        v_desc_caja,
+        'Sistema',
+        'ACTIVO',
+        v_empleado
+    ) RETURNING id_movimiento_caja INTO v_id_mov_egreso;
+
+    RETURN json_build_object(
+        'exito', true,
+        'mensaje', 'Traslado a cuenta realizado correctamente al agente ' || v_nombre_agente || ' (' || v_nombre_banco || ').',
+        'id_movimiento_caja', v_id_mov_egreso,
+        'id_transaccion_agente', v_id_transaccion_agente,
+        'agente_destino', v_nombre_agente,
+        'banco_destino', v_nombre_banco,
+        'numero_cuenta', v_numero_cuenta,
+        'nro_operacion', p_nro_operacion,
+        'operador_agente', COALESCE(v_empleado_turno_nombre, 'SIN TURNO'),
+        'monto', p_monto
+    );
+EXCEPTION WHEN OTHERS THEN
+    RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION sp_registrar_traslado_cuenta_agente(UUID, BIGINT, NUMERIC, VARCHAR, TEXT, BIGINT, BIGINT) TO anon, authenticated;
+
+-- ============================================================================
+-- sp_registrar_traslado_cuenta_empresa (Traslado de Efectivo en Caja a Cuenta de Empresa/Asociado)
+-- ============================================================================
+DROP FUNCTION IF EXISTS sp_registrar_traslado_cuenta_empresa(UUID, BIGINT, NUMERIC, VARCHAR, TEXT, BIGINT, BIGINT);
+
+CREATE OR REPLACE FUNCTION sp_registrar_traslado_cuenta_empresa(
+    p_token UUID,
+    p_id_cuenta_destino BIGINT DEFAULT NULL,
+    p_monto NUMERIC(12,2) DEFAULT NULL,
+    p_nro_operacion VARCHAR(50) DEFAULT NULL,
+    p_observaciones TEXT DEFAULT NULL,
+    p_id_concepto BIGINT DEFAULT 8,
+    p_id_tipo_transaccion BIGINT DEFAULT 46
+) RETURNS JSON AS $function$
+DECLARE
+    v_empleado BIGINT;
+    v_sucursal_origen BIGINT;
+    v_empresa BIGINT;
+    v_nombre_empleado VARCHAR;
+    v_nombre_sucursal_origen VARCHAR;
+    v_id_caja_origen BIGINT;
+    v_fecha_caja_origen TIMESTAMP WITH TIME ZONE;
+    v_cuenta RECORD;
+    v_desc_caja TEXT;
+    v_desc_cuenta VARCHAR(100);
+    v_id_mov_egreso BIGINT;
+    v_id_transaccion_cuenta BIGINT;
+    v_id_concepto_final BIGINT;
+    v_id_tipo_tran_final BIGINT;
+BEGIN
+    -- 1. Validar sesión
+    SELECT f.id_empleado, f.id_sucursal INTO v_empleado, v_sucursal_origen FROM fn_validar_token(p_token) f;
+    SELECT e.id_empresa, (e.nombres || ' ' || e.apellidos) INTO v_empresa, v_nombre_empleado 
+    FROM empleados e WHERE e.id_empleado = v_empleado;
+
+    IF v_empleado IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Sesión no válida o expirada.');
+    END IF;
+
+    -- 2. Validaciones de entrada
+    IF p_monto IS NULL OR p_monto <= 0 THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'El monto a trasladar debe ser mayor a 0.00.');
+    END IF;
+
+    IF p_id_cuenta_destino IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Debe seleccionar la cuenta corporativa destino.');
+    END IF;
+
+    -- 3. Validar caja abierta en la sucursal de origen del cajero
+    SELECT id_caja, fecha_apertura INTO v_id_caja_origen, v_fecha_caja_origen 
+    FROM cajas 
+    WHERE id_empleado = v_empleado AND id_sucursal = v_sucursal_origen AND id_empresa = v_empresa AND estado = 'ABIERTA' 
+    LIMIT 1;
+
+    IF v_id_caja_origen IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Debes tener una caja abierta en tu sucursal de origen para realizar traslados.');
+    END IF;
+
+    IF v_fecha_caja_origen::date != CURRENT_DATE THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'La caja de origen tiene fecha distinta al día de hoy. Debe realizar el cierre respectivo antes de realizar traslados.');
+    END IF;
+
+    -- 4. Validar nombres de sucursal origen
+    SELECT s.nombre INTO v_nombre_sucursal_origen 
+    FROM sucursales s 
+    WHERE s.id_sucursal = v_sucursal_origen AND s.id_empresa = v_empresa;
+
+    -- 5. Obtener datos de la cuenta destino y validar que sea de la empresa y en PEN
+    SELECT ce.*, b.nombre AS banco_nombre, b.abreviatura AS banco_abreviatura
+    INTO v_cuenta
+    FROM cuentas_empresa ce
+    JOIN bancos b ON ce.id_banco = b.id_banco
+    WHERE ce.id_cuenta_empresa = p_id_cuenta_destino 
+      AND ce.id_empresa = v_empresa 
+      AND ce.activo = true;
+
+    IF v_cuenta.id_cuenta_empresa IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'La cuenta bancaria seleccionada no existe, está inactiva o no pertenece a tu empresa.');
+    END IF;
+
+    IF v_cuenta.moneda != 'PEN' THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Solo se permite realizar traslados en efectivo hacia cuentas corporativas en Soles (PEN).');
+    END IF;
+
+    -- 6. Resolver Concepto y Tipo de Transacción
+    v_id_concepto_final := COALESCE(p_id_concepto, 8);
+    v_id_tipo_tran_final := COALESCE(p_id_tipo_transaccion, 46);
+
+    -- 7. Construir descripciones y observaciones
+    v_desc_caja := CASE 
+        WHEN p_observaciones IS NOT NULL AND TRIM(p_observaciones) != '' 
+        THEN TRIM(p_observaciones) || ' [TRASLADO A CUENTA ASOCIADO: ' || COALESCE(v_cuenta.banco_abreviatura, v_cuenta.banco_nombre) || ' - Cta: ' || v_cuenta.numero_cuenta || CASE WHEN p_nro_operacion IS NOT NULL AND TRIM(p_nro_operacion) != '' THEN ' - Op: ' || TRIM(p_nro_operacion) ELSE '' END || ']'
+        ELSE 'TRASLADO A CUENTA ASOCIADO: ' || COALESCE(v_cuenta.banco_abreviatura, v_cuenta.banco_nombre) || ' - Cta: ' || v_cuenta.numero_cuenta || CASE WHEN p_nro_operacion IS NOT NULL AND TRIM(p_nro_operacion) != '' THEN ' - Op: ' || TRIM(p_nro_operacion) ELSE '' END
+    END;
+
+    v_desc_cuenta := SUBSTRING(
+        CASE 
+            WHEN p_observaciones IS NOT NULL AND TRIM(p_observaciones) != '' 
+            THEN TRIM(p_observaciones) || ' [ABONO A CUENTA DESDE CAJA ' || v_nombre_sucursal_origen || ' (Por: ' || v_nombre_empleado || ')' || CASE WHEN p_nro_operacion IS NOT NULL AND TRIM(p_nro_operacion) != '' THEN ' - Op: ' || TRIM(p_nro_operacion) ELSE '' END || ']'
+            ELSE 'ABONO A CUENTA DESDE CAJA: ' || v_nombre_sucursal_origen || ' (Por: ' || v_nombre_empleado || ')' || CASE WHEN p_nro_operacion IS NOT NULL AND TRIM(p_nro_operacion) != '' THEN ' - Op: ' || TRIM(p_nro_operacion) ELSE '' END
+        END
+        FROM 1 FOR 100
+    );
+
+    -- 8. Registrar ingreso en transacciones_cuenta_empresa
+    INSERT INTO transacciones_cuenta_empresa (
+        id_cuenta_empresa,
+        id_tipo_transaccion,
+        fecha_tran,
+        nro_cuenta,
+        nro_cuenta_dest,
+        nro_operacion,
+        naturaleza,
+        monto_ing,
+        monto_sal,
+        observacion,
+        created_by,
+        id_empresa,
+        estado
+    ) VALUES (
+        p_id_cuenta_destino,
+        v_id_tipo_tran_final,
+        now(),
+        v_cuenta.numero_cuenta,
+        NULL,
+        NULLIF(TRIM(p_nro_operacion), ''),
+        'INGRESO',
+        p_monto,
+        0.00,
+        v_desc_cuenta,
+        v_empleado,
+        v_empresa,
+        'ACTIVO'
+    ) RETURNING id_transaccion_cuenta INTO v_id_transaccion_cuenta;
+
+    -- 9. Actualizar saldo en cuentas_empresa
+    UPDATE cuentas_empresa
+    SET saldo_actual = saldo_actual + p_monto,
+        updated_by = v_empleado,
+        updated_at = now()
+    WHERE id_cuenta_empresa = p_id_cuenta_destino;
+
+    -- 10. Registrar egreso en movimientos_caja (responsable = 'Sistema')
+    INSERT INTO movimientos_caja (
+        id_caja,
+        id_concepto,
+        id_tipo_transaccion,
+        id_transaccion_cuenta,
+        medio,
+        monto_salida,
+        descripcion,
+        responsable,
+        estado,
+        created_by
+    ) VALUES (
+        v_id_caja_origen,
+        v_id_concepto_final,
+        v_id_tipo_tran_final,
+        v_id_transaccion_cuenta,
+        'EFECTIVO',
+        p_monto,
+        v_desc_caja,
+        'Sistema',
+        'ACTIVO',
+        v_empleado
+    ) RETURNING id_movimiento_caja INTO v_id_mov_egreso;
+
+    RETURN json_build_object(
+        'exito', true,
+        'mensaje', 'Traslado a cuenta de asociado realizado correctamente (' || COALESCE(v_cuenta.banco_abreviatura, v_cuenta.banco_nombre) || ' - Cta: ' || v_cuenta.numero_cuenta || ').',
+        'id_movimiento_caja', v_id_mov_egreso,
+        'id_transaccion_cuenta', v_id_transaccion_cuenta,
+        'banco_destino', COALESCE(v_cuenta.banco_abreviatura, v_cuenta.banco_nombre),
+        'numero_cuenta', v_cuenta.numero_cuenta,
+        'nro_operacion', p_nro_operacion,
+        'monto', p_monto,
+        'nuevo_saldo_cuenta', (v_cuenta.saldo_actual + p_monto)
+    );
+EXCEPTION WHEN OTHERS THEN
+    RETURN json_build_object('exito', false, 'mensaje', SQLERRM);
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION sp_registrar_traslado_cuenta_empresa(UUID, BIGINT, NUMERIC, VARCHAR, TEXT, BIGINT, BIGINT) TO anon, authenticated;
+
+-- ============================================================================
 -- sp_registrar_voucher_caja (Sustento / Miniatura de Cierre de Caja)
 -- ============================================================================
 DROP FUNCTION IF EXISTS sp_registrar_voucher_caja(UUID, BIGINT, VARCHAR);
@@ -1796,7 +2297,8 @@ CREATE OR REPLACE FUNCTION sp_registrar_voucher_caja(
 DECLARE
     v_empleado BIGINT;
     v_empresa BIGINT;
-    v_caja RECORD;
+    v_rol rol_empleado;
+    v_caja cajas%ROWTYPE;
 BEGIN
     SELECT f.id_empleado, f.id_empresa INTO v_empleado, v_empresa
     FROM fn_validar_token(p_token) f;
@@ -1929,7 +2431,6 @@ BEGIN
                     FROM remesas r
                     WHERE r.id_empresa = c_dia.id_empresa
                       AND r.id_sucursal_origen = c_dia.id_sucursal
-                      AND r.creado_por = c_dia.id_empleado
                       AND r.fecha_creacion::date = c_dia.fecha_apertura::date
                       AND r.estado != 'ANULADA'
                 ), 0.00) -

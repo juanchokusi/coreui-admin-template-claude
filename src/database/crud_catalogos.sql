@@ -302,14 +302,17 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 -- ============================================================================
 -- ============================================================================
 -- sp_listar_conceptos
--- Lista los conceptos de caja (activos e inactivos) saltando RLS
+-- Lista los conceptos de caja para el panel de administración
 -- ============================================================================
+DROP FUNCTION IF EXISTS sp_listar_conceptos(UUID);
+
 CREATE OR REPLACE FUNCTION sp_listar_conceptos(p_token UUID)
 RETURNS TABLE (
     id_concepto bigint,
     nombre VARCHAR,
     naturaleza VARCHAR,
-    activo BOOLEAN
+    activo BOOLEAN,
+    visible BOOLEAN
 ) AS $$
 DECLARE
     v_empleado bigint;
@@ -322,9 +325,9 @@ BEGIN
         c.id_concepto, 
         c.nombre, 
         c.naturaleza::VARCHAR, 
-        c.activo
+        c.activo,
+        c.visible
     FROM conceptos c
-    WHERE c.activo = true
     ORDER BY c.naturaleza, c.nombre ASC;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
@@ -336,12 +339,16 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 -- sp_guardar_concepto
 -- Crea o actualiza un concepto de caja
 -- ============================================================================
+DROP FUNCTION IF EXISTS sp_guardar_concepto(UUID, bigint, VARCHAR, VARCHAR, BOOLEAN);
+DROP FUNCTION IF EXISTS sp_guardar_concepto(UUID, bigint, VARCHAR, VARCHAR, BOOLEAN, BOOLEAN);
+
 CREATE OR REPLACE FUNCTION sp_guardar_concepto(
     p_token UUID,
     p_id_concepto bigint,
     p_nombre VARCHAR,
     p_naturaleza VARCHAR,
-    p_activo BOOLEAN
+    p_activo BOOLEAN,
+    p_visible BOOLEAN DEFAULT true
 )
 RETURNS JSON AS $$
 DECLARE
@@ -354,11 +361,12 @@ BEGIN
     IF p_id_concepto IS NULL THEN
         -- Es un registro nuevo
         INSERT INTO conceptos (
-            nombre, naturaleza, activo
+            nombre, naturaleza, activo, visible
         ) VALUES (
             p_nombre, 
             p_naturaleza::naturaleza_movimiento, 
-            p_activo
+            COALESCE(p_activo, true),
+            COALESCE(p_visible, true)
         )
         RETURNING id_concepto INTO v_id_nuevo;
         
@@ -368,11 +376,50 @@ BEGIN
         UPDATE conceptos
         SET nombre = p_nombre,
             naturaleza = p_naturaleza::naturaleza_movimiento,
-            activo = p_activo,
+            activo = COALESCE(p_activo, activo),
+            visible = COALESCE(p_visible, visible),
             updated_at = now()
         WHERE id_concepto = p_id_concepto;
         
         RETURN json_build_object('exito', true, 'mensaje', 'Concepto actualizado correctamente', 'id_concepto', p_id_concepto);
     END IF;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- sp_cambiar_visibilidad_concepto
+-- Alterna de forma directa el estado de visibilidad en ventanilla de un concepto
+-- ============================================================================
+DROP FUNCTION IF EXISTS sp_cambiar_visibilidad_concepto(UUID, bigint, BOOLEAN);
+
+CREATE OR REPLACE FUNCTION sp_cambiar_visibilidad_concepto(
+    p_token UUID,
+    p_id_concepto bigint,
+    p_visible BOOLEAN
+)
+RETURNS JSON AS $$
+DECLARE
+    v_empleado bigint;
+    v_existe boolean;
+BEGIN
+    -- Validar sesión
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+
+    SELECT EXISTS(SELECT 1 FROM conceptos WHERE id_concepto = p_id_concepto) INTO v_existe;
+    IF NOT v_existe THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'El concepto especificado no existe.');
+    END IF;
+
+    UPDATE conceptos
+    SET visible = p_visible,
+        updated_at = now()
+    WHERE id_concepto = p_id_concepto;
+
+    RETURN json_build_object(
+        'exito', true, 
+        'mensaje', CASE WHEN p_visible THEN 'Concepto visible en ventanilla' ELSE 'Concepto ocultado en ventanilla' END,
+        'id_concepto', p_id_concepto,
+        'visible', p_visible
+    );
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;

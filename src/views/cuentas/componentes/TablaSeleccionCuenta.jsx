@@ -12,7 +12,8 @@ import {
   CSpinner,
 } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
-import { cilSearch, cilBank } from '@coreui/icons'
+import { cilSearch } from '@coreui/icons'
+import LogoEntidad from '../../../components/common/LogoEntidad'
 
 const TablaSeleccionCuenta = ({ cuentas, cuentaSeleccionada, onSelectCuenta, loading }) => {
   const [busqueda, setBusqueda] = useState('')
@@ -44,7 +45,7 @@ const TablaSeleccionCuenta = ({ cuentas, cuentaSeleccionada, onSelectCuenta, loa
     <div className="tabla-seleccion-cuenta">
       <div className="mb-2">
         <div className="input-group input-group-sm">
-          <span className="input-group-text bg-light">
+          <span className="input-group-text bg-body-secondary">
             <CIcon icon={cilSearch} size="sm" />
           </span>
           <CFormInput
@@ -58,7 +59,7 @@ const TablaSeleccionCuenta = ({ cuentas, cuentaSeleccionada, onSelectCuenta, loa
 
       <div className="table-responsive border rounded" style={{ maxHeight: '250px', overflowY: 'auto' }}>
         <CTable hover small className="mb-0 align-middle">
-          <CTableHead color="light" className="sticky-top">
+          <CTableHead className="sticky-top">
             <CTableRow style={{ fontSize: '0.8rem' }}>
               <CTableHeaderCell>Banco / Cuenta</CTableHeaderCell>
               <CTableHeaderCell>Empleado Asignado</CTableHeaderCell>
@@ -89,14 +90,20 @@ const TablaSeleccionCuenta = ({ cuentas, cuentaSeleccionada, onSelectCuenta, loa
                   <CTableRow
                     key={cuenta.id_cuenta_empresa}
                     active={isSelected}
+                    onClick={() => onSelectCuenta(cuenta)}
                     onDoubleClick={() => onSelectCuenta(cuenta)}
                     style={{ cursor: 'pointer' }}
-                    className={`user-select-none ${isSelected ? 'table-primary' : ''}`}
-                    title="Doble clic para seleccionar esta cuenta"
+                    className={`user-select-none ${isSelected ? 'table-primary border-primary' : ''}`}
+                    title="Haga clic o doble clic para seleccionar esta cuenta"
                   >
                     <CTableDataCell>
                       <div className="d-flex align-items-center">
-                        <CIcon icon={cilBank} className="me-2 text-primary" />
+                        <LogoEntidad
+                          tipo="banco"
+                          nombre={cuenta.banco_abreviatura || cuenta.banco_nombre || ''}
+                          size={24}
+                          className="me-2 flex-shrink-0"
+                        />
                         <div>
                           <strong>{cuenta.banco_abreviatura || cuenta.banco_nombre}</strong>
                           <div className="text-muted small font-monospace">
@@ -131,7 +138,7 @@ const TablaSeleccionCuenta = ({ cuentas, cuentaSeleccionada, onSelectCuenta, loa
       </div>
       <div className="d-flex justify-content-between align-items-center mt-1 px-1">
         <small className="text-muted fst-italic">
-          * Haga doble clic en una fila para cargar la cuenta en el formulario.
+          * Haga clic en una fila para cargar la cuenta en el formulario.
         </small>
         <small className="text-muted">
           Total: {cuentasFiltradas.length} cuenta(s)

@@ -46,7 +46,12 @@ import {
 } from '@coreui/icons'
 
 import { AppBreadcrumb } from './index'
-import { AppHeaderDropdown, MessagesDropdown, AttendanceQuickButton } from './header/index'
+import {
+  AppHeaderDropdown,
+  MessagesDropdown,
+  AttendanceQuickButton,
+  BirthdayAlertDropdown,
+} from './header/index'
 
 import { useSession } from '../hooks/useSession'
 import ModalSeleccionSucursal from '../views/remesas/componentes/ModalSeleccionSucursal'
@@ -129,11 +134,7 @@ const AppHeader = () => {
         </CHeaderNav>
         <CHeaderNav className="ms-auto align-items-center">
           <AttendanceQuickButton />
-          <CNavItem>
-            <CNavLink href="#">
-              <CIcon icon={cilBell} size="lg" />
-            </CNavLink>
-          </CNavItem>
+          <BirthdayAlertDropdown />
           <CNavItem>
             <CNavLink href="#">
               <CIcon icon={cilList} size="lg" />

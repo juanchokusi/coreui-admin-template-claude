@@ -37,6 +37,7 @@ export const guardarConcepto = async (token, conceptoData) => {
       p_nombre: conceptoData.nombre,
       p_naturaleza: conceptoData.naturaleza,
       p_activo: conceptoData.activo,
+      p_visible: conceptoData.visible !== undefined ? conceptoData.visible : true,
     })
 
     if (error) {
@@ -47,6 +48,33 @@ export const guardarConcepto = async (token, conceptoData) => {
     return data
   } catch (error) {
     console.error('Excepción en guardarConcepto:', error)
+    throw error
+  }
+}
+
+/**
+ * Llama a sp_cambiar_visibilidad_concepto para alternar visibilidad en ventanilla.
+ * @param {string} token - Token de sesión
+ * @param {number} idConcepto - ID del concepto
+ * @param {boolean} visible - Nuevo estado visible
+ * @returns {Promise<Object>} Respuesta del SP
+ */
+export const cambiarVisibilidadConcepto = async (token, idConcepto, visible) => {
+  try {
+    const { data, error } = await supabase.rpc('sp_cambiar_visibilidad_concepto', {
+      p_token: token,
+      p_id_concepto: idConcepto,
+      p_visible: visible,
+    })
+
+    if (error) {
+      console.error('Error en cambiarVisibilidadConcepto:', error)
+      throw error
+    }
+
+    return data
+  } catch (error) {
+    console.error('Excepción en cambiarVisibilidadConcepto:', error)
     throw error
   }
 }

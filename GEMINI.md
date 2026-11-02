@@ -76,6 +76,8 @@ El panel implementa un diseño adaptativo basado en la estructura de Sidebar (na
 - No reescribas ni reorganices código que no sea necesario modificar.
 - Hazme preguntas sobre reglas de negocio, permisos, validaciones y flujos que no estén definidos.
 - Formula preguntas de una en una cuando la respuesta pueda cambiar el diseño o funcionamiento del sistema.
+- No utilices diálogos nativos del navegador (window.confirm, confirm, window.alert, alert, prompt, etc) reemplazalos por componentes interactivos nativos de CoreUI (<CModal>, <CAlert>, <CButton>).
+- Utiza de preferencia los componentes que estan en src/componentes/common: CardGemerico, DataTableGenerico, FilaExpandibleGenerica, SelectGenerico.
 
 ## 2. Documentación funcional
 
@@ -98,9 +100,13 @@ El panel implementa un diseño adaptativo basado en la estructura de Sidebar (na
 ## 4. Durante la implementación
 
 - Respeta la arquitectura y las convenciones existentes.
-- Implementa únicamente lo aprobado.
+- Implementa únicamente lo aprobado y realiza los cambios que consideres necesarios.
 - Actualiza la documentación cuando se confirme un cambio funcional.
 - No marques una funcionalidad como terminada sin comprobarla.
+- de preferencia usa componentes propios de src/components/common, especialmente DataTableGenerico, SelectGenerico y FilaExpandibleGenerica, CardGenerico, GrupoBotonesAccion.
+- Cuando implementes inputs, valida los datos usando las funciones de src/utils/validaciones.
+- para los mensajes de alerta, error, warning, etc usa los componentes de coreui.
+- no uses mensajes nativos del navegador (window.alert, window.confirm, window.prompt, etc) reemplazalos por componentes interactivos nativos de CoreUI (<CModal>, <CAlert>, <CButton>)
 
 ## 5. Al finalizar cada tarea
 

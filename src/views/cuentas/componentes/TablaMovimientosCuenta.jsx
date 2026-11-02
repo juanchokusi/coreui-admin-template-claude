@@ -1,19 +1,11 @@
-import React from 'react'
+import React, { useMemo } from 'react'
 import PropTypes from 'prop-types'
-import {
-  CTable,
-  CTableHead,
-  CTableRow,
-  CTableHeaderCell,
-  CTableBody,
-  CTableDataCell,
-  CBadge,
-  CButton,
-  CSpinner,
-  CTooltip,
-} from '@coreui/react'
+import { CBadge, CButton, CTooltip, CRow, CCol } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
 import { cilPrint, cilBan, cilReload, cilBank } from '@coreui/icons'
+import DataTableGenerico from '../../../components/common/DataTableGenerico'
+import CardGenerico from '../../../components/common/CardGenerico'
+import FilaExpandibleGenerica from '../../../components/common/FilaExpandibleGenerica'
 
 const TablaMovimientosCuenta = ({
   cuenta,
@@ -24,19 +16,7 @@ const TablaMovimientosCuenta = ({
   onImprimirClick,
   onRefresh,
 }) => {
-  if (!cuenta) {
-    return (
-      <div className="text-center py-5 text-muted">
-        <CIcon icon={cilBank} size="3xl" className="mb-3 text-secondary opacity-50" />
-        <h5>Ninguna cuenta seleccionada</h5>
-        <p className="mb-0">
-          Haga clic en <strong>"Seleccionar Cuenta"</strong> en la parte superior para elegir una cuenta corporativa.
-        </p>
-      </div>
-    )
-  }
-
-  const simboloMoneda = cuenta.moneda === 'USD' ? '$' : 'S/.'
+  const simboloMoneda = cuenta?.moneda === 'USD' ? '$' : 'S/.'
 
   const formatMonto = (monto) => {
     if (monto === null || monto === undefined || monto === '') return '-'
@@ -48,27 +28,291 @@ const TablaMovimientosCuenta = ({
     if (!fechaIso) return '-'
     try {
       const d = new Date(fechaIso)
-      return d.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      return d.toLocaleTimeString('es-PE', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      })
     } catch {
       return fechaIso
     }
   }
 
+  // Componente de fila expandible para ver detalles técnicos y de auditoría
+  const ExpandedComponent = ({ data }) => {
+    const esIngreso = data.naturaleza === 'INGRESO'
+    const esActivo = data.estado === 'ACTIVO'
+
+    return (
+      <FilaExpandibleGenerica>
+        <CRow className="g-3">
+          <CCol md={4} sm={12}>
+            <div className="small text-muted mb-1 fw-bold">DATOS DE LA TRANSACCIÓN</div>
+            <div className="small mb-1">
+              <strong>ID Transacción:</strong>{' '}
+              <span className="font-monospace">#{data.id_transaccion_cuenta}</span>
+            </div>
+            <div className="small mb-1">
+              <strong>Fecha y Hora:</strong>{' '}
+              {data.fecha_tran ? new Date(data.fecha_tran).toLocaleString('es-PE') : '-'}
+            </div>
+            <div className="small mb-1">
+              <strong>Operación:</strong> {data.tipo_transaccion_nombre}
+            </div>
+            <div className="small">
+              <strong>Naturaleza:</strong>{' '}
+              <CBadge color={esIngreso ? 'success' : 'danger'}>
+                {data.naturaleza} ({esIngreso ? '+' : '-'})
+              </CBadge>
+            </div>
+          </CCol>
+
+          <CCol md={4} sm={12}>
+            <div className="small text-muted mb-1 fw-bold">DETALLE DE MONTOS Y CUENTAS</div>
+            <div className="small mb-1">
+              <strong>Cuenta Origen:</strong>{' '}
+              <span className="font-monospace">
+                {data.nro_cuenta || cuenta?.numero_cuenta || '-'}
+              </span>
+            </div>
+            {data.nro_cuenta_dest && (
+              <div className="small mb-1">
+                <strong>Cuenta Destino:</strong>{' '}
+                <span className="font-monospace">{data.nro_cuenta_dest}</span>
+              </div>
+            )}
+            <div className="small mb-1">
+              <strong>Nro. Voucher / Op:</strong>{' '}
+              {data.nro_operacion ? (
+                <span className="badge bg-body-secondary text-body border font-monospace">
+                  {data.nro_operacion}
+                </span>
+              ) : (
+                <span className="text-muted">No especificado</span>
+              )}
+            </div>
+            <div className="small">
+              <strong>Importe:</strong>{' '}
+              <span
+                className={`fw-bold font-monospace ${esIngreso ? 'text-success' : 'text-danger'}`}
+              >
+                {simboloMoneda}{' '}
+                {Number((esIngreso ? data.monto_ing : data.monto_sal) || 0).toFixed(2)}
+              </span>
+            </div>
+          </CCol>
+
+          <CCol md={4} sm={12}>
+            <div className="small text-muted mb-1 fw-bold">AUDITORÍA Y OBSERVACIONES</div>
+            <div className="small mb-1">
+              <strong>Registrado por:</strong> {data.empleado_nombre || 'No registrado'}
+            </div>
+            <div className="small mb-1">
+              <strong>Estado actual:</strong>{' '}
+              <CBadge color={esActivo ? 'success' : 'secondary'}>{data.estado}</CBadge>
+            </div>
+            <div className="small mt-2">
+              <strong>Observación:</strong>
+              <div className="p-2 mt-1 rounded bg-body-secondary border text-break">
+                {data.observacion || <em className="text-muted">Sin observaciones adicionales.</em>}
+              </div>
+            </div>
+          </CCol>
+        </CRow>
+      </FilaExpandibleGenerica>
+    )
+  }
+
+  // Definición de columnas para DataTableGenerico
+  const columns = useMemo(() => {
+    return [
+      {
+        name: '# ID',
+        selector: (row) => row.id_transaccion_cuenta,
+        width: '80px',
+        sortable: true,
+        cell: (row) => (
+          <span className="text-muted font-monospace small">#{row.id_transaccion_cuenta}</span>
+        ),
+      },
+      {
+        name: 'Hora',
+        selector: (row) => row.fecha_tran,
+        width: '95px',
+        sortable: true,
+        cell: (row) => <span className="font-monospace small">{formatHora(row.fecha_tran)}</span>,
+      },
+      {
+        name: 'Tipo Operación',
+        selector: (row) => row.tipo_transaccion_nombre,
+        sortable: true,
+        cell: (row) => {
+          const esActivo = row.estado === 'ACTIVO'
+          return (
+            <strong className={!esActivo ? 'text-decoration-line-through text-muted' : 'text-body'}>
+              {row.tipo_transaccion_nombre}
+            </strong>
+          )
+        },
+      },
+      {
+        name: 'Naturaleza',
+        selector: (row) => row.naturaleza,
+        width: '105px',
+        center: true,
+        sortable: true,
+        cell: (row) => (
+          <CBadge color={row.naturaleza === 'INGRESO' ? 'success' : 'danger'}>
+            {row.naturaleza}
+          </CBadge>
+        ),
+      },
+      {
+        name: 'Voucher',
+        selector: (row) => row.nro_operacion || '',
+        width: '120px',
+        sortable: true,
+        cell: (row) =>
+          row.nro_operacion ? (
+            <span className="badge bg-body-secondary text-body border font-monospace">
+              {row.nro_operacion}
+            </span>
+          ) : (
+            <span className="text-muted small">---</span>
+          ),
+      },
+      {
+        name: 'Ingreso (+)',
+        selector: (row) => Number(row.monto_ing || 0),
+        right: true,
+        width: '125px',
+        sortable: true,
+        cell: (row) => {
+          const ing = Number(row.monto_ing || 0)
+          return ing > 0 ? (
+            <strong className="text-success font-monospace">+{formatMonto(ing)}</strong>
+          ) : (
+            <span className="text-muted font-monospace">-</span>
+          )
+        },
+      },
+      {
+        name: 'Egreso (-)',
+        selector: (row) => Number(row.monto_sal || 0),
+        right: true,
+        width: '125px',
+        sortable: true,
+        cell: (row) => {
+          const sal = Number(row.monto_sal || 0)
+          return sal > 0 ? (
+            <strong className="text-danger font-monospace">-{formatMonto(sal)}</strong>
+          ) : (
+            <span className="text-muted font-monospace">-</span>
+          )
+        },
+      },
+      {
+        name: 'Observación',
+        selector: (row) => row.observacion || '',
+        cell: (row) => (
+          <span
+            className="text-truncate d-inline-block"
+            style={{ maxWidth: '200px' }}
+            title={row.observacion}
+          >
+            {row.observacion || <span className="text-muted small">---</span>}
+          </span>
+        ),
+      },
+      {
+        name: 'Registrado por',
+        selector: (row) => row.empleado_nombre || '',
+        width: '140px',
+        cell: (row) => (
+          <span className="small text-truncate" title={row.empleado_nombre}>
+            {row.empleado_nombre || 'N/A'}
+          </span>
+        ),
+      },
+      {
+        name: 'Estado',
+        selector: (row) => row.estado,
+        center: true,
+        width: '95px',
+        sortable: true,
+        cell: (row) => (
+          <CBadge color={row.estado === 'ACTIVO' ? 'success' : 'secondary'}>{row.estado}</CBadge>
+        ),
+      },
+      {
+        name: 'Acciones',
+        center: true,
+        width: '100px',
+        ignoreRowClick: true,
+        cell: (row) => {
+          const esActivo = row.estado === 'ACTIVO'
+          return (
+            <div className="btn-group btn-group-sm">
+              <CTooltip content="Imprimir constancia térmica">
+                <CButton
+                  color="light"
+                  size="sm"
+                  className="border text-primary"
+                  onClick={() => onImprimirClick(row)}
+                >
+                  <CIcon icon={cilPrint} size="sm" />
+                </CButton>
+              </CTooltip>
+
+              {puedeVerHistorial && esActivo && (
+                <CTooltip content="Anular movimiento (Revierte saldo)">
+                  <CButton
+                    color="light"
+                    size="sm"
+                    className="border text-danger"
+                    onClick={() => onAnularClick(row)}
+                  >
+                    <CIcon icon={cilBan} size="sm" />
+                  </CButton>
+                </CTooltip>
+              )}
+            </div>
+          )
+        },
+      },
+    ]
+  }, [simboloMoneda, puedeVerHistorial, onImprimirClick, onAnularClick])
+
+  if (!cuenta) {
+    return (
+      <CardGenerico className="text-center py-5 border-dashed">
+        <CIcon icon={cilBank} size="3xl" className="mb-3 text-secondary opacity-50" />
+        <h5 className="text-body fw-bold">Ninguna cuenta seleccionada</h5>
+        <p className="mb-0 text-muted">
+          Haga clic en <strong>"Seleccionar Cuenta"</strong> en la parte superior para elegir una
+          cuenta de Asociado.
+        </p>
+      </CardGenerico>
+    )
+  }
+
   return (
     <div className="tabla-movimientos-cuenta">
       {/* Barra de Herramientas de la Tabla */}
-      <div className="d-flex justify-content-between align-items-center mb-2">
+      <div className="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
         <div className="small text-muted">
-          Mostrando <strong>{movimientos.length}</strong> movimiento(s)
+          Mostrando <strong>{movimientos.length}</strong> movimiento(s) de la cuenta{' '}
+          <strong>{cuenta.numero_cuenta}</strong>
         </div>
         <div>
           <CButton
-            color="light"
+            color="secondary"
+            variant="outline"
             size="sm"
             onClick={onRefresh}
             disabled={loading}
             title="Refrescar movimientos"
-            className="border"
+            className="d-inline-flex align-items-center"
           >
             <CIcon icon={cilReload} spin={loading} className="me-1" />
             Actualizar
@@ -76,137 +320,18 @@ const TablaMovimientosCuenta = ({
         </div>
       </div>
 
-      <div className="table-responsive border rounded bg-white shadow-sm">
-        <CTable hover align="middle" className="mb-0" style={{ fontSize: '0.86rem' }}>
-          <CTableHead color="light">
-            <CTableRow>
-              <CTableHeaderCell style={{ width: '60px' }}>#</CTableHeaderCell>
-              <CTableHeaderCell style={{ width: '90px' }}>Hora</CTableHeaderCell>
-              <CTableHeaderCell>Tipo Operación</CTableHeaderCell>
-              <CTableHeaderCell style={{ width: '100px' }}>Naturaleza</CTableHeaderCell>
-              <CTableHeaderCell style={{ width: '130px' }}>Voucher</CTableHeaderCell>
-              <CTableHeaderCell className="text-end" style={{ width: '120px' }}>Ingreso (+)</CTableHeaderCell>
-              <CTableHeaderCell className="text-end" style={{ width: '120px' }}>Egreso (-)</CTableHeaderCell>
-              <CTableHeaderCell>Observación</CTableHeaderCell>
-              <CTableHeaderCell>Registrado por</CTableHeaderCell>
-              <CTableHeaderCell style={{ width: '90px' }} className="text-center">Estado</CTableHeaderCell>
-              <CTableHeaderCell style={{ width: '100px' }} className="text-center">Acciones</CTableHeaderCell>
-            </CTableRow>
-          </CTableHead>
-          <CTableBody>
-            {loading ? (
-              <CTableRow>
-                <CTableDataCell colSpan={11} className="text-center py-5">
-                  <CSpinner size="sm" color="primary" className="me-2" />
-                  Cargando movimientos de la cuenta...
-                </CTableDataCell>
-              </CTableRow>
-            ) : movimientos.length === 0 ? (
-              <CTableRow>
-                <CTableDataCell colSpan={11} className="text-center py-5 text-muted">
-                  <div className="fst-italic">
-                    No se registraron movimientos en esta cuenta para la fecha seleccionada.
-                  </div>
-                </CTableDataCell>
-              </CTableRow>
-            ) : (
-              movimientos.map((mov, index) => {
-                const esIngreso = mov.naturaleza === 'INGRESO'
-                const esActivo = mov.estado === 'ACTIVO'
-
-                return (
-                  <CTableRow
-                    key={mov.id_transaccion_cuenta || index}
-                    className={!esActivo ? 'table-light text-muted' : ''}
-                  >
-                    <CTableDataCell className="text-muted font-monospace">
-                      {mov.id_transaccion_cuenta}
-                    </CTableDataCell>
-                    <CTableDataCell className="font-monospace">
-                      {formatHora(mov.fecha_tran)}
-                    </CTableDataCell>
-                    <CTableDataCell>
-                      <strong className={!esActivo ? 'text-decoration-line-through text-muted' : ''}>
-                        {mov.tipo_transaccion_nombre}
-                      </strong>
-                    </CTableDataCell>
-                    <CTableDataCell>
-                      <CBadge color={esIngreso ? 'success' : 'danger'}>
-                        {mov.naturaleza}
-                      </CBadge>
-                    </CTableDataCell>
-                    <CTableDataCell>
-                      {mov.nro_operacion ? (
-                        <span className="badge bg-light text-dark border font-monospace">
-                          {mov.nro_operacion}
-                        </span>
-                      ) : (
-                        <span className="text-muted small">---</span>
-                      )}
-                    </CTableDataCell>
-                    <CTableDataCell className="text-end">
-                      {esIngreso ? (
-                        <strong className="text-success">
-                          {formatMonto(mov.monto_ing)}
-                        </strong>
-                      ) : (
-                        <span className="text-muted">-</span>
-                      )}
-                    </CTableDataCell>
-                    <CTableDataCell className="text-end">
-                      {!esIngreso ? (
-                        <strong className="text-danger">
-                          {formatMonto(mov.monto_sal)}
-                        </strong>
-                      ) : (
-                        <span className="text-muted">-</span>
-                      )}
-                    </CTableDataCell>
-                    <CTableDataCell className="text-truncate" style={{ maxWidth: '200px' }} title={mov.observacion}>
-                      {mov.observacion || <span className="text-muted small">---</span>}
-                    </CTableDataCell>
-                    <CTableDataCell className="small">
-                      {mov.empleado_nombre || 'N/A'}
-                    </CTableDataCell>
-                    <CTableDataCell className="text-center">
-                      <CBadge color={esActivo ? 'success' : 'secondary'}>
-                        {mov.estado}
-                      </CBadge>
-                    </CTableDataCell>
-                    <CTableDataCell className="text-center">
-                      <div className="btn-group btn-group-sm">
-                        <CTooltip content="Imprimir constancia térmica">
-                          <CButton
-                            color="light"
-                            size="sm"
-                            className="border text-primary"
-                            onClick={() => onImprimirClick(mov)}
-                          >
-                            <CIcon icon={cilPrint} size="sm" />
-                          </CButton>
-                        </CTooltip>
-
-                        {puedeVerHistorial && esActivo && (
-                          <CTooltip content="Anular movimiento (Revierte saldo)">
-                            <CButton
-                              color="light"
-                              size="sm"
-                              className="border text-danger"
-                              onClick={() => onAnularClick(mov)}
-                            >
-                              <CIcon icon={cilBan} size="sm" />
-                            </CButton>
-                          </CTooltip>
-                        )}
-                      </div>
-                    </CTableDataCell>
-                  </CTableRow>
-                )
-              })
-            )}
-          </CTableBody>
-        </CTable>
-      </div>
+      <DataTableGenerico
+        columns={columns}
+        data={movimientos}
+        cargando={loading}
+        buscador={true}
+        exportar={true}
+        nombreExportacion={`movimientos_cuenta_${cuenta.numero_cuenta || 'empresa'}`}
+        paginationPerPage={15}
+        expandableRows
+        expandableRowsComponent={ExpandedComponent}
+        noDataText="No se registraron movimientos en esta cuenta para la fecha seleccionada."
+      />
     </div>
   )
 }

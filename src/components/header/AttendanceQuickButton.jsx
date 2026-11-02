@@ -12,12 +12,15 @@ import {
   CModalTitle,
   CModalBody,
   CModalFooter,
+  CAlert,
 } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
 import { cilCheckCircle, cilWarning, cilReload, cilHistory } from '@coreui/icons'
 import { useNavigate } from 'react-router-dom'
 import { useSession } from '../../hooks/useSession'
 import { asistenciaService } from '../../services/asistenciaService'
+import { authService } from '../../services/authService'
+import ModalSeleccionSucursal from '../../views/remesas/componentes/ModalSeleccionSucursal'
 
 /**
  * AttendanceQuickButton Component (MOD-17 / RN-RH-02)
@@ -29,21 +32,35 @@ import { asistenciaService } from '../../services/asistenciaService'
  * - 'EN_REFRIGERIO' -> Menú "En Refrigerio" (Terminar Refrigerio)
  * - 'JORNADA_FINALIZADA' -> Badge "Jornada Finalizada"
  *
- * Valida RN-RH-06 con alerta modal si intenta salir manteniendo caja abierta.
+ * Exclusión: Los usuarios con rol 'ADMIN' no registran asistencia operativa.
+ * Si un colaborador no tiene sucursal asignada en sesión, se solicita mediante modal antes de marcar.
  */
 const AttendanceQuickButton = () => {
-  const { token } = useSession()
+  const { token, rol, id_sucursal, setSucursalSession } = useSession()
   const navigate = useNavigate()
 
   const [estadoData, setEstadoData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [actionLoading, setActionLoading] = useState(false)
   const [modalSalidaCaja, setModalSalidaCaja] = useState(false)
+  const [modalConfirmacion, setModalConfirmacion] = useState({
+    visible: false,
+    tipo: null,
+    titulo: '',
+    mensaje: '',
+    color: 'primary',
+  })
+  const [modalSucursalVisible, setModalSucursalVisible] = useState(false)
+  const [pendingAction, setPendingAction] = useState(null)
+  const [errorModalMsg, setErrorModalMsg] = useState(null)
   const [feedbackMsg, setFeedbackMsg] = useState(null)
 
   // Cargar estado actual de hoy
   const cargarEstado = useCallback(async () => {
-    if (!token) return
+    if (!token || rol === 'ADMIN') {
+      setLoading(false)
+      return
+    }
     try {
       const data = await asistenciaService.obtenerEstadoHoy(token)
       setEstadoData(data)
@@ -52,9 +69,14 @@ const AttendanceQuickButton = () => {
     } finally {
       setLoading(false)
     }
-  }, [token])
+  }, [token, rol])
 
   useEffect(() => {
+    if (rol === 'ADMIN') {
+      setLoading(false)
+      return
+    }
+
     cargarEstado()
 
     // Escuchar eventos globales de actualización de asistencia
@@ -68,10 +90,17 @@ const AttendanceQuickButton = () => {
       window.removeEventListener('attendance-updated', handleUpdate)
       clearInterval(interval)
     }
-  }, [cargarEstado])
+  }, [cargarEstado, rol])
 
   // Ejecutar marcación
   const ejecutarMarcacion = async (tipo, observacion = null) => {
+    // Si el usuario no tiene sucursal seleccionada, solicitarla antes de marcar
+    if (!id_sucursal || id_sucursal === '0' || id_sucursal === 0) {
+      setPendingAction({ tipo, observacion })
+      setModalSucursalVisible(true)
+      return
+    }
+
     setActionLoading(true)
     setFeedbackMsg(null)
     try {
@@ -80,9 +109,58 @@ const AttendanceQuickButton = () => {
       window.dispatchEvent(new CustomEvent('attendance-updated', { detail: { tipo, res } }))
       await cargarEstado()
     } catch (err) {
-      alert(err.message || 'Error al registrar marcación.')
+      setErrorModalMsg(err.message || 'Error al registrar marcación.')
     } finally {
       setActionLoading(false)
+    }
+  }
+
+  // Callback al seleccionar sucursal en el modal
+  const handleSucursalSelect = async (suc) => {
+    try {
+      setActionLoading(true)
+      let currentTheme = null
+      if (token) {
+        const res = await authService.seleccionarSucursal(token, suc.id_sucursal)
+        currentTheme = res?.theme_slug
+      }
+      setSucursalSession(suc.id_sucursal, suc.nombre, currentTheme)
+      if (pendingAction) {
+        const action = pendingAction
+        setPendingAction(null)
+        await asistenciaService.marcarAsistencia(action.tipo, action.observacion, token)
+        window.dispatchEvent(new CustomEvent('attendance-updated', { detail: { tipo: action.tipo } }))
+        await cargarEstado()
+      }
+    } catch (err) {
+      setErrorModalMsg(err.message || 'Error al seleccionar la sucursal.')
+    } finally {
+      setActionLoading(false)
+    }
+  }
+
+  // Solicitar confirmación con CModal (sustituye window.confirm)
+  const solicitarConfirmacion = (tipo, titulo, mensajeTexto, color = 'primary') => {
+    if (!id_sucursal || id_sucursal === '0' || id_sucursal === 0) {
+      setPendingAction({ tipo, observacion: null })
+      setModalSucursalVisible(true)
+      return
+    }
+
+    setModalConfirmacion({
+      visible: true,
+      tipo,
+      titulo,
+      mensaje: mensajeTexto,
+      color,
+    })
+  }
+
+  const handleConfirmarModal = () => {
+    const tipo = modalConfirmacion.tipo
+    setModalConfirmacion((prev) => ({ ...prev, visible: false }))
+    if (tipo) {
+      ejecutarMarcacion(tipo)
     }
   }
 
@@ -91,15 +169,23 @@ const AttendanceQuickButton = () => {
     if (estadoData?.caja_abierta) {
       setModalSalidaCaja(true)
     } else {
-      if (window.confirm('¿Está seguro de registrar su SALIDA y finalizar su jornada de hoy?')) {
-        ejecutarMarcacion('SALIDA')
-      }
+      solicitarConfirmacion(
+        'SALIDA',
+        'Confirmar Salida de Jornada',
+        '¿Está seguro de registrar su SALIDA y finalizar su jornada de hoy?',
+        'danger'
+      )
     }
   }
 
   const confirmarSalidaConCaja = () => {
     setModalSalidaCaja(false)
     ejecutarMarcacion('SALIDA', 'Salida confirmada por operador con advertencia de caja abierta')
+  }
+
+  // Los administradores no marcan asistencia operativa
+  if (rol === 'ADMIN') {
+    return null
   }
 
   if (loading) {
@@ -122,9 +208,12 @@ const AttendanceQuickButton = () => {
             className="fw-bold d-flex align-items-center shadow-sm text-dark py-1 px-3"
             disabled={actionLoading}
             onClick={() => {
-              if (window.confirm('¿Desea registrar su ENTRADA para la jornada de hoy?')) {
-                ejecutarMarcacion('ENTRADA')
-              }
+              solicitarConfirmacion(
+                'ENTRADA',
+                'Registrar Entrada',
+                '¿Desea registrar su ENTRADA para la jornada del día de hoy?',
+                'warning'
+              )
             }}
             title="Registrar marcación de Entrada"
           >
@@ -157,7 +246,14 @@ const AttendanceQuickButton = () => {
                 <CDropdownItem
                   as="button"
                   type="button"
-                  onClick={() => ejecutarMarcacion('INICIO_REFRIGERIO')}
+                  onClick={() =>
+                    solicitarConfirmacion(
+                      'INICIO_REFRIGERIO',
+                      'Iniciar Refrigerio',
+                      '¿Desea registrar el INICIO de su refrigerio?',
+                      'info'
+                    )
+                  }
                 >
                   🍽️ Iniciar Refrigerio
                 </CDropdownItem>
@@ -199,7 +295,14 @@ const AttendanceQuickButton = () => {
                 as="button"
                 type="button"
                 className="text-success fw-bold"
-                onClick={() => ejecutarMarcacion('FIN_REFRIGERIO')}
+                onClick={() =>
+                  solicitarConfirmacion(
+                    'FIN_REFRIGERIO',
+                    'Finalizar Refrigerio',
+                    '¿Desea registrar el FIN de su refrigerio y retomar labores?',
+                    'success'
+                  )
+                }
               >
                 ✅ Finalizar Refrigerio
               </CDropdownItem>
@@ -239,9 +342,9 @@ const AttendanceQuickButton = () => {
           <p className="mb-2">
             Estimado colaborador, el sistema ha detectado que <strong>mantiene una caja física en estado ABIERTA</strong> en esta sucursal.
           </p>
-          <div className="alert alert-warning py-2 mb-2 small">
+          <CAlert color="warning" className="py-2 mb-2 small">
             <strong>Regla RN-RH-06:</strong> Se recomienda realizar el arqueo y cierre diario de caja antes de retirarse para evitar descuadres u omisiones al finalizar su turno.
-          </div>
+          </CAlert>
           <p className="mb-0 text-muted small">
             ¿Desea registrar su <strong>SALIDA</strong> de todas formas?
           </p>
@@ -252,6 +355,71 @@ const AttendanceQuickButton = () => {
           </CButton>
           <CButton color="warning" className="fw-bold" onClick={confirmarSalidaConCaja}>
             Sí, Marcar Salida
+          </CButton>
+        </CModalFooter>
+      </CModal>
+
+      {/* Modal de Confirmación Estilizado CoreUI (reemplazo de window.confirm) */}
+      <CModal
+        visible={modalConfirmacion.visible}
+        onClose={() => setModalConfirmacion((prev) => ({ ...prev, visible: false }))}
+        alignment="center"
+      >
+        <CModalHeader className={`bg-${modalConfirmacion.color} text-${modalConfirmacion.color === 'warning' ? 'dark' : 'white'}`}>
+          <CModalTitle className="d-flex align-items-center fs-5">
+            <CIcon icon={modalConfirmacion.color === 'danger' ? cilWarning : cilCheckCircle} className="me-2" />
+            {modalConfirmacion.titulo}
+          </CModalTitle>
+        </CModalHeader>
+        <CModalBody className="py-4 text-center">
+          <p className="fs-6 mb-0 fw-medium">
+            {modalConfirmacion.mensaje}
+          </p>
+        </CModalBody>
+        <CModalFooter>
+          <CButton
+            color="secondary"
+            variant="ghost"
+            onClick={() => setModalConfirmacion((prev) => ({ ...prev, visible: false }))}
+            disabled={actionLoading}
+          >
+            Cancelar
+          </CButton>
+          <CButton
+            color={modalConfirmacion.color}
+            className={`fw-bold ${modalConfirmacion.color === 'warning' ? 'text-dark' : 'text-white'}`}
+            onClick={handleConfirmarModal}
+            disabled={actionLoading}
+          >
+            {actionLoading ? <CSpinner size="sm" className="me-1" /> : null}
+            Confirmar
+          </CButton>
+        </CModalFooter>
+      </CModal>
+
+      {/* Modal para selección de sucursal si el colaborador no tiene una fijada */}
+      <ModalSeleccionSucursal
+        visible={modalSucursalVisible}
+        setVisible={setModalSucursalVisible}
+        onSelect={handleSucursalSelect}
+      />
+
+      {/* Modal de Error con CAlert */}
+      <CModal visible={!!errorModalMsg} onClose={() => setErrorModalMsg(null)} size="sm" alignment="center">
+        <CModalHeader className="bg-danger text-white py-2">
+          <CModalTitle className="d-flex align-items-center fs-6">
+            <CIcon icon={cilWarning} className="me-2" />
+            Atención
+          </CModalTitle>
+        </CModalHeader>
+        <CModalBody className="py-3">
+          <CAlert color="danger" className="mb-0 small d-flex align-items-center border-0 p-2">
+            <div>{errorModalMsg}</div>
+          </CAlert>
+        </CModalBody>
+        <CModalFooter className="py-1">
+          <CButton color="secondary" size="sm" onClick={() => setErrorModalMsg(null)}>
+            Cerrar
           </CButton>
         </CModalFooter>
       </CModal>

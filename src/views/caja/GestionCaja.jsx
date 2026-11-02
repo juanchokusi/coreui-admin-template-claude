@@ -416,6 +416,37 @@ const GestionCaja = () => {
       wrap: true,
     },
     {
+      name: 'Registrado Por',
+      selector: row => row.creado_por_nombre || '',
+      sortable: true,
+      minWidth: '135px',
+      cell: row => {
+        const rol = (row.creado_por_rol || '').toUpperCase()
+        const esAdminOSupervisor = rol === 'ADMIN' || rol === 'SUPERVISOR'
+
+        return (
+          <div className="py-1">
+            {esAdminOSupervisor ? (
+              <div>
+                <CBadge color={rol === 'ADMIN' ? 'danger' : 'warning'} className="text-dark small me-1" style={{ fontSize: '0.68rem' }}>
+                  <i className="bi bi-shield-exclamation me-1"></i>
+                  {rol}
+                </CBadge>
+                <span className="small d-block text-truncate fw-semibold text-body" title={row.creado_por_nombre}>
+                  {row.creado_por_nombre || 'Admin/Sup'}
+                </span>
+              </div>
+            ) : (
+              <span className="small text-body-secondary d-block text-truncate" title={row.creado_por_nombre}>
+                <i className="bi bi-person me-1"></i>
+                {row.creado_por_nombre || 'Cajero'}
+              </span>
+            )}
+          </div>
+        )
+      },
+    },
+    {
       name: 'Monto Total',
       selector: row => Number(row.monto_total || 0),
       sortable: true,

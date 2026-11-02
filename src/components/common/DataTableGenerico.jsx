@@ -88,6 +88,7 @@ const DataTableGenerico = ({
   expandableRowsComponent,
   conditionalRowStyles = [],
   noDataText = "No se encontraron registros.",
+  pagination = true,
   paginationPerPage = 15,
   ...props
 }) => {
@@ -322,7 +323,7 @@ const DataTableGenerico = ({
       <DataTable
         columns={finalColumns}
         data={filteredData}
-        pagination
+        pagination={pagination}
         paginationPerPage={paginationPerPage}
         paginationRowsPerPageOptions={[10, 15, 30, 50, 100]}
         paginationComponentOptions={{

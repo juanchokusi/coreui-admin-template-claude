@@ -26,7 +26,13 @@ import {
 import CardGenerico from '../../../components/common/CardGenerico'
 import SelectGenerico from '../../../components/common/SelectGenerico'
 import { agenteBancarioService } from '../../../services/agenteBancarioService'
-import { isPartialNumeroOperacion, isValidNumeroOperacion } from '../../../utils/validaciones'
+import {
+  isPartialNumeroOperacion,
+  isValidNumeroOperacion,
+  formatMoneySoles,
+  formatMoneyDivisa,
+  formatATM,
+} from '../../../utils/validaciones'
 
 const FormularioMovimientoAgente = ({
   agenteSeleccionado,
@@ -53,6 +59,18 @@ const FormularioMovimientoAgente = ({
     }
   }
 
+  // Manejar cambio en monto con máscara estilo ATM (S/. 1,250.35)
+  const handleMontoChange = (e) => {
+    const rawVal = e.target.value.replace(/\D/g, '')
+    if (rawVal === '') {
+      setMonto('')
+    } else {
+      const numericValue = (parseInt(rawVal, 10) / 100).toFixed(2)
+      setMonto(numericValue)
+    }
+    if (errorMsg) setErrorMsg('')
+  }
+
   // Manejar selección del tipo de transacción
   const handleTipoChange = (opcion) => {
     if (!opcion || !opcion.value) {
@@ -69,10 +87,11 @@ const FormularioMovimientoAgente = ({
 
   const moneda = agenteSeleccionado?.moneda || 'PEN'
   const simboloMoneda = moneda === 'USD' ? '$' : 'S/.'
+  const prefixMoneda = moneda === 'USD' ? '$ ' : 'S/. '
 
   const formatMoneda = (val) => {
-    const num = Number(val) || 0
-    return `${simboloMoneda} ${num.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    if (moneda === 'USD') return formatMoneyDivisa(val, 'USD')
+    return formatMoneySoles(val)
   }
 
   if (!agenteSeleccionado) {
@@ -309,23 +328,21 @@ const FormularioMovimientoAgente = ({
           />
         </div>
 
-        {/* Monto */}
+        {/* Monto con Formato ATM */}
         <div className="mb-3">
-          <CFormLabel className="fw-semibold">Monto en {simboloMoneda} (*)</CFormLabel>
-          <div className="input-group">
-            <span className="input-group-text fw-bold bg-body-secondary">{simboloMoneda}</span>
-            <CFormInput
-              type="number"
-              step="0.01"
-              min="0.01"
-              placeholder="0.00"
-              value={monto}
-              onChange={(e) => setMonto(e.target.value)}
-              disabled={guardando}
-              required
-              className="fw-bold fs-6"
-            />
-          </div>
+          <CFormLabel className="fw-semibold">
+            Monto en {moneda === 'USD' ? 'Dólares ($)' : 'Soles (S/.)'} <span className="text-danger">*</span>
+          </CFormLabel>
+          <CFormInput
+            type="text"
+            inputMode="numeric"
+            value={formatATM(monto, prefixMoneda)}
+            onChange={handleMontoChange}
+            placeholder={`${prefixMoneda}0.00`}
+            disabled={guardando}
+            required
+            className="fs-5 fw-bold text-body text-end font-monospace"
+          />
         </div>
 
         {/* Previsualización dinámica de doble impacto */}

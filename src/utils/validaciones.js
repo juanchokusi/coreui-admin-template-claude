@@ -207,14 +207,14 @@ export const toUpperCaseText = (val) => {
 }
 
 // Formatea el valor numérico al estilo ATM (Cajero Automático) con S/. y comas
-export const formatATM = (val) => {
+export const formatATM = (val, prefix = 'S/. ') => {
   if (val === null || val === undefined || val === '') return ''
   // Extraemos solo los dígitos
   const digits = String(val).replace(/\D/g, '')
   if (digits.length === 0) return ''
   // Convertimos a número dividiendo entre 100 para obtener los dos decimales
   const amount = parseInt(digits, 10) / 100
-  return 'S/. ' + amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return prefix + amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
 // Formatea un número o monto decimal al formato estándar de Soles: S/. 1,944.57

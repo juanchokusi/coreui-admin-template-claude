@@ -10,6 +10,8 @@ import {
   CForm,
   CFormLabel,
   CFormInput,
+  CInputGroup,
+  CInputGroupText,
   CFormTextarea,
   CAlert,
   CSpinner,
@@ -17,6 +19,9 @@ import {
 } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
 import { cilLockLocked, cilCheckCircle, cilWarning, cilBank, cilCash, cilCreditCard } from '@coreui/icons'
+import CardGenerico from '../../../components/common/CardGenerico'
+import LogoEntidad from '../../../components/common/LogoEntidad'
+import { formatATM, formatMoneyDivisa } from '../../../utils/validaciones'
 import { agenteBancarioService } from '../../../services/agenteBancarioService'
 
 const ModalCerrarTurnoAgente = ({
@@ -32,6 +37,7 @@ const ModalCerrarTurnoAgente = ({
   const [procesando, setProcesando] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
 
+  const prefixMoneda = agente?.moneda === 'USD' ? '$ ' : 'S/. '
   const saldoCuentaEsperado = Number(agente?.saldo_cuenta_actual || 0)
   const saldoEfectivoEsperado = Number(agente?.saldo_efectivo_actual || 0)
 
@@ -49,13 +55,34 @@ const ModalCerrarTurnoAgente = ({
     onClose()
   }
 
-  const formatMoneda = (val) => {
-    const num = Number(val) || 0
-    return `S/. ${num.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  const handleCuentaChange = (e) => {
+    const rawVal = e.target.value.replace(/\D/g, '')
+    if (rawVal === '') {
+      setSaldoCuentaFinal('')
+    } else {
+      const numericValue = (parseInt(rawVal, 10) / 100).toFixed(2)
+      setSaldoCuentaFinal(numericValue)
+    }
+    if (errorMsg) setErrorMsg('')
   }
 
-  const cuentaFinalNum = parseFloat(saldoCuentaFinal) || 0
-  const efectivoFinalNum = parseFloat(saldoEfectivoFinal) || 0
+  const handleEfectivoChange = (e) => {
+    const rawVal = e.target.value.replace(/\D/g, '')
+    if (rawVal === '') {
+      setSaldoEfectivoFinal('')
+    } else {
+      const numericValue = (parseInt(rawVal, 10) / 100).toFixed(2)
+      setSaldoEfectivoFinal(numericValue)
+    }
+    if (errorMsg) setErrorMsg('')
+  }
+
+  const formatMoneda = (val) => {
+    return formatMoneyDivisa(val, agente?.moneda || 'PEN')
+  }
+
+  const cuentaFinalNum = parseFloat(saldoCuentaFinal || '0')
+  const efectivoFinalNum = parseFloat(saldoEfectivoFinal || '0')
 
   const difCuenta = cuentaFinalNum - saldoCuentaEsperado
   const difEfectivo = efectivoFinalNum - saldoEfectivoEsperado
@@ -104,6 +131,8 @@ const ModalCerrarTurnoAgente = ({
 
   if (!agente) return null
 
+  const simboloMoneda = agente.moneda === 'USD' ? '$' : 'S/.'
+
   return (
     <CModal visible={visible} onClose={handleClose} backdrop="static" alignment="center">
       <CModalHeader className="bg-dark text-white">
@@ -115,104 +144,116 @@ const ModalCerrarTurnoAgente = ({
 
       <CForm onSubmit={handleSubmit}>
         <CModalBody>
-          <div className="bg-light p-3 rounded border mb-3">
-            <div className="d-flex align-items-center mb-1">
-              <CIcon icon={cilBank} className="me-2 text-primary" />
-              <strong>{agente.nombre_agente}</strong>
+          {/* Card Info Agente con CardGenerico y LogoEntidad */}
+          <CardGenerico className="p-3 mb-3 border-secondary-subtle">
+            <div className="d-flex align-items-center gap-3">
+              <LogoEntidad
+                entidad="banco"
+                nombre={agente.banco_abreviatura || agente.banco_nombre}
+                src={agente.banco_logo_url}
+                size={36}
+                shape="circle"
+              />
+              <div className="flex-grow-1 overflow-hidden">
+                <div className="d-flex align-items-center justify-content-between">
+                  <h6 className="mb-0 fw-bold text-body text-truncate">{agente.nombre_agente}</h6>
+                  <CBadge color="secondary" className="ms-2">
+                    {agente.banco_abreviatura || agente.banco_nombre}
+                  </CBadge>
+                </div>
+                <div className="text-body-secondary small mt-1">
+                  Cuenta: <span className="font-monospace text-body fw-semibold">{agente.numero_cuenta}</span>
+                  {agente.sucursal_nombre && (
+                    <span className="ms-2">| Sede: <span className="text-body">{agente.sucursal_nombre}</span></span>
+                  )}
+                </div>
+                <div className="text-body-secondary small mt-1">
+                  Turno #{agente.id_turno_agente} abierto el {agente.fecha_apertura ? new Date(agente.fecha_apertura).toLocaleString('es-PE') : '---'}
+                </div>
+              </div>
             </div>
-            <div className="text-muted small">
-              Banco: <strong>{agente.banco_abreviatura || agente.banco_nombre}</strong> | Cuenta:{' '}
-              <span className="font-monospace">{agente.numero_cuenta}</span>
-            </div>
-            <div className="text-muted small mt-1">
-              Turno #{agente.id_turno_agente} abierto el {agente.fecha_apertura ? new Date(agente.fecha_apertura).toLocaleString('es-PE') : '---'}
-            </div>
-          </div>
+          </CardGenerico>
 
           <CAlert color="info" className="py-2 small">
             Ingrese el saldo final arrojado por el reporte de cierre del POS y el efectivo contado físicamente en el cajón para el arqueo.
           </CAlert>
 
           {errorMsg && (
-            <CAlert color="danger" className="py-2 small">
+            <CAlert color="danger" dismissible onClose={() => setErrorMsg('')} className="py-2 small">
               {errorMsg}
             </CAlert>
           )}
 
           {/* Arqueo de Saldo en Cuenta POS */}
-          <div className="card mb-3 p-2 bg-light border">
-            <div className="d-flex justify-content-between align-items-center mb-1">
-              <CFormLabel className="fw-semibold mb-0">
-                <CIcon icon={cilCreditCard} className="me-1 text-primary" />
-                Saldo en Cuenta POS (Reporte Cierre POS)
+          <CardGenerico className="mb-3 p-3 border-secondary-subtle">
+            <div className="d-flex justify-content-between align-items-center mb-2">
+              <CFormLabel className="fw-semibold mb-0 d-flex align-items-center">
+                <CIcon icon={cilCreditCard} className="me-2 text-primary" />
+                <span>Saldo en Cuenta POS (Reporte Cierre POS)</span>
               </CFormLabel>
-              <span className="small text-muted">
-                Esperado: <strong>{formatMoneda(saldoCuentaEsperado)}</strong>
+              <span className="small text-body-secondary">
+                Esperado: <strong className="text-body">{formatMoneda(saldoCuentaEsperado)}</strong>
               </span>
             </div>
-            <div className="input-group input-group-sm mb-1">
-              <span className="input-group-text bg-white fw-bold">S/.</span>
-              <CFormInput
-                type="number"
-                step="0.01"
-                value={saldoCuentaFinal}
-                onChange={(e) => setSaldoCuentaFinal(e.target.value)}
-                disabled={procesando}
-                required
-                className="fw-bold"
-              />
-            </div>
+            <CFormInput
+              type="text"
+              inputMode="numeric"
+              value={formatATM(saldoCuentaFinal, prefixMoneda)}
+              onChange={handleCuentaChange}
+              placeholder={`${prefixMoneda}0.00`}
+              disabled={procesando}
+              required
+              className="fs-5 fw-bold text-body text-end font-monospace mb-2"
+            />
             <div className="d-flex justify-content-between align-items-center">
-              <span className="small text-muted">Diferencia Cuenta:</span>
+              <span className="small text-body-secondary">Diferencia Cuenta:</span>
               {Math.abs(difCuenta) < 0.01 ? (
-                <CBadge color="success">Cuadrado (S/. 0.00)</CBadge>
+                <CBadge color="success">Cuadrado ({formatMoneda(0)})</CBadge>
               ) : difCuenta > 0 ? (
                 <CBadge color="primary">Sobrante: +{formatMoneda(difCuenta)}</CBadge>
               ) : (
                 <CBadge color="danger">Faltante: {formatMoneda(difCuenta)}</CBadge>
               )}
             </div>
-          </div>
+          </CardGenerico>
 
           {/* Arqueo de Saldo en Efectivo */}
-          <div className="card mb-3 p-2 bg-light border">
-            <div className="d-flex justify-content-between align-items-center mb-1">
-              <CFormLabel className="fw-semibold mb-0">
-                <CIcon icon={cilCash} className="me-1 text-success" />
-                Saldo Efectivo Físico en Cajón (Arqueo)
+          <CardGenerico className="mb-3 p-3 border-secondary-subtle">
+            <div className="d-flex justify-content-between align-items-center mb-2">
+              <CFormLabel className="fw-semibold mb-0 d-flex align-items-center">
+                <CIcon icon={cilCash} className="me-2 text-success" />
+                <span>Saldo Efectivo Físico en Cajón (Arqueo)</span>
               </CFormLabel>
-              <span className="small text-muted">
-                Esperado: <strong>{formatMoneda(saldoEfectivoEsperado)}</strong>
+              <span className="small text-body-secondary">
+                Esperado: <strong className="text-body">{formatMoneda(saldoEfectivoEsperado)}</strong>
               </span>
             </div>
-            <div className="input-group input-group-sm mb-1">
-              <span className="input-group-text bg-white fw-bold">S/.</span>
-              <CFormInput
-                type="number"
-                step="0.01"
-                value={saldoEfectivoFinal}
-                onChange={(e) => setSaldoEfectivoFinal(e.target.value)}
-                disabled={procesando}
-                required
-                className="fw-bold"
-              />
-            </div>
+            <CFormInput
+              type="text"
+              inputMode="numeric"
+              value={formatATM(saldoEfectivoFinal, prefixMoneda)}
+              onChange={handleEfectivoChange}
+              placeholder={`${prefixMoneda}0.00`}
+              disabled={procesando}
+              required
+              className="fs-5 fw-bold text-body text-end font-monospace mb-2"
+            />
             <div className="d-flex justify-content-between align-items-center">
-              <span className="small text-muted">Diferencia Efectivo:</span>
+              <span className="small text-body-secondary">Diferencia Efectivo:</span>
               {Math.abs(difEfectivo) < 0.01 ? (
-                <CBadge color="success">Cuadrado (S/. 0.00)</CBadge>
+                <CBadge color="success">Cuadrado ({formatMoneda(0)})</CBadge>
               ) : difEfectivo > 0 ? (
                 <CBadge color="primary">Sobrante: +{formatMoneda(difEfectivo)}</CBadge>
               ) : (
                 <CBadge color="danger">Faltante: {formatMoneda(difEfectivo)}</CBadge>
               )}
             </div>
-          </div>
+          </CardGenerico>
 
           {/* Observaciones de Cierre */}
           <div className="mb-2">
             <CFormLabel className="fw-semibold small">
-              Observaciones del Cierre <span className="text-muted fw-normal">(Opcional)</span>
+              Observaciones del Cierre <span className="text-body-secondary fw-normal">(Opcional)</span>
             </CFormLabel>
             <CFormTextarea
               rows={2}
@@ -221,6 +262,7 @@ const ModalCerrarTurnoAgente = ({
               onChange={(e) => setObservaciones(e.target.value)}
               disabled={procesando}
               maxLength={200}
+              className="text-body"
             />
           </div>
         </CModalBody>

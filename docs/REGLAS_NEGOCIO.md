@@ -67,6 +67,12 @@ Este documento compila las directrices, restricciones lógicas y reglas financie
   - Ajustes/Comisiones: impactan únicamente el saldo indicado en `impacto_saldo` de `tipos_transaccion`.
 - **Apertura y Cierre Integrados:** La interfaz permite aperturar el turno (ingresando saldos iniciales de cuenta y efectivo) y realizar el arqueo de cierre.
 - **Seguridad y Auditoría:** Admite saldo negativo con advertencia; las anulaciones son exclusivas de `ADMIN`/`SUPERVISOR` y revierten automáticamente ambos saldos.
+- **Aislamiento Estricto por Empresa (2026-10-31 07:58:00-05:00):** El catálogo y listado de agentes bancarios (`sp_listar_agentes_bancarios`) extrae la empresa activa del token de sesión (`fn_validar_token`) y aplica filtro mandatorio `WHERE a.id_empresa = v_empresa` y en sucursales vinculadas (`AND s.id_empresa = v_empresa`), garantizando que cada empresa visualice y opere exclusivamente sus propios agentes corresponsales.
+- **Cálculo Dinámico de Movimientos de Agente (2026-10-31 08:16:00-05:00):** La consulta de movimientos (`sp_listar_movimientos_agente`) desacopla su proyección de columnas físicas desnormalizadas en `transacciones_agente`, calculando en tiempo de ejecución las 4 métricas de doble impacto (`monto_cuenta_ing`, `monto_cuenta_sal`, `monto_efectivo_ing`, `monto_efectivo_sal`) a partir de `monto_ing`, `monto_sal`, `impacto_saldo` y el tipo de transacción, con filtro mandatorio por empresa (`WHERE ta.id_empresa = v_empresa`).
+- **Estandarización UI en Modales de Turno (2026-10-31 08:30:00-05:00):** Los modales de apertura (`ModalAperturarTurnoAgente`) y cierre (`ModalCerrarTurnoAgente`) implementan `CardGenerico` y `LogoEntidad`, erradicando clases fijas `bg-light`/`bg-white` y asegurando legibilidad adaptativa en modo oscuro tanto en tarjetas informativas como en los prefijos de moneda (`CInputGroupText`).
+- **Formateo ATM en Vivo para Saldos de Turno (2026-10-31 08:48:00-05:00):** Los inputs monetarios de saldo inicial y arqueo de agente en `ModalAperturarTurnoAgente` y `ModalCerrarTurnoAgente` aplican la máscara `formatATM` de `src/utils/validaciones.js`. La digitación formatea en tiempo real con separador de miles y 2 decimales (`S/. 1,230.00`, `S/. 45,780.25`), manteniendo el estado numérico desacoplado para envío seguro a base de datos en formato decimal puro.
+- **Estandarización de Offcanvas con DataTableGenerico y Formato en Soles (2026-10-31 09:07:00-05:00):** La tabla de selección del panel lateral (`TablaSeleccionAgente`) adopta `DataTableGenerico` sin paginación (`pagination={false}`) con buscador integrado y estilo condicional de fila activa. La totalidad de montos monetarios en Soles desplegados en la consola y offcanvas utilizan `formatMoneySoles` de `src/utils/validaciones.js` (o `formatMoneyDivisa` para cuentas en USD), eliminando formateos locales desprotegidos.
+- **Formateo ATM en Registro de Operaciones del Offcanvas (2026-10-31 09:15:00-05:00):** El input de captura *Monto en Soles* (`FormularioMovimientoAgente.jsx`) dentro del offcanvas incorpora `formatATM` de `src/utils/validaciones.js`. La digitación formatea en vivo desplazando centavos con separador de miles (`S/. 1,250.35`), asegurando consistencia con las reglas monetarias `RN-FIN-01` y `RN-FIN-02`.
 
 ---
 
@@ -380,9 +386,61 @@ Este documento compila las directrices, restricciones lógicas y reglas financie
   2. En `/dashboard`, se visualiza una tarjeta informativa con los cumpleaños del mes.
   3. En `/rh/directorio`, se expone la lista de compañeros de equipo de la empresa con sus fechas destacadas para fomentar la confraternidad organizacional.
 
+---
+
+## 9. Catálogos Financieros y Conceptos de Caja
+
+### RN-CON-01: Clasificación por Naturaleza Contable
+- Todo concepto de caja clasifica obligatoriamente los movimientos como **`INGRESO`** (suma al saldo físico de la caja) o **`EGRESO`** (resta del saldo físico de la caja).
+
+### RN-CON-02: Diferenciación entre Estado Operativo y Visibilidad en Ventanilla
+- **`activo` (Estado General):** Determina si el concepto sigue existiendo operativamente en la empresa.
+- **`visible` (Visibilidad en Ventanilla):** Permite ocultar temporalmente un concepto de los combos o selectores desplegables de ventanilla de caja física (`sp_obtener_conceptos_caja`), evitando que los cajeros lo seleccionen en la operación diaria, sin alterar los movimientos históricos previos ni reportes contables (`RN-AUD-01`).
+
+### RN-CON-03: Doble Control Administrativo de Visibilidad
+- En [`ConceptosAdmin.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/admin/ConceptosAdmin.jsx), el administrador cuenta con doble mecanismo de control: un switch interactivo directo en la columna de la tabla (`DataTableGenerico`) para alternar con un solo clic, y un switch dentro del modal de creación/edición.
 
 
 
 
 
 
+
+
+---
+
+## 10. Traslados de Dinero desde Caja a Cuentas de Agentes Bancarios
+
+### RN-CAJA-17: Traslado de Dinero a Cuenta de Agente (`id_concepto = 9`)
+- **Naturaleza e Impacto:** Al seleccionar el concepto *"TRASLADO-->CUENTA AGENTE"* (`id_concepto = 9`), se genera una salida de efectivo en la caja física (`monto_salida = monto`, `medio = 'EFECTIVO'`) y un abono en cuenta bancaria en el agente bancario seleccionado (`impacto_saldo = 'CUENTA'`, `id_tipo_transaccion = 23`).
+- **Actualización de Saldos del Agente:** Incrementa de inmediato `saldo_cuenta_actual` en la tabla `agentes_bancarios`. Si el agente cuenta con un turno abierto (`turnos_agente`), incrementa también su `saldo_cuenta_actual` en el turno.
+- **Tolerancia a Turnos Inactivos:** Se permite la operación aunque el agente no tenga un turno abierto actualmente, acreditando los fondos en su saldo permanente de cuenta.
+- **Responsable del Movimiento:** El campo responsable en `movimientos_caja` se fija estrictamente con el valor `'Sistema'`.
+- **Número de Operación:** Se habilita un campo opcional para registrar el `nro_operacion` en `transacciones_agente` y en la glosa del movimiento de caja para trazabilidad bancaria.
+- **Selección Interactiva y Resumen Previo:** La interfaz muestra la lista completa de agentes activos con buscador en tiempo real, admitiendo selección mediante doble clic en la fila y exigiendo confirmación explícita mediante un modal de resumen antes de persistir la transacción.
+- **Trazabilidad y Anulación Reversible:** En caso de anulación del movimiento de egreso, el sistema reconoce el `impacto_saldo = 'CUENTA'` y revierte el abono deduciendo el saldo de la cuenta bancaria del agente.
+
+### RN-CAJA-18: Traslado de Dinero a Cuenta de Asociado / Empresa (`id_concepto = 8`)
+- **Naturaleza e Impacto:** Al seleccionar el concepto *"TRASLADO-->CUENTA ASOCIADO"* (`id_concepto = 8`), se genera un egreso de efectivo en la caja física (`monto_salida = monto`, `medio = 'EFECTIVO'`) y un abono en la cuenta corporativa de la empresa seleccionada (`id_tipo_transaccion = 46`, `naturaleza = 'INGRESO'`).
+- **Actualización de Saldo Corporativo:** Incrementa de inmediato `saldo_actual = saldo_actual + monto` en `cuentas_empresa` y genera la fila correspondiente en `transacciones_cuenta_empresa`.
+- **Filtro Estricto de Moneda y Alcance:** Se listan todas las cuentas activas de la empresa cuya moneda sea estrictamente Soles (`moneda = 'PEN'`).
+- **Responsable del Movimiento:** El campo responsable en `movimientos_caja` se fija estrictamente con el valor `'Sistema'`.
+- **Número de Operación:** Se habilita un campo opcional para registrar el `nro_operacion` en `transacciones_cuenta_empresa` y en la glosa del movimiento de caja para trazabilidad bancaria.
+- **Selección Interactiva y Resumen Previo:** La interfaz muestra la lista completa de cuentas activas en Soles con buscador en tiempo real, admitiendo selección mediante doble clic en la fila y exigiendo confirmación explícita mediante un modal de resumen antes de persistir la transacción.
+- **Trazabilidad y Anulación Reversible:** En caso de anulación del movimiento de egreso (`sp_anular_movimiento_caja`), al identificar `id_transaccion_cuenta`, el sistema descuenta de inmediato el saldo en `cuentas_empresa` y anula la transacción en `transacciones_cuenta_empresa`.
+
+
+---
+
+## 11. Integración de Remesas Recibidas en Caja Diaria
+
+### RN-CAJA-19: Integración de Remesas de Emergencia en Caja Activa (2026-11-01 22:00:00-05:00)
+- **Ámbito Sucursal-Fecha:** Toda remesa en moneda Soles registrada con origen en la sucursal activa durante la fecha de apertura de la caja (`r.id_sucursal_origen = v_caja.id_sucursal AND r.fecha_creacion::date = v_caja.fecha_apertura::date AND r.estado != 'ANULADA'`) se atribuye contablemente a la única caja abierta de dicha sucursal, independientemente de si fue registrada por el cajero titular o por un Administrador/Supervisor ante contingencias o emergencias operativas.
+- **Impacto Financiero:** El total recaudado (`monto + comision + otros_gastos`) incrementa automáticamente los ingresos y el saldo en efectivo teórico del sistema (`sp_obtener_resumen_caja_activa`).
+- **Exigibilidad en Arqueo:** En el arqueo ciego de fin de turno (`sp_cerrar_caja`), el conteo físico de la gaveta exige dicho dinero, garantizando que el dinero recaudado por emergencias cuadre con la caja.
+- **Trazabilidad y Visibilidad:** La tabla de remesas recibidas de la caja muestra la columna *"Registrado Por"*, destacando con un badge distintivo cuando la remesa fue registrada por un rol `ADMIN` o `SUPERVISOR`.
+
+### RN-CAJA-20 / RN-REM-05: Vinculación Estricta de Remesa a Caja (`remesas.id_caja`) (2026-11-01 23:35:00-05:00)
+- **Caja Única por Sucursal y Recaudación Compartida:** En cada sucursal opera una sola caja abierta por jornada. Toda remesa registrada en ventanilla (sea por el cajero titular o por un Administrador/Supervisor en casos de emergencia o apoyo) ingresa directamente a dicha caja abierta y se vincula explícitamente mediante `remesas.id_caja`.
+- **Bloqueo sin Caja Abierta:** Si la caja de la sucursal no está aperturada hoy o ya fue cerrada el día de hoy, ningún usuario (incluidos administradores y supervisores) puede registrar remesas de ventanilla en dicha sede.
+- **Trazabilidad Dual:** `remesas.id_caja` garantiza a qué caja ingresó físicamente el dinero recaudado, mientras que `remesas.creado_por` conserva la identidad exacta del empleado/administrador que atendió la ventanilla.

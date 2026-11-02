@@ -12,9 +12,13 @@ import {
   CFormInput,
   CAlert,
   CSpinner,
+  CBadge,
 } from '@coreui/react'
 import CIcon from '@coreui/icons-react'
-import { cilPlus, cilBank, cilCash, cilCreditCard } from '@coreui/icons'
+import { cilPlus, cilCash, cilCreditCard } from '@coreui/icons'
+import CardGenerico from '../../../components/common/CardGenerico'
+import LogoEntidad from '../../../components/common/LogoEntidad'
+import { formatATM } from '../../../utils/validaciones'
 import { agenteBancarioService } from '../../../services/agenteBancarioService'
 
 const ModalAperturarTurnoAgente = ({
@@ -28,6 +32,8 @@ const ModalAperturarTurnoAgente = ({
   const [saldoEfectivoInicial, setSaldoEfectivoInicial] = useState('0.00')
   const [procesando, setProcesando] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
+
+  const prefixMoneda = agente?.moneda === 'USD' ? '$ ' : 'S/. '
 
   useEffect(() => {
     if (agente) {
@@ -52,14 +58,36 @@ const ModalAperturarTurnoAgente = ({
     onClose()
   }
 
+  const handleCuentaChange = (e) => {
+    const rawVal = e.target.value.replace(/\D/g, '')
+    if (rawVal === '') {
+      setSaldoCuentaInicial('')
+    } else {
+      const numericValue = (parseInt(rawVal, 10) / 100).toFixed(2)
+      setSaldoCuentaInicial(numericValue)
+    }
+    if (errorMsg) setErrorMsg('')
+  }
+
+  const handleEfectivoChange = (e) => {
+    const rawVal = e.target.value.replace(/\D/g, '')
+    if (rawVal === '') {
+      setSaldoEfectivoInicial('')
+    } else {
+      const numericValue = (parseInt(rawVal, 10) / 100).toFixed(2)
+      setSaldoEfectivoInicial(numericValue)
+    }
+    if (errorMsg) setErrorMsg('')
+  }
+
   const handleSubmit = async (e) => {
     e.preventDefault()
     setErrorMsg('')
 
     if (!agente) return
 
-    const cuentaNum = parseFloat(saldoCuentaInicial)
-    const efectivoNum = parseFloat(saldoEfectivoInicial)
+    const cuentaNum = parseFloat(saldoCuentaInicial || '0')
+    const efectivoNum = parseFloat(saldoEfectivoInicial || '0')
 
     if (isNaN(cuentaNum) || cuentaNum < 0) {
       setErrorMsg('El saldo de cuenta inicial debe ser un número válido igual o mayor a cero.')
@@ -106,74 +134,88 @@ const ModalAperturarTurnoAgente = ({
 
       <CForm onSubmit={handleSubmit}>
         <CModalBody>
-          <div className="bg-light p-3 rounded border mb-3">
-            <div className="d-flex align-items-center mb-2">
-              <CIcon icon={cilBank} className="me-2 text-primary" />
-              <strong>{agente.nombre_agente}</strong>
+          {/* Tarjeta de Información del Agente con CardGenerico y LogoEntidad */}
+          <CardGenerico className="p-3 mb-3 border-secondary-subtle">
+            <div className="d-flex align-items-center gap-3">
+              <LogoEntidad
+                entidad="banco"
+                nombre={agente.banco_abreviatura || agente.banco_nombre}
+                src={agente.banco_logo_url}
+                size={36}
+                shape="circle"
+              />
+              <div className="flex-grow-1 overflow-hidden">
+                <div className="d-flex align-items-center justify-content-between">
+                  <h6 className="mb-0 fw-bold text-body text-truncate">{agente.nombre_agente}</h6>
+                  <CBadge color="primary" className="ms-2">
+                    {agente.banco_abreviatura || agente.banco_nombre}
+                  </CBadge>
+                </div>
+                <div className="text-body-secondary small mt-1">
+                  Cuenta / Terminal: <span className="font-monospace text-body fw-semibold">{agente.numero_cuenta}</span>
+                  {agente.sucursal_nombre && (
+                    <span className="ms-2">| Sede: <span className="text-body">{agente.sucursal_nombre}</span></span>
+                  )}
+                </div>
+              </div>
             </div>
-            <div className="text-muted small">
-              Banco: <strong>{agente.banco_abreviatura || agente.banco_nombre}</strong> | Cuenta:{' '}
-              <span className="font-monospace">{agente.numero_cuenta}</span>
-            </div>
-          </div>
+          </CardGenerico>
 
-          <p className="small text-muted mb-3">
+          <p className="small text-body-secondary mb-3">
             Verifique los saldos con los que inicia el agente en este turno. El sistema arrastra por defecto los últimos saldos registrados o el saldo disponible actual.
           </p>
 
           {errorMsg && (
-            <CAlert color="danger" className="py-2 small">
+            <CAlert color="danger" dismissible onClose={() => setErrorMsg('')} className="py-2 small">
               {errorMsg}
             </CAlert>
           )}
 
-          {/* Saldo de Cuenta Inicial */}
-          <div className="mb-3">
-            <CFormLabel className="fw-semibold">
-              <CIcon icon={cilCreditCard} className="me-1 text-primary" />
-              Saldo Inicial de Cuenta POS (S/.) (*)
+          {/* Saldo de Cuenta Inicial con Formato Moneda */}
+          <CardGenerico className="p-3 mb-3 border-secondary-subtle">
+            <CFormLabel className="fw-semibold d-flex align-items-center mb-2">
+              <CIcon icon={cilCreditCard} className="me-2 text-primary" />
+              <span>
+                Saldo Inicial de Cuenta POS <span className="text-danger">*</span>
+              </span>
             </CFormLabel>
-            <div className="input-group">
-              <span className="input-group-text bg-light fw-bold">S/.</span>
-              <CFormInput
-                type="number"
-                step="0.01"
-                min="0.00"
-                value={saldoCuentaInicial}
-                onChange={(e) => setSaldoCuentaInicial(e.target.value)}
-                disabled={procesando}
-                required
-                className="fw-bold"
-              />
-            </div>
-            <small className="text-muted" style={{ fontSize: '0.75rem' }}>
+            <CFormInput
+              type="text"
+              inputMode="numeric"
+              value={formatATM(saldoCuentaInicial, prefixMoneda)}
+              onChange={handleCuentaChange}
+              placeholder={`${prefixMoneda}0.00`}
+              disabled={procesando}
+              required
+              className="fs-5 fw-bold text-body text-end font-monospace"
+            />
+            <small className="text-body-secondary mt-1 d-block" style={{ fontSize: '0.75rem' }}>
               Saldo disponible en la cuenta bancaria / terminal POS al momento de abrir el turno.
             </small>
-          </div>
+          </CardGenerico>
 
-          {/* Saldo de Efectivo Inicial */}
-          <div className="mb-3">
-            <CFormLabel className="fw-semibold">
-              <CIcon icon={cilCash} className="me-1 text-success" />
-              Saldo Inicial de Efectivo en Cajón (S/.) (*)
+          {/* Saldo de Efectivo Inicial con Formato Moneda */}
+          <CardGenerico className="p-3 mb-3 border-secondary-subtle">
+            <CFormLabel className="fw-semibold d-flex align-items-center mb-2">
+              <CIcon icon={cilCash} className="me-2 text-success" />
+              <span>
+                Saldo Inicial de Efectivo en Cajón <span className="text-danger">*</span>
+              </span>
             </CFormLabel>
-            <div className="input-group">
-              <span className="input-group-text bg-light fw-bold">S/.</span>
-              <CFormInput
-                type="number"
-                step="0.01"
-                min="0.00"
-                value={saldoEfectivoInicial}
-                onChange={(e) => setSaldoEfectivoInicial(e.target.value)}
-                disabled={procesando}
-                required
-                className="fw-bold"
-              />
-            </div>
-            <small className="text-muted" style={{ fontSize: '0.75rem' }}>
+            <CFormInput
+              type="text"
+              inputMode="numeric"
+              value={formatATM(saldoEfectivoInicial, prefixMoneda)}
+              onChange={handleEfectivoChange}
+              placeholder={`${prefixMoneda}0.00`}
+              disabled={procesando}
+              required
+              className="fs-5 fw-bold text-body text-end font-monospace"
+            />
+            <small className="text-body-secondary mt-1 d-block" style={{ fontSize: '0.75rem' }}>
               Efectivo físico asignado exclusivamente para las operaciones del agente en caja.
             </small>
-          </div>
+          </CardGenerico>
         </CModalBody>
 
         <CModalFooter>

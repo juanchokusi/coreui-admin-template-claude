@@ -47,3 +47,9 @@
   3. **Actualizar Consultas de Caja en [`src/database/crud_caja.sql`](file:///d:/Proys/coreui-admin-template-antigravity/src/database/crud_caja.sql):**
      - En `sp_obtener_remesas_recibidas_caja` y `sp_obtener_resumen_caja_activa`, enlazar por `r.id_caja = v_caja.id_caja` (con fallback `(r.id_caja = v_caja.id_caja OR (r.id_caja IS NULL AND r.id_sucursal_origen = v_caja.id_sucursal AND r.fecha_creacion::date = v_caja.fecha_apertura::date))` para retrocompatibilidad histórica).
   4. **Ejecutar script en Supabase SQL Editor y verificar en la interfaz.**
+
+
+### 10. Evaluar y aprobar Plan de Módulos de Control y Administración
+- **Fecha de adición:** 2026-11-02 19:55:00-05:00
+- **Documento:** [`PLAN_CONTROL_ADMINISTRADOR.md`](file:///d:/Proys/coreui-admin-template-antigravity/docs/PLAN_CONTROL_ADMINISTRADOR.md)
+- **Alcance:** Definir qué módulo de control administrativo resolver primero (Opción A: Torre de Control y Supervisión Global de Cajas; Opción B: Parámetros del Sistema y Tarifario de Remesas; Opción C: Historial y Buscador Transaccional Global; Opción D: Consola Central de Auditoría y Trazabilidad), responder a las preguntas funcionales de reglas de negocio y aprobar el plan de trabajo por fases técnicas antes de iniciar la programación.

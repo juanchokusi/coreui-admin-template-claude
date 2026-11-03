@@ -1,6 +1,6 @@
 # Estado del Proyecto — Panel Administrativo (Remesas & Agente Bancario)
 
-**Última actualización:** 2026-11-01 23:35:00-05:00  
+**Última actualización:** 2026-11-02 19:55:00-05:00
 **Entorno:** React 19 + CoreUI 5 + Vite 8 | PostgreSQL (Supabase)
 
 ---
@@ -37,7 +37,12 @@ El proyecto es un Panel Administrativo SPA diseñado para operar dos líneas de 
 
 ## 3. Últimas Tareas Completadas
 
-1. **Acuerdo de Negocio y Plan Técnico para Vinculación Remesa ↔ Caja (`remesas.id_caja`) (MOD-03 / MOD-05) (2026-11-01 23:35:00-05:00):**
+1. **Evaluación y Formulación del Plan de Módulos de Control y Administración (2026-11-02 19:55:00-05:00):**
+   - Diagnóstico funcional del sistema e identificación de brechas de control para el Administrador del Sistema (supervisión multi-sucursal en tiempo real, parametrización de comisiones y límites, bitácora de auditoría y consulta histórica global).
+   - Elaboración de propuesta estructurada de 4 módulos administrativos en [docs/PLAN_CONTROL_ADMINISTRADOR.md](file:///d:/Proys/coreui-admin-template-antigravity/docs/PLAN_CONTROL_ADMINISTRADOR.md).
+   - Registro de tarea #10 en [docs/PENDIENTES.md](file:///d:/Proys/coreui-admin-template-antigravity/docs/PENDIENTES.md) con cuestionario de reglas de negocio para reanudar el trabajo.
+
+2. **Acuerdo de Negocio y Plan Técnico para Vinculación Remesa ↔ Caja (`remesas.id_caja`) (MOD-03 / MOD-05) (2026-11-01 23:35:00-05:00):**
    - Resolución formal de regla de negocio: En cada sucursal opera **una sola caja abierta por jornada**. Remesas registradas en ventanilla por el cajero titular o por administradores/supervisores ante contingencias ingresan directamente a la caja abierta de la sucursal.
    - Definición del plan de acción para la siguiente sesión:
      1. Adición de `id_caja BIGINT REFERENCES cajas(id_caja)` e índice en tabla `remesas` en PostgreSQL.
@@ -45,7 +50,7 @@ El proyecto es un Panel Administrativo SPA diseñado para operar dos líneas de 
      3. Enlace directo de arqueo en `crud_caja.sql` por `r.id_caja = v_caja.id_caja`.
    - Documentación actualizada en [`PENDIENTES.md`](file:///d:/Proys/coreui-admin-template-antigravity/docs/PENDIENTES.md) (Tarea #9), [`REGLAS_NEGOCIO.md`](file:///d:/Proys/coreui-admin-template-antigravity/docs/REGLAS_NEGOCIO.md) (`RN-CAJA-20` / `RN-REM-05`) y [`remesas_recepcion.md`](file:///d:/Proys/coreui-admin-template-antigravity/docs/modulos/remesas_recepcion.md).
 
-2. **Tabla Interactiva y Repliegue Automático en Traslado de Efectivo a Agente (MOD-07 / RN-CAJA-20) (2026-11-01 23:25:00-05:00):**
+3. **Tabla Interactiva y Repliegue Automático en Traslado de Efectivo a Agente (MOD-07 / RN-CAJA-20) (2026-11-01 23:25:00-05:00):**
    - Modernización integral de la selección de agente de destino para el concepto *"TRASLADO DE EFECTIVO-->AGENTE"* (`id_concepto = 21`) en [`PanelMovimientosCaja.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/caja/PanelMovimientosCaja.jsx).
    - Reemplazo del selector desplegable simple por una tabla interactiva ([`DataTableGenerico`](file:///d:/Proys/coreui-admin-template-antigravity/src/components/common/DataTableGenerico.jsx)) que expone `Banco / Logo`, `Nombre Agente / Sucursal`, `Saldo en Cuenta` y `Saldo en Efectivo Actual` con buscador reactivo.
    - **Repliegue automático:** Al seleccionar un agente mediante **doble clic**, la tabla se repliega (oculta) automáticamente y despliega un [`CardGenerico`](file:///d:/Proys/coreui-admin-template-antigravity/src/components/common/CardGenerico.jsx) destacado con los datos del agente seleccionado, saldo en efectivo actual, estado de su turno operativo (🟢 Abierto o ⚠️ Sin Turno) y el botón **"Cambiar"**.

@@ -444,3 +444,24 @@ Este documento compila las directrices, restricciones lógicas y reglas financie
 - **Caja Única por Sucursal y Recaudación Compartida:** En cada sucursal opera una sola caja abierta por jornada. Toda remesa registrada en ventanilla (sea por el cajero titular o por un Administrador/Supervisor en casos de emergencia o apoyo) ingresa directamente a dicha caja abierta y se vincula explícitamente mediante `remesas.id_caja`.
 - **Bloqueo sin Caja Abierta:** Si la caja de la sucursal no está aperturada hoy o ya fue cerrada el día de hoy, ningún usuario (incluidos administradores y supervisores) puede registrar remesas de ventanilla en dicha sede.
 - **Trazabilidad Dual:** `remesas.id_caja` garantiza a qué caja ingresó físicamente el dinero recaudado, mientras que `remesas.creado_por` conserva la identidad exacta del empleado/administrador que atendió la ventanilla.
+
+
+### RN-REM-06: Cobro Multisede (Red Abierta de Sucursales) (2026-11-03 06:15:00-05:00)
+- **Libertad de Cobro:** El beneficiario de una remesa puede presentarse a cobrar su dinero en **cualquier sucursal activa** de la empresa, sin estar obligado a acudir a la sucursal asignada al momento de la emisión.
+- **Sucursal Prevista vs. Sucursal Efectiva:** La columna `id_sucursal_destino` pasa a funcionar como la *Sucursal Prevista / Declarada* para proyecciones de liquidez. Al momento de pagarse el giro, el sistema actualiza de forma obligatoria `id_sucursal_entrega` con el identificador de la sucursal donde efectivamente se entregó el dinero, y `entregado_por` con el cajero actuante.
+- **Visibilidad Dual de Compromisos:** La supervisión administrativa expone tanto el pasivo global de la empresa como la demanda estimada por sucursal prevista.
+
+### RN-REM-07: Caducidad a 30 Días y Reactivación Exclusiva por el Administrador (2026-11-03 06:15:00-05:00)
+- **Plazo de Caducidad:** Toda remesa en estado `REGISTRADA` o `COBRADA_PARCIALMENTE` cuyos fondos no hayan sido cobrados dentro de los **30 días calendario** posteriores a su emisión (`fecha_creacion < (NOW() - INTERVAL '30 days')`) transiciona automáticamente al estado `VENCIDA`.
+- **Bloqueo en Ventanilla:** Una remesa en estado `VENCIDA` no puede ser liquidada por ningún operador de ventanilla ordinario, impidiendo pagos fuera de término.
+- **Reactivación Administrativa:** La facultad de reactivar una remesa vencida es exclusiva del rol `ADMINISTRADOR` o `SUPERVISOR` (`sp_reactivar_remesa_vencida`). La reactivación revierte el estado a `REGISTRADA` y exige el registro inmutable de: empleado que reactiva, fecha/hora y motivo justificado en el campo de observaciones/auditoría.
+
+### RN-REM-08: Liquidación Unidivisa Estricta en Soles (PEN) (2026-11-03 06:15:00-05:00)
+- **Entrega Unidivisa en Ventanilla:** Todo desembolso de remesa en ventanilla se liquida **invariablemente en Soles (PEN)**, independientemente de que el envío haya sido captado en Dólares Americanos (`USD`).
+- **Conversión al Tipo de Cambio Pactado:** Si la remesa se originó en USD, el monto en Soles a entregar al beneficiario se calcula multiplicando el importe por el `tipo_cambio` registrado en la cabecera al momento de la emisión.
+- **Cálculo de Cobertura:** El semáforo de liquidez de caja contrasta el 100% de los compromisos por pagar contra el `saldo_efectivo` en Soles de la caja abierta de la sucursal.
+
+### RN-REM-09: Búsqueda Histórica Multicriterio y Exportación de Datos (2026-11-03 06:15:00-05:00)
+- **Consulta Avanzada (MOD-05):** La consola administrativa incorpora un motor de búsqueda multicriterio con filtros combinables: código de remesa, DNI/RUC y nombres de remitente/beneficiario, rango de fechas con atajos rápidos, estado (`REGISTRADA`, `COBRADA`, `COBRADA_PARCIALMENTE`, `ANULADA`, `VENCIDA`), medio de entrega / billetera digital, sucursales de origen y entrega, y rango de montos.
+- **Trazabilidad y Expansión:** La grilla de resultados integra `FilaExpandibleGenerica` para consultar el desglose de fracciones pagadas, comprobantes fiscales emitidos y visualización de vouchers bancarios adjuntos.
+- **Exportación UTF-8 con BOM:** El sistema permite la exportación de las consultas filtradas a formato CSV / Excel aplicando cabecera BOM UTF-8 (`\uFEFF`) para garantizar la integridad de caracteres especiales y compatibilidad total con hojas de cálculo.

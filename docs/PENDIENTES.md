@@ -49,7 +49,7 @@
   4. **Ejecutar script en Supabase SQL Editor y verificar en la interfaz.**
 
 
-### 10. Evaluar y aprobar Plan de Módulos de Control y Administración
-- **Fecha de adición:** 2026-11-02 19:55:00-05:00
-- **Documento:** [`PLAN_CONTROL_ADMINISTRADOR.md`](file:///d:/Proys/coreui-admin-template-antigravity/docs/PLAN_CONTROL_ADMINISTRADOR.md)
-- **Alcance:** Definir qué módulo de control administrativo resolver primero (Opción A: Torre de Control y Supervisión Global de Cajas; Opción B: Parámetros del Sistema y Tarifario de Remesas; Opción C: Historial y Buscador Transaccional Global; Opción D: Consola Central de Auditoría y Trazabilidad), responder a las preguntas funcionales de reglas de negocio y aprobar el plan de trabajo por fases técnicas antes de iniciar la programación.
+### 10. Ejecutar Fase 2 (Procedimientos SQL) de Consola Maestra de Remesas (MOD-05)
+- **Fecha de actualización:** 2026-11-03 06:15:00-05:00
+- **Documento:** [`PLAN_CONTROL_ADMINISTRADOR.md`](file:///d:/Proys/coreui-admin-template-antigravity/docs/PLAN_CONTROL_ADMINISTRADOR.md) y [`remesas_historial.md`](file:///d:/Proys/coreui-admin-template-antigravity/docs/modulos/remesas_historial.md)
+- **Alcance Inmediato:** Fase 1 completada (reglas RN-REM-06 a RN-REM-09 documentadas). Continuar con Fase 2 en `src/database/crud_remesas.sql`: adición de estado 'VENCIDA' al enum `estado_remesa`, y procedimientos almacenados `sp_marcar_remesas_vencidas_30dias`, `sp_reactivar_remesa_vencida`, `sp_obtener_remesas_hoy_por_sucursal`, `sp_obtener_remesas_pendientes_cobertura`, `sp_obtener_matriz_rutas_remesas` y `sp_buscar_remesas_avanzado`.

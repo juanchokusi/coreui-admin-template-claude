@@ -1,58 +1,44 @@
-# Plan de Módulos de Control y Administración del Sistema
+# Plan Maestro de Control y Administración del Sistema
 
-**Fecha de Creación:** 2026-11-02 19:55:00-05:00  
+**Fecha de Actualización:** 2026-11-03 06:10:00-05:00  
 **Rol:** Analista Funcional  
-**Estado:** Propuesta estructurada pendiente de aprobación de prioridad y reglas de negocio  
-**Propósito:** Servir como guía y base de trabajo para continuar desde otra PC la definición e implementación de los módulos necesarios para que el Administrador del Sistema tenga gobierno, supervisión y control total.
+**Estado:** Arquitectura Integral Aprobada & Plan de Ejecución por Fases  
+**Objetivo:** Dotar al Administrador del Sistema de control, gobierno, supervisión y analítica en tiempo real sobre toda la red de sucursales, cajas, transacciones y parámetros del negocio.
 
 ---
 
-## 1. Diagnóstico Funcional del Estado Actual
+# PARTE I: El Mapa Maestro de los 4 Módulos Administrativos
 
-El sistema dispone de una infraestructura operativa robusta orientada a la **ventanilla** y catálogos base:
-- **Operatividad de Ventanilla:** Recepción y entrega de remesas (MOD-03/04), operaciones y turnos de agentes bancarios (MOD-11), movimientos diarios de caja y arqueo ciego (MOD-06/07/08), y facturación electrónica (MOD-16).
-- **Catálogos y Parámetros Base:** Empresas, sucursales, empleados, bancos, billeteras, tipos de transacción, conceptos de caja, tickets térmicos y comprobantes.
-
-### 🔍 Brechas Funcionales de Control para el Administrador
-Actualmente, las interfaces de caja y transacciones están diseñadas para el **cajero u operador individual** dentro de su sucursal asignada. Un **Administrador del Sistema** enfrenta las siguientes limitaciones:
-1. **Falta de Torre de Control de Cajas en Tiempo Real:** El Administrador no puede supervisar simultáneamente todas las cajas de todas las sucursales: quién abrió, a qué hora, cuánto efectivo acumula en gaveta, si hay cajas huérfanas de días anteriores sin cerrar, o traslados de efectivo inter-sucursales pendientes de recepción.
-2. **Ausencia de Tarifario y Parámetros Financieros Dinámicos:** Las comisiones de remesas, los límites de monto por operación en ventanilla y el Tipo de Cambio oficial del día (PEN / USD) están cableados o se pactan manualmente sin una parametrización centralizada por el administrador.
-3. **Falta de Bitácora Centralizada de Auditoría:** Pese a la inmutabilidad (`RN-AUD-01`, no hay borrado físico), el Administrador no cuenta con una vista única donde auditar anulaciones (remesas, movimientos de caja, operaciones de agente), notas de crédito y la trazabilidad de códigos PIN de autorización.
-4. **Módulos Transaccionales Clave Pendientes:** El historial general de remesas (`/remesas/historial`, MOD-05) y los reportes consolidados (`/reportes/*`, MOD-18) se encuentran actualmente como componentes vacíos (`Blank.jsx`).
-
----
-
-## 2. Propuesta de Módulos de Control y Administración
-
-Para otorgar al Administrador el control operativo, financiero y de seguridad, se propone organizar la administración en **4 módulos especializados**:
+Para que un Administrador del Sistema tenga el control total de la empresa, la plataforma se estructura en **4 grandes módulos de administración**:
 
 ```mermaid
 flowchart TD
     Admin["Administrador del Sistema / Operaciones"]
     
-    subgraph M1["Módulo 1: Torre de Control y Supervisión Global de Cajas"]
-        M1A["Monitoreo multi-sucursal en vivo"]
+    subgraph M1["MÓDULO 1: Torre de Control y Supervisión Global de Cajas"]
+        M1A["Monitoreo multi-sucursal en vivo de cajas abiertas"]
         M1B["Detección y Cierre Administrativo de Cajas Huérfanas"]
         M1C["Alertas de Techo Máximo de Efectivo en Gaveta"]
-        M1D["Control de Traslados Inter-sucursal y Bóveda"]
+        M1D["Control de Traslados de Efectivo en Tránsito"]
     end
 
-    subgraph M2["Módulo 2: Parámetros del Sistema, Tarifarios y Límites"]
+    subgraph M2["MÓDULO 2: Parámetros del Sistema, Tarifarios y Límites"]
         M2A["Matriz de Comisiones de Remesas (Tramos / % / Fija)"]
         M2B["Tipo de Cambio Oficial Diario (PEN / USD)"]
         M2C["Límites Operativos y Umbrales de Autorización por PIN"]
     end
 
-    subgraph M3["Módulo 3: Consola Central de Auditoría y Seguridad"]
+    subgraph M3["MÓDULO 3: Consola Central de Auditoría y Trazabilidad"]
         M3A["Bitácora de Anulaciones y Contra-asientos"]
         M3B["Trazabilidad de Códigos PIN (Emitidos vs Consumidos)"]
         M3C["Historial de Sesiones Forzadas y Alertas"]
     end
 
-    subgraph M4["Módulo 4: Consulta Transaccional Global e Historial"]
-        M4A["Buscador Maestro de Remesas (MOD-05)"]
-        M4B["Reimpresión de Comprobantes y Disputas de Clientes"]
-        M4C["Consolidado de Agentes y Cuentas Bancarias"]
+    subgraph M4["MÓDULO 4: Consola de Flujo de Remesas, Liquidez e Historial"]
+        M4A["Captación de Hoy por Sucursal Origen"]
+        M4B["Pendientes de Entrega y Semáforo de Cobertura en Caja"]
+        M4C["Matriz de Rutas y Compensación Inter-Sedes"]
+        M4D["Buscador Histórico Avanzado, Vencimientos y Reactivación (MOD-05)"]
     end
 
     Admin --> M1
@@ -61,95 +47,88 @@ flowchart TD
     Admin --> M4
 ```
 
-### Alcance Detallado de Cada Módulo:
+### Resumen de los 4 Módulos del Sistema:
 
-### Módulo 1: Torre de Control y Supervisión Global de Cajas y Bóveda
-- **Monitoreo Multi-Sede:** Vista general tipo grid o cards con el estado de cada sucursal (caja abierta, cerrada o sin abrir hoy), cajero a cargo, hora de apertura, saldo inicial y efectivo acumulado en tiempo real.
-- **Gestión de Cajas Huérfanas:** Panel de advertencia y herramienta para forzar el arqueo y cierre administrativo de cajas olvidadas de días previos, registrando al administrador como responsable del cierre.
-- **Techo de Efectivo en Gaveta:** Configuración de alerta visual cuando una caja supere el umbral máximo de seguridad permitido (ej. S/ 10,000), notificando que debe evacuarse efectivo hacia bóveda o cuenta bancaria.
-- **Traslados en Tránsito:** Monitoreo y confirmación de recepción de envíos de efectivo entre sedes o entre cajas y corresponsales.
-
-### Módulo 2: Configuración de Parámetros Globales, Tarifario y Límites
-- **Tarifario de Remesas:** Matriz parametrizable por empresa donde se defina la comisión según el rango del monto enviado (ej. tramos de S/ 0 a S/ 500 = S/ 5.00; más de S/ 500 = 1.2%), o comisiones compartidas entre sucursal origen y destino.
-- **Tipo de Cambio Oficial (PEN / USD):** Registro diario del valor de compra y venta fijado por el Administrador, el cual se aplicará automáticamente en ventanilla para transacciones bimoneda.
-- **Umbrales de Riesgo:** Monto límite a partir del cual el sistema exige obligatoriamente un código PIN de autorización para registrar un giro, pago o movimiento manual de caja.
-
-### Módulo 3: Centro de Auditoría y Trazabilidad Transaccional
-- **Consola de Anulaciones:** Vista de todas las operaciones anuladas del sistema (remesas, movimientos de caja, operaciones de agente corresponsal, comprobantes fiscales), mostrando: usuario, sucursal, fecha/hora, número de operación y motivo de anulación.
-- **Monitor de Códigos PIN de Autorización:** Auditoría de cada PIN generado (MOD-19), con estado (`ACTIVO`, `CONSUMIDO`, `EXPIRADO`, `REVOCADO`), qué supervisor lo emitió, a qué cajero se destinó, y el número exacto de transacción en la que fue consumido.
-- **Auditoría de Acceso y Sesiones:** Registro de inicios de sesión, cierres forzados de sesiones bloqueadas y cambios de contraseñas.
-
-### Módulo 4: Consulta Transaccional Global e Historial Maestro (MOD-05 y Reportes)
-- **Buscador Maestro de Remesas (`/remesas/historial`):** Búsqueda multicriterio (por clave de remesa, DNI del remitente, DNI del beneficiario, rango de fechas, sucursal de origen o destino, y estado: `REGISTRADA`, `COBRADA_TOTAL`, `COBRADA_PARCIAL`, `ANULADA`).
-- **Trazabilidad de la Remesa:** Detalle completo de una operación: fecha de recepción, fracciones cobradas, medios de pago utilizados (efectivo, agente, cuenta empresa), comprobante emitido y ticket reimprimible.
+1. **MÓDULO 1: Torre de Control y Supervisión Global de Cajas y Bóveda**
+   - **Propósito:** Supervisar en tiempo real todas las ventanillas de todas las sucursales: quién abrió, saldos en efectivo en gaveta, cajas huérfanas de días previos sin cerrar y traslados de fondos en tránsito entre sedes.
+2. **MÓDULO 2: Configuración de Parámetros Globales, Tarifarios y Límites**
+   - **Propósito:** Parametrizar las comisiones de remesas (porcentuales, tramos fijos), fijar el Tipo de Cambio oficial diario (PEN/USD) y regular los límites de dinero permitidos en ventanilla antes de exigir PIN de autorización.
+3. **MÓDULO 3: Consola Central de Auditoría y Seguridad Transaccional**
+   - **Propósito:** Bitácora única para auditar anulaciones (remesas, movimientos de caja, operaciones de agente), notas de crédito, discrepancias en arqueos y trazabilidad completa de códigos PIN de autorización (MOD-19).
+4. **MÓDULO 4: Consola de Flujo de Remesas, Liquidez e Historial Maestro (MOD-05)**
+   - **Propósito:** Monitorear el flujo bidireccional de giros (captados en origen vs compromisos de desembolso en destino), contrastar compromisos contra el saldo en efectivo disponible en cada caja (semáforo de cobertura), y proveer el buscador histórico avanzado con soporte de vencimientos a 30 días, reactivación por Administrador y exportación a Excel.
 
 ---
 
-## 3. Matriz de Prioridad: ¿Qué resolver primero?
+# PARTE II: Plan de Ejecución Inmediato — MÓDULO 4 (Remesas, Liquidez e Historial)
 
-Para avanzar de manera incremental, el usuario/product owner debe elegir por cuál de estos 4 módulos comenzar:
+*Se ejecuta en primer orden para resolver de inmediato el listado de captación de hoy, el control de compromisos de entrega y activar la vista pendiente de `/remesas/historial` (MOD-05).*
 
-| Opción | Módulo Propuesto | Justificación Operativa |
-| :---: | :--- | :--- |
-| **Opción A** | **Torre de Control y Supervisión Global de Cajas** | **Mayor impacto operativo inmediato:** Resuelve el control del dinero en gavetas, las cajas huérfanas de días anteriores y la supervisión de las sedes. |
-| **Opción B** | **Parámetros del Sistema y Tarifario de Remesas** | **Mayor impacto financiero:** Automatiza el cálculo de comisiones de giros, tipo de cambio y elimina la fijación arbitraria de tarifas en ventanilla. |
-| **Opción C** | **Historial y Buscador Transaccional Global** | **Mayor impacto en soporte/cliente:** Reemplaza `Blank.jsx` en `/remesas/historial` y permite atender reclamos, consultar pagos y reimprimir vouchers. |
-| **Opción D** | **Consola Central de Auditoría y Trazabilidad** | **Mayor impacto en seguridad/riesgo:** Centraliza el monitoreo de anulaciones, notas de crédito y consumo de PINs. |
-
----
-
-## 4. Cuestionario de Reglas de Negocio a Responder
-
-Antes de proceder a la programación, se deben responder las siguientes preguntas clave según el módulo seleccionado:
-
-### Preguntas para el Módulo 1 (Supervisión de Cajas):
-1. **Cierre Administrativo Forzado:** Si un cajero no cerró su caja y se retira de la sede, ¿el Administrador puede cerrar la caja de forma forzada remotamente desde su panel con el saldo teórico, o es mandatorio realizar un conteo físico de denominaciones (arqueo ciego)?
-2. **Techo Máximo de Efectivo en Gaveta:** ¿Debe existir un límite máximo de efectivo por caja (ej. S/ 8,000 o S/ 10,000)? Si la caja supera ese monto, ¿el sistema solo muestra una advertencia visual o debe bloquear transacciones hasta que se realice un traslado a bóveda/banco?
-3. **Aprobación de Traslados Inter-sucursal:** Cuando la Sucursal A traslada efectivo a la Sucursal B, ¿el dinero debe figurar como `"EN TRÁNSITO"` hasta que el cajero de la Sucursal B acepte la recepción, o el abono es inmediato?
-
-### Preguntas para el Módulo 2 (Tarifarios y Parámetros):
-4. **Cálculo de Comisiones de Remesas:** ¿Cómo se cobra la comisión del giro?
-   - ¿Tramos fijos (ej. S/ 1 - 200 = S/ 5.00, S/ 201 - 500 = S/ 8.00)?
-   - ¿Porcentaje plano (ej. 1.5% del monto)?
-   - ¿Mixto (porcentaje con comisión mínima obligatoria)?
-5. **Tipo de Cambio Oficial (PEN/USD):** ¿El tipo de cambio del día lo define el Administrador a primera hora para todas las sucursales, o se permite negociar tipos de cambio preferenciales en ventanilla previa autorización por PIN?
+### 📌 Reglas de Negocio Incorporadas y Acordadas:
+- **RN-REM-06 (Cobro Multisede):** El cliente puede cobrar en cualquier sucursal de la red. La sede destino al registrar es la sede prevista de cobro; al liquidar, se registra `id_sucursal_entrega = sucursal_efectiva`.
+- **RN-REM-07 (Caducidad a 30 Días y Reactivación por Admin):** Remesas con más de 30 días calendario sin cobrar pasan a `VENCIDA` y se bloquean en ventanilla. Únicamente el Administrador puede reactivarlas con motivo auditado.
+- **RN-REM-08 (Desembolso 100% en Soles):** Todo cobro en ventanilla se paga siempre en Soles (PEN) al tipo de cambio pactado. El semáforo de liquidez contrasta contra el saldo en efectivo en Soles.
+- **RN-REM-09 (Búsqueda Multicriterio y Exportación):** Filtros dinámicos por código, fechas, remitente, beneficiario, billetera, estado, sedes y montos, con exportación a Excel / CSV con cabecera BOM UTF-8.
 
 ---
 
-## 5. Plan de Trabajo por Fases Técnicas
+## Fases Técnicas de Ejecución del Módulo 4:
 
-Una vez acordada la prioridad y aprobadas las reglas de negocio, se ejecutará el siguiente ciclo de implementación:
+### 📋 Fase 1: Especificación y Documentación
+- Registrar `RN-REM-06` a `RN-REM-09` en [`docs/REGLAS_NEGOCIO.md`](file:///d:/Proys/coreui-admin-template-antigravity/docs/REGLAS_NEGOCIO.md).
+- Crear [`docs/modulos/remesas_historial.md`](file:///d:/Proys/coreui-admin-template-antigravity/docs/modulos/remesas_historial.md) con la especificación completa de la consola y la resolución de MOD-05.
+- Actualizar [`docs/MODULOS.md`](file:///d:/Proys/coreui-admin-template-antigravity/docs/MODULOS.md) y [`docs/PENDIENTES.md`](file:///d:/Proys/coreui-admin-template-antigravity/docs/PENDIENTES.md).
+
+### 🗄️ Fase 2: Base de Datos y Procedimientos SQL (`crud_remesas.sql`)
+1. `ALTER TYPE estado_remesa ADD VALUE IF NOT EXISTS 'VENCIDA';`
+2. `sp_marcar_remesas_vencidas_30dias(p_id_empresa)` (marcado automático).
+3. `sp_reactivar_remesa_vencida(p_token, p_id_remesa, p_motivo)` (reactivación exclusiva del Administrador).
+4. `sp_obtener_remesas_hoy_por_sucursal(p_token)` (Pestaña 1: captación de hoy por sede origen).
+5. `sp_obtener_remesas_pendientes_cobertura(p_token)` (Pestaña 2: compromisos por sede destino vs saldo en efectivo de caja abierta para semáforo de liquidez).
+6. `sp_obtener_matriz_rutas_remesas(p_token, p_fecha_inicio, p_fecha_fin)` (Pestaña 3: matriz origen vs destino).
+7. `sp_buscar_remesas_avanzado(p_token, p_filtros JSONB)` (Pestaña 4: consulta paginada multicriterio).
+
+### 🔌 Fase 3: Capa de Servicios Frontend (`remesasService.js`)
+- Integrar métodos RPC: `obtenerRemesasHoyPorSucursal`, `obtenerRemesasPendientesCobertura`, `obtenerMatrizRutasRemesas`, `buscarRemesasAvanzado`, `reactivarRemesaVencida`.
+- Función de exportación a archivo plano CSV/Excel BOM UTF-8.
+
+### 💻 Fase 4: Desarrollo Frontend CoreUI (`/remesas/historial`)
+- Contenedor con 4 pestañas interactivas CoreUI (`CNav`, `CNavItem`, `CNavLink`):
+  - **Pestaña 1:** `TabRemesasHoySucursales.jsx` (Cards por sucursal + `DataTableGenerico` resumido).
+  - **Pestaña 2:** `TabRemesasPendientesCobertura.jsx` (Semáforo de liquidez 🟢/🟡/🔴, badges de aging y saldos en Soles).
+  - **Pestaña 3:** `TabMatrizRutasRemesas.jsx` (Matriz cruzada Origen ➔ Destino).
+  - **Pestaña 4:** `TabBusquedaHistorialRemesas.jsx` (Filtros colapsables, `DataTableGenerico` con `FilaExpandibleGenerica` para fracciones/vouchers, exportación Excel y modal de reactivación de remesa vencida).
+
+### 🧪 Fase 5: Pruebas, Verificación y Cierre Documental
+- Compilación `npm run build` con 0 errores.
+- Verificación funcional de filtros, semáforos, exportación y reactivación.
+- Actualización de [`docs/ESTADO_PROYECTO.md`](file:///d:/Proys/coreui-admin-template-antigravity/docs/ESTADO_PROYECTO.md) y [`docs/MODULOS.md`](file:///d:/Proys/coreui-admin-template-antigravity/docs/MODULOS.md).
+
+---
+
+# PARTE III: Secuencia de Implementación Global
 
 ```
-[Fase 1: Especificación y Aprobación Funcional]
- └── Validación de respuestas a las reglas de negocio.
- └── Incorporación formal en REGLAS_NEGOCIO.md con códigos RN identificables.
-
-[Fase 2: Arquitectura de Base de Datos (PostgreSQL en Supabase)]
- └── Tablas DDL necesarias con precisión numeric(12,2) y campos de auditoría (created_by, updated_at).
- └── Procedimientos almacenados atómicos en src/database/ sin borrado físico (NO DELETE).
- └── Aislamiento estricto por id_empresa (multi-tenant).
-
-[Fase 3: Capa de Servicios Frontend]
- └── Creación o extensión de servicios en src/services/ con validación y manejo desacoplado de errores.
- └── Soporte para Supabase Realtime (si aplica para notificaciones o monitor en vivo).
-
-[Fase 4: Interfaz de Usuario CoreUI]
- └── Vistas modulares en src/views/ respetando Dark Mode nativo.
- └── Uso estricto de componentes comunes: CardGenerico, DataTableGenerico, SelectGenerico y validaciones de src/utils/validaciones.js.
- └── Cero diálogos nativos del navegador (window.alert/confirm reemplazados por CModal y CAlert).
-
-[Fase 5: Pruebas, Verificación y Documentación]
- └── Pruebas de integración E2E.
- └── Actualización incremental de ESTADO_PROYECTO.md, MODULOS.md y creación de docs/modulos/nombre_modulo.md con fecha y hora.
+┌────────────────────────────────────────────────────────────────────────┐
+│  PASO 1 (EN CURSO): MÓDULO 4                                           │
+│  Consola Maestra de Remesas, Liquidez y Búsqueda Histórica (MOD-05)     │
+└────────────────────────────────────────────────────────────────────────┘
+                                   │
+                                   ▼
+┌────────────────────────────────────────────────────────────────────────┐
+│  PASO 2: MÓDULO 1                                                      │
+│  Torre de Control de Cajas (Multi-sucursal, Cajas Huérfanas, Traslados)│
+└────────────────────────────────────────────────────────────────────────┘
+                                   │
+                                   ▼
+┌────────────────────────────────────────────────────────────────────────┐
+│  PASO 3: MÓDULO 2                                                      │
+│  Parámetros del Sistema (Tarifarios de Remesas, Tipo de Cambio Diario) │
+└────────────────────────────────────────────────────────────────────────┘
+                                   │
+                                   ▼
+┌────────────────────────────────────────────────────────────────────────┐
+│  PASO 4: MÓDULO 3                                                      │
+│  Consola Central de Auditoría, Anulaciones y PINs de Autorización      │
+└────────────────────────────────────────────────────────────────────────┘
 ```
-
----
-
-## 6. Próximo Paso para la Siguiente Sesión
-
-Al abrir el proyecto desde la nueva PC:
-1. Revisar este archivo [`docs/PLAN_CONTROL_ADMINISTRADOR.md`](file:///d:/Proys/coreui-admin-template-antigravity/docs/PLAN_CONTROL_ADMINISTRADOR.md).
-2. Responder a las preguntas de la sección 3 (seleccionar prioridad: A, B, C o D) y sección 4 (reglas de negocio específicas).
-3. Comenzar de inmediato con la **Fase 1 y Fase 2** del módulo seleccionado.
-

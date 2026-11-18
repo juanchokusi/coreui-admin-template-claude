@@ -73,6 +73,7 @@ const DataTableGenerico = ({
   columns = [],
   data = [],
   cargando = false,
+  loading = false, // Alias compatible con loading
   
   // Opciones Adicionales
   mostrarNumeracion = false,
@@ -88,6 +89,7 @@ const DataTableGenerico = ({
   expandableRowsComponent,
   conditionalRowStyles = [],
   noDataText = "No se encontraron registros.",
+  emptyText = null, // Alias compatible con emptyText
   pagination = true,
   paginationPerPage = 15,
   ...props
@@ -109,7 +111,15 @@ const DataTableGenerico = ({
 
   // 2. Construcción dinámica de columnas
   const finalColumns = useMemo(() => {
-    let cols = columns.map(col => {
+    let cols = columns.map(rawCol => {
+      // Normalizar columna para soportar { name, cell, selector } y { label, render, key }
+      const col = {
+        ...rawCol,
+        name: rawCol.name ?? rawCol.label ?? '',
+        cell: rawCol.cell ?? rawCol.render,
+        selector: rawCol.selector ?? (rawCol.key ? (row => row[rawCol.key]) : undefined),
+      }
+
       if (col.name === 'Acciones' || col.button || col.ignoreRowClick) {
         return col
       }
@@ -342,10 +352,10 @@ const DataTableGenerico = ({
         conditionalRowStyles={conditionalRowStyles}
         noDataComponent={
           <div className="p-4 text-center text-muted">
-            {filterText ? 'No se encontraron resultados para la búsqueda.' : noDataText}
+            {filterText ? 'No se encontraron resultados para la búsqueda.' : (emptyText || noDataText)}
           </div>
         }
-        progressPending={cargando}
+        progressPending={cargando || loading}
         progressComponent={
           <div className="my-4 text-center text-muted">
             <CSpinner color="primary" size="sm" className="me-2" />

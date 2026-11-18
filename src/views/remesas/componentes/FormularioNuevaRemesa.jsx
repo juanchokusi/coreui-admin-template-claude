@@ -28,9 +28,13 @@ import ModalCreacionRapidaClientes from '../../clientes/componentes/ModalCreacio
 import { buscarCliente } from '../../../services/clientesService'
 import { branchService } from '../../../services/branchService'
 import { remesasService } from '../../../services/remesasService'
+import { parametrosService } from '../../../services/parametrosService'
+import { mensajeriaService } from '../../../services/mensajeriaService'
 import { useSession } from '../../../hooks/useSession'
 import { isValidSalario, toUpperCaseText, formatATM } from '../../../utils/validaciones'
 import LogoBilletera from '../../../components/common/LogoBilletera'
+import CIcon from '@coreui/icons-react'
+import { cilLockLocked, cilLockUnlocked, cilWarning, cilShieldAlt } from '@coreui/icons'
 
 const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
   // Estados para capturar los clientes seleccionados
@@ -45,10 +49,27 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
   // Estados para los datos de la remesa
   const [monto, setMonto] = useState('')
   const [comision, setComision] = useState('')
+  const [comisionSugeridaMatriz, setComisionSugeridaMatriz] = useState(null)
+  const [esComisionManual, setEsComisionManual] = useState(false)
   const [porcentajeComision, setPorcentajeComision] = useState('CUSTOM')
   const [otrosGastos, setOtrosGastos] = useState('')
   const [monedaPago, setMonedaPago] = useState('PEN')
   const [tipoCambio, setTipoCambio] = useState('')
+  const [tcOficialVigente, setTcOficialVigente] = useState(null)
+  const [tcEsDelDia, setTcEsDelDia] = useState(true)
+  const [tcDesbloqueadoPIN, setTcDesbloqueadoPIN] = useState(false)
+  const [modalPinVisible, setModalPinVisible] = useState(false)
+  const [pinInput, setPinInput] = useState('')
+  const [pinError, setPinError] = useState(null)
+  const [validandoPin, setValidandoPin] = useState(false)
+
+  // Políticas de empresa y umbrales PIN (RN-PAR-07)
+  const [politicasEmpresa, setPoliticasEmpresa] = useState(null)
+  const [montoAutorizadoPIN, setMontoAutorizadoPIN] = useState(false)
+  const [modalPinMontoVisible, setModalPinMontoVisible] = useState(false)
+  const [pinMontoInput, setPinMontoInput] = useState('')
+  const [pinMontoError, setPinMontoError] = useState(null)
+  const [validandoPinMonto, setValidandoPinMonto] = useState(false)
   const [observaciones, setObservaciones] = useState('')
   const [canalCobro, setCanalCobro] = useState('EFECTIVO')
   const [sucursalDestino, setSucursalDestino] = useState('')
@@ -86,18 +107,133 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
     cargarSucursales()
   }, [token, SUCURSAL_ORIGEN_ID])
 
+  // Carga del Tipo de Cambio Oficial Vigente (RN-PAR-02)
+  useEffect(() => {
+    const cargarTipoCambio = async () => {
+      if (!token) return
+      try {
+        const res = await parametrosService.obtenerTipoCambioVigente(token)
+        if (res?.exito && res?.hay_tipo_cambio && res.tipo_cambio) {
+          setTcOficialVigente(res.tipo_cambio)
+          setTcEsDelDia(Boolean(res.es_del_dia))
+          if (monedaPago === 'USD' && !tcDesbloqueadoPIN) {
+            setTipoCambio(String(res.tipo_cambio.tc_remesas || res.tipo_cambio.compra || ''))
+          }
+        }
+      } catch (err) {
+        console.warn('No se pudo precargar el tipo de cambio oficial:', err.message)
+      }
+    }
+    cargarTipoCambio()
+  }, [token, monedaPago, tcDesbloqueadoPIN])
+
+  // Carga de Políticas de Empresa y Umbrales PIN (RN-PAR-07)
+  useEffect(() => {
+    if (!token) return
+    parametrosService
+      .obtenerPoliticasEmpresa(token)
+      .then((res) => {
+        if (res?.exito && res?.politicas) {
+          setPoliticasEmpresa(res.politicas)
+        }
+      })
+      .catch((err) => console.warn('Error al cargar políticas de empresa:', err.message))
+  }, [token])
+
+  // Desbloqueo de T/C mediante PIN de Supervisor (RN-PAR-03)
+  const handleValidarPinTc = async (e) => {
+    e.preventDefault()
+    setPinError(null)
+    const pinLimpio = pinInput.trim().toUpperCase()
+    if (!pinLimpio || pinLimpio.length !== 6) {
+      setPinError('El PIN debe contener exactamente 6 caracteres.')
+      return
+    }
+
+    setValidandoPin(true)
+    try {
+      await mensajeriaService.validarYConsumirPin(token, {
+        codigo: pinLimpio,
+        accion_esperada: 'MODIFICAR_TC',
+      })
+      setTcDesbloqueadoPIN(true)
+      setModalPinVisible(false)
+      setPinInput('')
+      setMensajeAlerta({
+        tipo: 'info',
+        texto: 'Tipo de cambio desbloqueado por código PIN de supervisor.',
+      })
+    } catch (err) {
+      setPinError(err.message || 'Código PIN inválido, revocado o expirado.')
+    } finally {
+      setValidandoPin(false)
+    }
+  }
+
+  // Autorización de Monto Superior al Umbral mediante PIN de Supervisor (RN-PAR-07)
+  const handleValidarPinMonto = async (e) => {
+    e.preventDefault()
+    setPinMontoError(null)
+    const pinLimpio = pinMontoInput.trim().toUpperCase()
+    if (!pinLimpio || pinLimpio.length !== 6) {
+      setPinMontoError('El PIN debe contener exactamente 6 caracteres.')
+      return
+    }
+
+    setValidandoPinMonto(true)
+    try {
+      await mensajeriaService.validarYConsumirPin(token, {
+        codigo: pinLimpio,
+        accion_esperada: 'GENERICO',
+      })
+      setMontoAutorizadoPIN(true)
+      setModalPinMontoVisible(false)
+      setPinMontoInput('')
+      setMensajeAlerta({
+        tipo: 'info',
+        texto: 'Monto superior al umbral autorizado correctamente por supervisor.',
+      })
+      setModalResumenVisible(true)
+    } catch (err) {
+      setPinMontoError(err.message || 'Código PIN inválido, revocado o expirado.')
+    } finally {
+      setValidandoPinMonto(false)
+    }
+  }
+
   const handleMontoChange = (e) => {
+    setMontoAutorizadoPIN(false)
     const rawVal = e.target.value.replace(/\D/g, '')
     if (rawVal === '') {
       setMonto('')
       setComision('')
+      setComisionSugeridaMatriz(null)
+      setEsComisionManual(false)
       return
     }
     
     const numericValue = (parseInt(rawVal, 10) / 100).toFixed(2)
     setMonto(numericValue)
 
-    if (porcentajeComision !== 'CUSTOM') {
+    // Si no es comisión manual, consultar matriz de tarifas (RN-PAR-06)
+    if (!esComisionManual && token) {
+      parametrosService
+        .calcularComisionRemesa(token, numericValue, monedaPago, tipoCambio)
+        .then((res) => {
+          if (res?.exito && res?.tiene_tarifa) {
+            setComision(String(res.comision_sugerida))
+            setComisionSugeridaMatriz(res.comision_sugerida)
+            setPorcentajeComision('CUSTOM')
+          } else if (porcentajeComision !== 'CUSTOM') {
+            const parsedMonto = Number(numericValue)
+            const parsedPorc = Number(porcentajeComision)
+            if (!isNaN(parsedMonto) && !isNaN(parsedPorc)) {
+              setComision((parsedMonto * (parsedPorc / 100)).toFixed(2))
+            }
+          }
+        })
+        .catch(() => {})
+    } else if (porcentajeComision !== 'CUSTOM') {
       const parsedMonto = Number(numericValue)
       const parsedPorc = Number(porcentajeComision)
       if (!isNaN(parsedMonto) && !isNaN(parsedPorc)) {
@@ -109,6 +245,7 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
   const handlePorcentajeChange = (e) => {
     const val = e.target.value
     setPorcentajeComision(val)
+    setEsComisionManual(val === 'CUSTOM')
     if (val !== 'CUSTOM') {
       const parsedMonto = Number(monto)
       const parsedPorc = Number(val)
@@ -123,12 +260,14 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
     if (rawVal === '') {
       setComision('')
       setPorcentajeComision('CUSTOM')
+      setEsComisionManual(true)
       return
     }
     
     const numericValue = (parseInt(rawVal, 10) / 100).toFixed(2)
     setComision(numericValue)
     setPorcentajeComision('CUSTOM')
+    setEsComisionManual(true)
   }
 
   const handleOtrosGastosChange = (e) => {
@@ -247,6 +386,20 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
       return
     }
 
+    // Validación de Umbral Máximo de Envío por PIN (RN-PAR-07)
+    const maxEnvio = Number(politicasEmpresa?.max_monto_envio_remesa) || 0
+    if (maxEnvio > 0 && !montoAutorizadoPIN) {
+      const montoNum = Number(monto) || 0
+      const tcNum = Number(tipoCambio) || 1
+      const montoPen = monedaPago === 'USD' ? montoNum * tcNum : montoNum
+      if (montoPen > maxEnvio) {
+        setPinMontoError(null)
+        setPinMontoInput('')
+        setModalPinMontoVisible(true)
+        return
+      }
+    }
+
     setModalResumenVisible(true)
   }
 
@@ -303,11 +456,14 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
 
   const handlePreguntarFraccionamiento = () => {
     setModalResumenVisible(false);
-    if (Number(monto) > 2000) {
+    // RN-REM-10: Fraccionamiento reservado exclusivamente para moneda nacional (PEN)
+    if (moneda === 'PEN' && Number(monto) > 2000) {
         initFracciones();
         setModalFraccionamientoVisible(true);
-    } else {
+    } else if (moneda === 'PEN') {
         setModalConfirmarFraccionamientoVisible(true);
+    } else {
+        confirmarGuardarRemesa(false);
     }
   };
 
@@ -656,7 +812,29 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
           <CFormInput
             type="text"
             className="fs-5 fw-bold text-primary"
-            label={<span className="small fw-bold">Monto a Enviar</span>}
+            label={
+              <div className="d-flex justify-content-between align-items-center">
+                <span className="small fw-bold">Monto a Enviar</span>
+                {(() => {
+                  const maxEnvio = Number(politicasEmpresa?.max_monto_envio_remesa) || 0
+                  const montoNum = Number(monto) || 0
+                  const tcNum = Number(tipoCambio) || 1
+                  const montoPen = monedaPago === 'USD' ? montoNum * tcNum : montoNum
+                  if (maxEnvio > 0 && montoPen > maxEnvio) {
+                    return montoAutorizadoPIN ? (
+                      <span className="badge bg-success-subtle text-success border border-success-subtle py-0 px-1" style={{ fontSize: '0.68rem' }}>
+                        PIN OK
+                      </span>
+                    ) : (
+                      <span className="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle py-0 px-1" style={{ fontSize: '0.68rem' }} title={`Excede el tope de S/ ${maxEnvio}. Requerirá PIN de supervisor.`}>
+                        Excede Tope (PIN)
+                      </span>
+                    )
+                  }
+                  return null
+                })()}
+              </div>
+            }
             placeholder="S/. 0.00"
             value={formatATM(monto)}
             onChange={handleMontoChange}
@@ -679,10 +857,34 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
           />
         </CCol>
         <CCol xs={4}>
+          <div className="d-flex justify-content-between align-items-center mb-1">
+            <span className="small fw-bold">Comisión</span>
+            {comisionSugeridaMatriz !== null && (
+              esComisionManual ? (
+                <CButton
+                  color="link"
+                  size="sm"
+                  className="p-0 text-decoration-none small text-warning fw-semibold"
+                  style={{ fontSize: '0.7rem' }}
+                  onClick={() => {
+                    setComision(String(comisionSugeridaMatriz))
+                    setEsComisionManual(false)
+                    setPorcentajeComision('CUSTOM')
+                  }}
+                  title="Restablecer a la tarifa calculada por la matriz"
+                >
+                  Restablecer Matriz
+                </CButton>
+              ) : (
+                <span className="badge bg-info-subtle text-info border border-info-subtle py-0 px-1" style={{ fontSize: '0.7rem' }}>
+                  Matriz
+                </span>
+              )
+            )}
+          </div>
           <CFormInput
             type="text"
-            className="fs-5 fw-bold text-success"
-            label={<span className="small fw-bold">Comisión</span>}
+            className={`fs-5 fw-bold ${esComisionManual ? 'text-warning-emphasis' : 'text-success'}`}
             placeholder="S/. 0.00"
             value={formatATM(comision)}
             onChange={handleComisionChange}
@@ -714,15 +916,47 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
           />
         </CCol>
         <CCol xs={4}>
+          <div className="d-flex justify-content-between align-items-center mb-1">
+            <span className="small fw-bold">Tipo Cambio</span>
+            {monedaPago === 'USD' && (
+              tcDesbloqueadoPIN ? (
+                <span className="badge bg-success-subtle text-success border border-success-subtle py-0 px-1" style={{ fontSize: '0.7rem' }}>
+                  <CIcon icon={cilLockUnlocked} className="me-1" size="sm" />
+                  PIN OK
+                </span>
+              ) : (
+                <CButton
+                  color="link"
+                  size="sm"
+                  className="p-0 text-decoration-none small text-warning fw-semibold d-flex align-items-center"
+                  style={{ fontSize: '0.72rem' }}
+                  onClick={() => {
+                    setPinError(null)
+                    setPinInput('')
+                    setModalPinVisible(true)
+                  }}
+                  title="Solicitar PIN de supervisor para modificar la tasa oficial"
+                >
+                  <CIcon icon={cilLockLocked} className="me-1" size="sm" />
+                  Modificar
+                </CButton>
+              )
+            )}
+          </div>
           <CFormInput
             type="text"
-            className="fs-5 fw-bold text-info"
-            label={<span className="small fw-bold">Tipo Cambio</span>}
+            className={`fs-5 fw-bold ${tcDesbloqueadoPIN ? 'text-primary bg-white' : 'text-info bg-light'}`}
             placeholder="0.0000"
             value={tipoCambio}
             onChange={handleTipoCambioChange}
-            disabled={monedaPago === 'PEN'}
+            disabled={monedaPago === 'PEN' || (monedaPago === 'USD' && !tcDesbloqueadoPIN)}
           />
+          {monedaPago === 'USD' && !tcEsDelDia && tcOficialVigente && (
+            <div className="text-warning small mt-1 font-monospace" style={{ fontSize: '0.7rem' }}>
+              <CIcon icon={cilWarning} size="sm" className="me-1" />
+              Heredado ({tcOficialVigente.fecha})
+            </div>
+          )}
         </CCol>
       </CRow>
 
@@ -909,6 +1143,89 @@ const FormularioNuevaRemesa = ({ onGuardadoExitoso, idSucursalOrigen }) => {
         clienteExistente={beneficiario}
         onGuardar={handleBeneficiarioActualizado}
       />
+
+      {/* Modal para Autorización de Modificación de Tipo de Cambio (RN-PAR-03) */}
+      <CModal visible={modalPinVisible} onClose={() => setModalPinVisible(false)} alignment="center" size="sm">
+        <CModalHeader className="py-2">
+          <CModalTitle className="fs-6 d-flex align-items-center gap-2">
+            <CIcon icon={cilShieldAlt} className="text-warning" />
+            Autorización de Supervisor
+          </CModalTitle>
+        </CModalHeader>
+        <CModalBody className="py-3">
+          <p className="small text-body-secondary mb-3">
+            Para modificar el Tipo de Cambio oficial fijado en la pizarra, ingrese el código <strong>PIN de 6 dígitos</strong> otorgado por su supervisor:
+          </p>
+          {pinError && (
+            <CAlert color="danger" className="py-2 small mb-3">
+              {pinError}
+            </CAlert>
+          )}
+          <CForm onSubmit={handleValidarPinTc}>
+            <CFormInput
+              type="text"
+              maxLength={6}
+              placeholder="CÓDIGO PIN (6 DÍGITOS)"
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value.toUpperCase())}
+              className="text-center fs-4 font-monospace fw-bold tracking-widest text-primary mb-3"
+              autoFocus
+              required
+              disabled={validandoPin}
+            />
+            <div className="d-flex justify-content-end gap-2">
+              <CButton color="secondary" size="sm" variant="ghost" onClick={() => setModalPinVisible(false)} disabled={validandoPin}>
+                Cancelar
+              </CButton>
+              <CButton type="submit" color="primary" size="sm" disabled={validandoPin || pinInput.trim().length !== 6}>
+                {validandoPin ? 'Validando...' : 'Desbloquear T/C'}
+              </CButton>
+            </div>
+          </CForm>
+        </CModalBody>
+      </CModal>
+
+      {/* Modal para Autorización de Monto Superior a Umbral de Envío (RN-PAR-07) */}
+      <CModal visible={modalPinMontoVisible} onClose={() => setModalPinMontoVisible(false)} alignment="center" size="sm">
+        <CModalHeader className="py-2">
+          <CModalTitle className="fs-6 d-flex align-items-center gap-2">
+            <CIcon icon={cilShieldAlt} className="text-warning" />
+            Umbral de Supervisión Excedido
+          </CModalTitle>
+        </CModalHeader>
+        <CModalBody className="py-3">
+          <p className="small text-body-secondary mb-3">
+            El monto del giro supera el tope máximo permitido por la empresa (
+            <strong>S/ {Number(politicasEmpresa?.max_monto_envio_remesa || 0).toFixed(2)}</strong>). Ingrese el código <strong>PIN de 6 dígitos</strong> otorgado por su supervisor:
+          </p>
+          {pinMontoError && (
+            <CAlert color="danger" className="py-2 small mb-3">
+              {pinMontoError}
+            </CAlert>
+          )}
+          <CForm onSubmit={handleValidarPinMonto}>
+            <CFormInput
+              type="text"
+              maxLength={6}
+              placeholder="CÓDIGO PIN (6 DÍGITOS)"
+              value={pinMontoInput}
+              onChange={(e) => setPinMontoInput(e.target.value.toUpperCase())}
+              className="text-center fs-4 font-monospace fw-bold tracking-widest text-primary mb-3"
+              autoFocus
+              required
+              disabled={validandoPinMonto}
+            />
+            <div className="d-flex justify-content-end gap-2">
+              <CButton color="secondary" size="sm" variant="ghost" onClick={() => setModalPinMontoVisible(false)} disabled={validandoPinMonto}>
+                Cancelar
+              </CButton>
+              <CButton type="submit" color="primary" size="sm" disabled={validandoPinMonto || pinMontoInput.trim().length !== 6}>
+                {validandoPinMonto ? 'Validando...' : 'Autorizar Giro'}
+              </CButton>
+            </div>
+          </CForm>
+        </CModalBody>
+      </CModal>
     </CForm>
   )
 }

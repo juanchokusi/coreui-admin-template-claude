@@ -30,11 +30,16 @@ const EmitirComprobante = React.lazy(() => import('./views/facturacion/EmitirCom
 const HistorialFacturacion = React.lazy(() => import('./views/facturacion/HistorialFacturacion'))
 const ReporteFacturacion = React.lazy(() => import('./views/reportes/ReporteFacturacion'))
 const GestionAutorizaciones = React.lazy(() => import('./views/administracion/GestionAutorizaciones'))
+const ConsolaAuditoriaAdmin = React.lazy(() => import('./views/admin/auditoria/ConsolaAuditoriaAdmin'))
+const TorreControlCajas = React.lazy(() => import('./views/admin/torreControl/TorreControlCajas'))
+const PoliticasParametrosAdmin = React.lazy(() => import('./views/admin/parametros/PoliticasParametrosAdmin'))
+const HistorialRemesas = React.lazy(() => import('./views/remesas/HistorialRemesas'))
 const MisMarcaciones = React.lazy(() => import('./views/rh/MisMarcaciones'))
 const GestionAsistencia = React.lazy(() => import('./views/rh/GestionAsistencia'))
 const GestionPermisos = React.lazy(() => import('./views/rh/GestionPermisos'))
 const GestionPagos = React.lazy(() => import('./views/rh/GestionPagos'))
 const DirectorioPersonal = React.lazy(() => import('./views/rh/DirectorioPersonal'))
+const ModuloGerencial = React.lazy(() => import('./views/gerencial/ModuloGerencial'))
 
 // Componentes de Página Completa (Rutas Públicas)
 const Login = React.lazy(() => import('./views/pages/login/Login'))
@@ -70,8 +75,10 @@ export const protectedRoutes = [
     element: OperacionesAgentes,
   },
   { path: '/autorizaciones', name: 'Gestión de Autorizaciones', element: GestionAutorizaciones },
-  { path: '/admin/autorizaciones', name: 'Gestión de Autorizaciones', element: GestionAutorizaciones },
-  { path: '/administracion/autorizaciones', name: 'Gestión de Autorizaciones', element: GestionAutorizaciones },
+  { path: '/admin/autorizaciones', name: 'Consola Central de Auditoría y PINs', element: ConsolaAuditoriaAdmin },
+  { path: '/administracion/autorizaciones', name: 'Consola Central de Auditoría y PINs', element: ConsolaAuditoriaAdmin },
+  { path: '/admin/auditoria', name: 'Consola Central de Auditoría', element: ConsolaAuditoriaAdmin },
+  { path: '/administracion/auditoria', name: 'Consola Central de Auditoría', element: ConsolaAuditoriaAdmin },
 
   {
     path: '/agentes-bancarios',
@@ -88,11 +95,15 @@ export const protectedRoutes = [
   // Remesas
   { path: '/remesas/recepcion', name: 'Recepción de Remesas', element: ReceptorRemesas },
   { path: '/remesas/entrega', name: 'Entrega de Remesas', element: EntregaRemesas },
-  { path: '/remesas/historial', name: 'Historial de Remesas', element: Blank },
+  { path: '/remesas/historial', name: 'Historial de Remesas', element: HistorialRemesas },
+  { path: '/admin/control-remesas', name: 'Consola Maestra de Remesas', element: HistorialRemesas },
 
   // Caja y Agencia
   { path: '/caja/cajas', name: 'Gestión de Cajas', element: GestionCaja },
   { path: '/caja/apertura', name: 'Apertura de Caja', element: AperturaCaja },
+  { path: '/caja/torre-control', name: 'Torre de Control de Cajas', element: TorreControlCajas },
+  { path: '/admin/torre-control', name: 'Torre de Control de Cajas', element: TorreControlCajas },
+  { path: '/admin/parametros', name: 'Políticas y Parámetros Globales', element: PoliticasParametrosAdmin },
 
   // Clientes
   { path: '/clientes/gestion', name: 'Gestión de Clientes', element: AdminClientes },
@@ -109,6 +120,8 @@ export const protectedRoutes = [
   { path: '/facturacion/historial', name: 'Historial Facturación', element: HistorialFacturacion },
 
   // Reportes
+  { path: '/gerencial', name: 'Módulo Gerencial', element: ModuloGerencial },
+  { path: '/reportes/gerencial', name: 'Módulo Gerencial', element: ModuloGerencial },
   { path: '/reportes/remesas', name: 'Reportes Remesas', element: Blank },
   { path: '/reportes/caja', name: 'Reportes Caja', element: Blank },
   { path: '/reportes/rh', name: 'Reportes Personal', element: Blank },

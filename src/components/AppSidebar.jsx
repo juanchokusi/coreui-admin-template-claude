@@ -131,8 +131,77 @@ const AppSidebar = () => {
     // 1. Hacemos una copia del estado de los ítems traídos de la base de datos.
     let items = [...menuItems]
 
-    // 2. Si el rol es administrador, inyectamos el ítem interactivo para abrir la modal de inactividad
-    if (rol === 'ADMIN') {
+    const userRol = String(rol || sessionStorage.getItem('session_rol') || '').toUpperCase().trim()
+
+    // 2. Si el rol es administrador o supervisor, inyectamos la Torre de Control si no viene en el menú
+    if (userRol === 'ADMIN' || userRol === 'SUPERVISOR') {
+      const hasTorre = items.some(
+        (item) =>
+          item.to === '/admin/torre-control' ||
+          item.name === 'Torre de Control' ||
+          (Array.isArray(item.items) && item.items.some((sub) => sub.to === '/admin/torre-control'))
+      )
+      if (!hasTorre) {
+        // Se coloca al inicio o tras el Dashboard
+        const dashIndex = items.findIndex((item) => item.to === '/dashboard')
+        const torreItem = {
+          component: CNavItem,
+          name: 'Torre de Control',
+          to: '/admin/torre-control',
+          icon: <CIcon icon={iconSet.cilSpeedometer} customClassName="nav-icon" />,
+        }
+        if (dashIndex !== -1) {
+          items.splice(dashIndex + 1, 0, torreItem)
+        } else {
+          items.unshift(torreItem)
+        }
+      }
+
+      // Inyectar Políticas y Parámetros si no está en el menú
+      const hasParametros = items.some(
+        (item) =>
+          item.to === '/admin/parametros' ||
+          item.name === 'Políticas y Parámetros' ||
+          (Array.isArray(item.items) && item.items.some((sub) => sub.to === '/admin/parametros'))
+      )
+      if (!hasParametros) {
+        const torreIndex = items.findIndex((item) => item.to === '/admin/torre-control')
+        const dashIndex = items.findIndex((item) => item.to === '/dashboard')
+        const insertIndex = torreIndex !== -1 ? torreIndex + 1 : (dashIndex !== -1 ? dashIndex + 1 : 0)
+        const parametrosItem = {
+          component: CNavItem,
+          name: 'Políticas y Parámetros',
+          to: '/admin/parametros',
+          icon: <CIcon icon={iconSet.cilSettings} customClassName="nav-icon" />,
+        }
+        items.splice(insertIndex, 0, parametrosItem)
+      }
+
+      // Inyectar Módulo Gerencial (MOD-24) si es ADMIN
+      if (userRol === 'ADMIN') {
+        const hasGerencial = items.some(
+          (item) =>
+            item.to === '/gerencial' ||
+            item.name === 'Módulo Gerencial' ||
+            (Array.isArray(item.items) && item.items.some((sub) => sub.to === '/gerencial'))
+        )
+        if (!hasGerencial) {
+          const torreIndex = items.findIndex((item) => item.to === '/admin/torre-control')
+          const dashIndex = items.findIndex((item) => item.to === '/dashboard')
+          const insertIndex = torreIndex !== -1 ? torreIndex + 1 : (dashIndex !== -1 ? dashIndex + 1 : 0)
+          const gerencialItem = {
+            component: CNavItem,
+            name: 'Módulo Gerencial',
+            to: '/gerencial',
+            icon: <CIcon icon={iconSet.cilChartLine || iconSet.cilSpeedometer} customClassName="nav-icon" />,
+          }
+          items.splice(insertIndex, 0, gerencialItem)
+        }
+      }
+    }
+
+    // 3. Si el rol es administrador, inyectamos el ítem interactivo para abrir la modal de inactividad
+    if (userRol === 'ADMIN') {
       const hasConfig = items.some((item) => item.name === 'Configuración')
       if (!hasConfig) {
         items = [

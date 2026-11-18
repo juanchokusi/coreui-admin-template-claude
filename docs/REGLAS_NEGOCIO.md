@@ -296,6 +296,10 @@ Este documento compila las directrices, restricciones lógicas y reglas financie
 - `forma_pago` es siempre `'CONTADO'`. En Historial y Reportes, `CAJERO` ve su sucursal activa y `ADMIN`/`SUPERVISOR` toda la empresa.
 - Impresión/descarga en **Ticket térmico 80 mm** (`configuracion_ticket` + QR fiscal) y **A4 PDF**, más envío rápido por WhatsApp, y **Registro de Ventas** exportable a CSV/Excel en `/reportes/facturacion`.
 
+### RN-FAC-27: Alcance de Comprobantes Internos y Tickets Térmicos (2026-11-06 14:45:00-05:00)
+- **Operación Local con Numeración Interna:** La emisión y control de comprobantes opera de forma 100% autónoma con correlativos atómicos y diseño térmico de 80 mm gestionado internamente por el sistema (`configuracion_ticket` y `numeracion_comprobantes`).
+- **Desestimación de PSE / OSE SUNAT en Línea:** Queda formalmente desestimada la conexión en línea o certificación electrónica con operadores PSE / OSE o consumo de APIs SUNAT directas en esta etapa de desarrollo.
+
 ---
 
 ## 10. Reglas del Módulo Dashboard (`MOD-20`)
@@ -465,3 +469,116 @@ Este documento compila las directrices, restricciones lógicas y reglas financie
 - **Consulta Avanzada (MOD-05):** La consola administrativa incorpora un motor de búsqueda multicriterio con filtros combinables: código de remesa, DNI/RUC y nombres de remitente/beneficiario, rango de fechas con atajos rápidos, estado (`REGISTRADA`, `COBRADA`, `COBRADA_PARCIALMENTE`, `ANULADA`, `VENCIDA`), medio de entrega / billetera digital, sucursales de origen y entrega, y rango de montos.
 - **Trazabilidad y Expansión:** La grilla de resultados integra `FilaExpandibleGenerica` para consultar el desglose de fracciones pagadas, comprobantes fiscales emitidos y visualización de vouchers bancarios adjuntos.
 - **Exportación UTF-8 con BOM:** El sistema permite la exportación de las consultas filtradas a formato CSV / Excel aplicando cabecera BOM UTF-8 (`\uFEFF`) para garantizar la integridad de caracteres especiales y compatibilidad total con hojas de cálculo.
+
+### RN-REM-10: Fraccionamiento Exclusivo en Moneda Nacional (PEN) (2026-11-06 14:45:00-05:00)
+- **Restricción Unidivisa:** El servicio de entrega o pago fraccionado de remesas (`remesas_fracciones`) está reservado exclusivamente para giros emitidos en **Soles (PEN)**.
+- **Prohibición en Dólares:** Las remesas registradas en Dólares Americanos (`USD`) no admiten fraccionamiento de entrega; deben liquidarse en un único pago en ventanilla (convertido a Soles según el tipo de cambio pactado).
+- **Validación Dual:** La restricción se aplica en el frontend (`FormularioNuevaRemesa.jsx`) omitiendo el flujo de fraccionamiento para divisas extranjeras, y en el backend (`sp_registrar_remesa_fraccionada`) rechazando cualquier intento con divisa distinta de `PEN`.
+
+### RN-REM-11: Liquidez Consolidada Inter-Sedes (Sin Compensación Contable) (2026-11-06 14:45:00-05:00)
+- **Bolsa de Liquidez Unificada:** Los flujos y compromisos de giros entre sucursales de la misma empresa operan bajo el principio de caja y tesorería corporativa consolidada.
+- **Sin Cámara de Compensación (Clearing):** No se generan asientos contables de compensación inter-sedes ni se requiere un submódulo de liquidación recíproca entre sucursales; la compensación se refleja naturalmente en el balance y disponibilidad consolidada de la empresa.
+
+---
+
+## 12. Reglas de la Torre de Control y Supervisión Operativa (2026-11-04 16:40:00-05:00)
+
+### RN-TOR-01: Semáforo y Alerta de Techo Máximo de Gaveta
+- **Configuración por Sucursal:** Cada sucursal dispone de un campo `limite_efectivo_gaveta numeric(12,2)` (por defecto S/ 5,000.00), configurable por el Administrador.
+- **Semáforo Porcentual:**
+  - 🟢 **Normal:** Saldo estimado en gaveta < 70% del límite de la sucursal.
+  - 🟡 **Alerta Preventiva:** Saldo estimado entre 70% y 99% del límite.
+  - 🔴 **Excedido (Crítico):** Saldo estimado $\ge$ 100% del límite. Advierte riesgo de sobreacumulación y exige evacuación mediante traslado a banco o a otra sucursal.
+
+### RN-TOR-02: Cierre Forzoso Administrativo por Supervisión
+- **Facultad de Desbloqueo:** El Administrador o Supervisor tiene potestad para forzar el cierre de cualquier caja abierta de fechas anteriores (`es_huerfana = true`), registrando el autor del cierre, fecha/hora y motivo explicativo obligatorio.
+- **Inmutabilidad y Auditoría:** La operación queda asentada de forma indeleble en `auditoria_sesiones` con el evento `CIERRE_FORZOSO_CAJA` y expira de inmediato los códigos PIN de autorización vinculados a dicha caja (`sp_expirar_pins_turno`).
+
+### RN-TOR-03: Modalidad Dual de Cierre Forzoso
+- **Modo 1 (Conteo Físico en Sede):** Permite al supervisor en sitio ingresar el desglose de billetes y monedas encontrados en la gaveta física. La diferencia resultante se imputa formalmente al arqueo del cajero ausente con tipo `CIERRE_FORZOSO_FISICO`.
+- **Modo 2 (Cierre Contable de Emergencia):** Si no hay supervisor en sede, el Administrador cierra de oficio igualando el saldo final al saldo contable del sistema (diferencia S/ 0.00) con tipo `CIERRE_FORZOSO_SISTEMA`.
+
+### RN-TOR-04: Desbloqueo Inmediato de Sucursal
+- Una vez procesado el cierre forzoso, la sucursal queda liberada de forma inmediata de la restricción `RN-CAJ-05`, permitiendo que el nuevo personal abra la caja del día (`sp_aperturar_caja`) sin demoras operativas.
+
+### RN-TOR-05: Unidivisa Estricta en Soles (PEN)
+- Todos los cálculos de saldo en mano, techos de gaveta, arqueos de cierre y monitoreo de traslados de la Torre de Control operan invariablemente en Soles (PEN).
+
+---
+
+## 13. Reglas de Políticas y Parámetros Globales (2026-11-04 16:55:00-05:00)
+
+### RN-PAR-01: Registro Diario de Tipo de Cambio Multi-Tenant
+- **Cotizaciones Oficiales:** El Administrador o Supervisor fija diariamente las tasas de cambio de la empresa: T/C Compra (`compra numeric(10,4)`), T/C Venta (`venta numeric(10,4)`) y T/C Remesas (`tc_remesas numeric(10,4)`).
+- **Consistencia Matemática:** La tasa de compra no puede exceder a la tasa de venta (`compra <= venta`).
+- **Aislamiento Multi-Empresa:** Cada empresa gestiona su propia pizarra diaria de cotizaciones en la tabla `tipo_cambio_diario`, con clave única compuesta `(id_empresa, fecha)`.
+
+### RN-PAR-02: Herencia Automática de Última Tasa con Alerta Preventiva
+- **Continuidad de Ventanilla:** Si al inicio de la jornada el Administrador aún no ha cargado la tasa del día, las operaciones en USD no se bloquean; el sistema hereda automáticamente la última tasa vigente registrada en la empresa.
+- **Trazabilidad Visual:** La interfaz de ventanilla y la pizarra de control presentan un indicador de advertencia (`es_del_dia = false`) señalando la fecha de origen de la cotización heredada hasta que se registre la tasa oficial de la jornada.
+
+### RN-PAR-03: Tasa Oficial Bloqueada en Ventanilla y Desbloqueo por PIN
+- **Protección de Tarifa:** En el formulario de emisión de remesas, el Tipo de Cambio se precarga bloqueado en modo de solo lectura. Queda prohibida la edición libre o manual por parte del cajero.
+- **Excepción Autorizada:** Si se pacta una tasa preferencial por negociación especial, el cajero debe ingresar un código PIN de supervisor válido de 6 dígitos (`CAMBIO_TIPO_CAMBIO` o `GENERICO`) para desbloquear el campo. La transacción conserva el T/C final pactado en la cabecera de la remesa.
+
+### RN-PAR-04: Matriz Unificada de Tarifas de Remesas en Soles (PEN) (2026-11-04 17:21:00-05:00)
+- **Definición Unidivisa:** La matriz escalonada de comisiones de remesas se configura íntegramente en Soles (PEN) por empresa.
+- **Evaluación Multidivisa:** En envíos pactados en Dólares (USD), el sistema convierte el monto a Soles utilizando el Tipo de Cambio oficial vigente para ubicar el tramo tarifario correspondiente, calcula la comisión en Soles y finalmente la reconvierte a Dólares con 2 decimales exactos.
+
+### RN-PAR-05: Modalidades de Cálculo de Tarifario de Remesas (2026-11-04 17:21:00-05:00)
+- **Modalidades Soportadas:** Cada tramo tarifario admite una de tres fórmulas de cobro:
+  1. `FIJO`: Comisión fija monetaria en Soles (`comision_fija`).
+  2. `PORCENTUAL`: Porcentaje sobre el monto del giro (`porcentaje`).
+  3. `MIXTO`: Cargo base fijo más porcentaje sobre el giro (`comision_fija + monto * (porcentaje / 100)`).
+
+### RN-PAR-06: Sugerencia Automática vs Flexibilidad de Negociación en Ventanilla (2026-11-04 17:21:00-05:00)
+- **Cálculo Reactivo:** Al digitar el importe del giro, la ventanilla calcula y sugiere automáticamente la comisión de la matriz, desplegando la insignia `Sugerida (Matriz)`.
+- **Flexibilidad de Negociación:** El cajero puede modificar libremente la comisión pactada con el cliente; el sistema conmuta la insignia a `Manual / Negociada` y habilita un botón para restablecer la tarifa calculada por la matriz cuando sea necesario.
+
+### RN-PAR-07: Umbrales y Límites Operativos por PIN de Supervisor (2026-11-04 17:35:00-05:00)
+- **Configuración por Empresa:** Se centraliza en la tabla `politicas_empresa` los topes máximos por operación para:
+  1. Envíos de remesas (`max_monto_envio_remesa`).
+  2. Pagos de remesas en ventanilla (`max_monto_pago_remesa`).
+  3. Egresos manuales de caja (`max_monto_egreso_caja`).
+  4. Transacciones de agente bancario (`max_monto_agente`).
+  5. Margen de tolerancia de descuadre en cierre de caja (`tolerancia_descuadre_caja`).
+- **Regla del Cero (Sin Límite):** Todo umbral fijado en `0.00` representa **SIN LÍMITE** (modo libre, sin requerir PIN).
+- **Valores por Defecto:** Al crearse las políticas de una empresa, todos los umbrales se inicializan en `0.00` (sin límite).
+- **Activación de Bloqueo Preventivo:** Cuando un umbral tiene un valor mayor a cero (`> 0.00`), cualquier operación en ventanilla que exceda dicho importe bloqueará la acción y exigirá la validación en vivo de un código PIN de supervisor de 6 dígitos emitido para la acción correspondiente (o `GENERICO`).
+
+---
+
+## 14. Módulo Gerencial y Flujo de Caja Efectivo Real (2026-11-06 17:15:00-05:00)
+
+### RN-GER-01: Exclusividad de Acceso Administrativo
+- El Módulo Gerencial y sus procedimientos analíticos son de uso exclusivo para usuarios con rol `ADMIN`. El acceso por operadores o cajeros regulares queda restringido tanto en interfaz como a nivel de base de datos (`fn_validar_token`).
+
+### RN-GER-02: Consolidación Estricta en Moneda Nacional (PEN)
+- La totalidad de saldos, ingresos, egresos y utilidades se consolidan en Soles (PEN) con 2 decimales exactos (`RN-FIN-01`). Las operaciones en USD se convierten según la tasa de cambio vigente de la jornada.
+
+### RN-GER-03: Fórmulas Financieras de Flujo de Caja Real
+- **Saldo Total:** Saldo Inicial + Total Ingresos de Caja - Total Egresos de Caja.
+- **Efectivo Neto:** Saldo Total - Pasivo de Remesas Pendientes por Pagar en Sede.
+- **Gastos Netos:** Total Egresos excluyendo entregas de remesas a clientes y traslados internos de efectivo entre sedes o agentes.
+- **Utilidad por Sucursal:** Suma de comisiones de remesas captadas + utilidad de agentes corresponsales asignados + utilidad neta de cuentas asociadas.
+- **Ingreso Pasivo:** Utilidad por Sucursal - Gastos Netos (margen de contribución real de la sede).
+
+### RN-GER-04: Clasificación Analítica de Ingresos por Sucursal
+- Estructura las 14 columnas de entrada de efectivo: `Saldo_Inicial`, `Importe` (remesas emitidas), `Cargo` (otros gastos cobrados), `Comision` (comisiones cobradas), y movimientos de caja clasificados según conceptos (`Ajustes`, `Recargas`, `Retiro Agte-Asoc`, `Traslado Efe Agte>>Sucu`, `Traslado Efe Sucu>>Sucu`, `Transf_Recibidas`, `Otros_Ing`), y el `Total_Ingreso` consolidado de la jornada.
+
+### RN-GER-05: Clasificación Analítica de Gastos por Sucursal
+- Estructura las 21 columnas de salidas de fondos de la sede: pasivo de `Pendientes`, `Entregas` (pago de giros en ventanilla), y gastos operativos desagregados (`Alimentacion`, `Utiles_Mante`, `Impuestos`, `Transporte`, `Letras_Bancos`, `Alquiler`, `Servicios`, `Viaticos`, `Imprevistos`, `Honors`, `Comision_Giros`, `Comision_Retiro`, `Giro_Bancos`, `Tras_Cta_Agte`, `Tras_Efec_Sucu`, `Tras_Efec_Agte`, `Otros`), y el `Total_Gastos` consolidado.
+
+### RN-GER-06: Rendimiento y Metas Mensuales de Agentes Corresponsales (Bloque 2)
+- Las metas mensuales de cada corresponsal bancario en número de transacciones (`meta_movimientos`) se gestionan en la tabla `metas_agente`.
+- `Acumulado`: Conteo acumulativo de operaciones (`nro_movs`) del agente desde el día 1 del mes hasta la fecha de corte.
+- `Diferencia`: $$\text{Diferencia} = \text{Acumulado} - \text{Meta}$$
+- `Utilidad Agente`: $$\text{Utilidad Agente} = \text{Comision Atencion} - \text{Comision ITF} - \text{Otros Gastos} - \text{Gastos Agente}$$
+
+### RN-GER-07: Movimientos de Cuentas Asociadas (Cuentas Empresa) (Bloque 2)
+- Consolida las transacciones bancarias corporativas operadas por usuario y cuenta bancaria de empresa.
+- `Comision_Telegiro`: Costo financiero cobrado por la entidad bancaria por el giro.
+- `Utilidad Asociados`: $$\text{Utilidad} = \text{Comisiones de Servicio Giros} - \text{Comision Telegiro} - \text{Comision ITF} - \text{Otros Gastos} - \text{Gastos}$$
+
+
+

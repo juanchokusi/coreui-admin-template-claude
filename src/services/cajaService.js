@@ -362,4 +362,53 @@ export const cajaService = {
 
     return { exito: true, estado_caja: 'ABIERTA_HOY' }
   },
+
+  /**
+   * Obtiene la información consolidada en vivo de la Torre de Control de Cajas (RN-TOR-01 a RN-TOR-05).
+   */
+  obtenerTorreControlCajas: async (token) => {
+    const { data, error } = await supabase.rpc('sp_obtener_torre_control_cajas', {
+      p_token: token,
+    })
+    if (error) throw error
+    return data
+  },
+
+  /**
+   * Actualiza el techo máximo de efectivo en gaveta de una sucursal (RN-TOR-01).
+   */
+  actualizarLimiteGavetaSucursal: async (token, idSucursal, nuevoLimite) => {
+    const { data, error } = await supabase.rpc('sp_actualizar_limite_gaveta_sucursal', {
+      p_token: token,
+      p_id_sucursal: Number(idSucursal),
+      p_nuevo_limite: Number(nuevoLimite),
+    })
+    if (error) throw error
+    return data
+  },
+
+  /**
+   * Ejecuta el cierre forzoso administrativo de una caja abierta de días anteriores (RN-TOR-02, RN-TOR-03).
+   * @param {string} token
+   * @param {Object} params
+   * @param {number} params.idCaja
+   * @param {'CONTABLE_SISTEMA'|'CONTEO_FISICO'} params.tipoCierre
+   * @param {number|null} [params.montoFisico]
+   * @param {Array|null} [params.detalles]
+   * @param {string} params.motivo
+   * @param {string|null} [params.voucherUrl]
+   */
+  cerrarCajaForzoso: async (token, { idCaja, tipoCierre, montoFisico = null, detalles = null, motivo, voucherUrl = null }) => {
+    const { data, error } = await supabase.rpc('sp_cerrar_caja_forzoso', {
+      p_token: token,
+      p_id_caja: Number(idCaja),
+      p_tipo_cierre: tipoCierre,
+      p_monto_fisico: montoFisico !== null ? Number(montoFisico) : null,
+      p_detalles: detalles || null,
+      p_motivo: String(motivo).trim(),
+      p_voucher_url: voucherUrl || null,
+    })
+    if (error) throw error
+    return data
+  },
 }

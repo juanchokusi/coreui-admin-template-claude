@@ -2467,3 +2467,488 @@ $function$ LANGUAGE plpgsql SECURITY DEFINER;
 
 GRANT EXECUTE ON FUNCTION sp_listar_resumen_cajas_mes(UUID, DATE, BIGINT, BIGINT) TO anon, authenticated;
 
+-- ============================================================================
+-- MÓDULO TORRE DE CONTROL Y SUPERVISIÓN CENTRALIZADA (RN-TOR-01 a RN-TOR-05)
+-- ============================================================================
+
+-- 1. Adecuación DDL: Límite de gaveta por sucursal y valores de arqueo
+ALTER TABLE sucursales ADD COLUMN IF NOT EXISTS limite_efectivo_gaveta NUMERIC(12,2) DEFAULT 5000.00;
+COMMENT ON COLUMN sucursales.limite_efectivo_gaveta IS 'Techo máximo de efectivo permitido en gaveta antes de generar alerta en Torre de Control (RN-TOR-01)';
+
+ALTER TYPE tipo_arqueo ADD VALUE IF NOT EXISTS 'CIERRE_FORZOSO_SISTEMA';
+ALTER TYPE tipo_arqueo ADD VALUE IF NOT EXISTS 'CIERRE_FORZOSO_FISICO';
+
+-- ============================================================================
+-- sp_actualizar_limite_gaveta_sucursal (RN-TOR-01)
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_actualizar_limite_gaveta_sucursal(
+    p_token UUID,
+    p_id_sucursal BIGINT,
+    p_nuevo_limite NUMERIC(12,2)
+) RETURNS JSON AS $function$
+DECLARE
+    v_empleado BIGINT;
+    v_empresa BIGINT;
+    v_rol rol_empleado;
+BEGIN
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    IF v_empleado IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Sesión no válida o expirada.');
+    END IF;
+
+    SELECT e.id_empresa, e.rol INTO v_empresa, v_rol FROM empleados e WHERE e.id_empleado = v_empleado;
+
+    IF v_rol NOT IN ('ADMIN', 'SUPERVISOR') THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Permiso denegado. Solo administradores o supervisores pueden modificar los límites de gaveta.');
+    END IF;
+
+    IF p_nuevo_limite IS NULL OR p_nuevo_limite < 0 THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'El límite de efectivo debe ser un monto válido mayor o igual a 0.00.');
+    END IF;
+
+    UPDATE sucursales
+    SET limite_efectivo_gaveta = p_nuevo_limite,
+        updated_at = now()
+    WHERE id_sucursal = p_id_sucursal AND id_empresa = v_empresa;
+
+    IF NOT FOUND THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'La sucursal especificada no existe o no pertenece a tu empresa.');
+    END IF;
+
+    RETURN json_build_object(
+        'exito', true, 
+        'mensaje', 'Límite de efectivo en gaveta actualizado correctamente.',
+        'id_sucursal', p_id_sucursal,
+        'nuevo_limite', p_nuevo_limite
+    );
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION sp_actualizar_limite_gaveta_sucursal(UUID, BIGINT, NUMERIC) TO anon, authenticated;
+
+-- ============================================================================
+-- sp_cerrar_caja_forzoso (RN-TOR-02, RN-TOR-03: Cierre Forzoso Administrativo)
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_cerrar_caja_forzoso(
+    p_token UUID,
+    p_id_caja BIGINT,
+    p_tipo_cierre VARCHAR,      -- 'CONTABLE_SISTEMA' | 'CONTEO_FISICO'
+    p_monto_fisico NUMERIC(12,2) DEFAULT NULL,
+    p_detalles JSONB DEFAULT NULL,
+    p_motivo TEXT DEFAULT NULL,
+    p_voucher_url TEXT DEFAULT NULL
+) RETURNS JSON AS $function$
+DECLARE
+    v_empleado BIGINT;
+    v_empresa BIGINT;
+    v_rol rol_empleado;
+    v_admin_nombre VARCHAR;
+    v_caja cajas%ROWTYPE;
+    v_sucursal sucursales%ROWTYPE;
+    v_id_arqueo BIGINT;
+    v_ingresos_movimientos NUMERIC(12,2) := 0;
+    v_ingresos_remesas NUMERIC(12,2) := 0;
+    v_ingresos NUMERIC(12,2) := 0;
+    v_egresos NUMERIC(12,2) := 0;
+    v_saldo_sistema NUMERIC(12,2) := 0;
+    v_monto_fisico_final NUMERIC(12,2) := 0;
+    v_diferencia NUMERIC(12,2) := 0;
+    v_tipo_arqueo VARCHAR;
+    v_detalle JSONB;
+BEGIN
+    -- 1. Validar sesión
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    IF v_empleado IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Sesión no válida o expirada.');
+    END IF;
+
+    SELECT e.id_empresa, e.rol, (e.nombres || ' ' || e.apellidos)
+    INTO v_empresa, v_rol, v_admin_nombre
+    FROM empleados e 
+    WHERE e.id_empleado = v_empleado;
+
+    IF v_rol::TEXT NOT IN ('ADMIN', 'SUPERVISOR') THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Permiso denegado. Solo administradores o supervisores pueden ejecutar el cierre forzoso de caja.');
+    END IF;
+
+    -- 2. Validar caja
+    IF p_id_caja IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Debe especificar el identificador de la caja.');
+    END IF;
+
+    SELECT * INTO v_caja 
+    FROM cajas 
+    WHERE id_caja = p_id_caja AND id_empresa = v_empresa AND estado = 'ABIERTA'
+    LIMIT 1;
+
+    IF v_caja.id_caja IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'La caja especificada no existe, no está abierta o no pertenece a tu empresa.');
+    END IF;
+
+    SELECT * INTO v_sucursal FROM sucursales WHERE id_sucursal = v_caja.id_sucursal;
+
+    -- 3. Validar motivo obligatorio (RN-TOR-02)
+    IF p_motivo IS NULL OR TRIM(p_motivo) = '' THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'El motivo del cierre forzoso por supervisión es obligatorio.');
+    END IF;
+
+    -- 4. Calcular saldo del sistema (RN-CAJ-04 / RN-CAJ-07)
+    SELECT COALESCE(SUM(monto_ingreso), 0) INTO v_ingresos_movimientos
+    FROM movimientos_caja
+    WHERE id_caja = v_caja.id_caja AND medio = 'EFECTIVO' AND estado = 'ACTIVO';
+
+    SELECT COALESCE(SUM(COALESCE(r.monto, 0) + COALESCE(r.comision, 0) + COALESCE(r.otros_gastos, 0)), 0)
+    INTO v_ingresos_remesas
+    FROM remesas r
+    WHERE r.id_empresa = v_caja.id_empresa
+      AND r.id_sucursal_origen = v_caja.id_sucursal
+      AND r.fecha_creacion::date = v_caja.fecha_apertura::date
+      AND r.estado != 'ANULADA'
+      AND r.moneda = 'PEN';
+
+    v_ingresos := v_ingresos_movimientos + v_ingresos_remesas;
+
+    SELECT COALESCE(SUM(monto_salida), 0) INTO v_egresos
+    FROM movimientos_caja
+    WHERE id_caja = v_caja.id_caja AND medio = 'EFECTIVO' AND estado = 'ACTIVO';
+
+    v_saldo_sistema := v_caja.saldo_inicial_efectivo + v_ingresos - v_egresos;
+
+    -- 5. Determinar montos según modalidad (RN-TOR-03)
+    IF p_tipo_cierre = 'CONTABLE_SISTEMA' THEN
+        v_monto_fisico_final := v_saldo_sistema;
+        v_diferencia := 0.00;
+        v_tipo_arqueo := 'CIERRE_FORZOSO_SISTEMA';
+    ELSIF p_tipo_cierre = 'CONTEO_FISICO' THEN
+        IF p_monto_fisico IS NULL OR p_monto_fisico < 0 THEN
+            RETURN json_build_object('exito', false, 'mensaje', 'Debe ingresar el monto físico contado mayor o igual a 0.00.');
+        END IF;
+        v_monto_fisico_final := p_monto_fisico;
+        v_diferencia := v_monto_fisico_final - v_saldo_sistema;
+        v_tipo_arqueo := 'CIERRE_FORZOSO_FISICO';
+    ELSE
+        RETURN json_build_object('exito', false, 'mensaje', 'Tipo de cierre forzoso no reconocido. Debe ser CONTABLE_SISTEMA o CONTEO_FISICO.');
+    END IF;
+
+    -- 6. Insertar cabecera de arqueo
+    INSERT INTO arqueo_caja (
+        id_caja,
+        tipo,
+        moneda,
+        fecha_arqueo,
+        monto_fisico_contado,
+        diferencia,
+        created_by
+    ) VALUES (
+        v_caja.id_caja,
+        v_tipo_arqueo::tipo_arqueo,
+        'PEN',
+        now(),
+        v_monto_fisico_final,
+        v_diferencia,
+        v_empleado
+    ) RETURNING id_arqueo INTO v_id_arqueo;
+
+    -- 7. Si hay desglose de billetes/monedas, insertar en detalle_arqueo
+    IF p_tipo_cierre = 'CONTEO_FISICO' AND p_detalles IS NOT NULL AND jsonb_array_length(p_detalles) > 0 THEN
+        FOR v_detalle IN SELECT * FROM jsonb_array_elements(p_detalles)
+        LOOP
+            IF (v_detalle->>'cantidad')::INTEGER > 0 THEN
+                INSERT INTO detalle_arqueo (
+                    id_arqueo,
+                    denominacion,
+                    cantidad,
+                    subtotal,
+                    created_by
+                ) VALUES (
+                    v_id_arqueo,
+                    (v_detalle->>'denominacion')::NUMERIC(12,2),
+                    (v_detalle->>'cantidad')::INTEGER,
+                    (v_detalle->>'subtotal')::NUMERIC(12,2),
+                    v_empleado
+                );
+            END IF;
+        END LOOP;
+    END IF;
+
+    -- 8. Actualizar caja a CERRADA
+    UPDATE cajas
+    SET estado = 'CERRADA',
+        fecha_cierre = now(),
+        saldo_final_efectivo = v_monto_fisico_final,
+        updated_by = v_empleado,
+        updated_at = now()
+    WHERE id_caja = v_caja.id_caja;
+
+    -- 9. Registrar voucher/acta si se proporcionó URL
+    IF p_voucher_url IS NOT NULL AND TRIM(p_voucher_url) != '' THEN
+        PERFORM sp_registrar_voucher_caja(p_token, v_caja.id_caja, p_voucher_url);
+    END IF;
+
+    -- 10. Expirar PINs de la caja cerrada
+    PERFORM sp_expirar_pins_turno(v_caja.id_empleado, v_caja.id_sucursal);
+
+    -- 11. Auditoría inmutable de seguridad
+    INSERT INTO auditoria_sesiones (
+        id_empleado,
+        id_empresa,
+        evento,
+        ip_address,
+        nombre_pc,
+        descripcion
+    ) VALUES (
+        v_empleado,
+        v_empresa,
+        'CIERRE_FORZOSO_CAJA',
+        'TORRE_CONTROL',
+        'ADMIN_PANEL',
+        'Cierre forzoso de caja #' || v_caja.id_caja || ' en sucursal ' || v_sucursal.nombre || '. Modo: ' || p_tipo_cierre || '. Motivo: ' || p_motivo || '. Saldo Teórico: S/ ' || v_saldo_sistema || ', Saldo Físico: S/ ' || v_monto_fisico_final || ', Dif: S/ ' || v_diferencia || '. Supervisor: ' || v_admin_nombre
+    );
+
+    RETURN json_build_object(
+        'exito', true,
+        'mensaje', 'Caja cerrada exitosamente mediante cierre forzoso administrativo. La sucursal ha quedado desbloqueada.',
+        'id_caja', v_caja.id_caja,
+        'id_arqueo', v_id_arqueo,
+        'tipo_cierre', p_tipo_cierre,
+        'saldo_sistema', v_saldo_sistema,
+        'monto_fisico', v_monto_fisico_final,
+        'diferencia', v_diferencia,
+        'id_sucursal', v_caja.id_sucursal,
+        'nombre_sucursal', v_sucursal.nombre
+    );
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION sp_cerrar_caja_forzoso(UUID, BIGINT, VARCHAR, NUMERIC, JSONB, TEXT, TEXT) TO anon, authenticated;
+
+-- ============================================================================
+-- sp_obtener_torre_control_cajas (RN-TOR-01, RN-TOR-05: Monitor Global Central)
+-- ============================================================================
+CREATE OR REPLACE FUNCTION sp_obtener_torre_control_cajas(
+    p_token UUID
+) RETURNS JSON AS $function$
+DECLARE
+    v_empleado BIGINT;
+    v_empresa BIGINT;
+    v_rol rol_empleado;
+    v_kpis JSON;
+    v_cajas JSON;
+    v_traslados JSON;
+    v_total_efectivo_red NUMERIC(12,2) := 0;
+    v_total_sucursales INT := 0;
+    v_cajas_abiertas INT := 0;
+    v_cajas_cerradas INT := 0;
+    v_cajas_huerfanas INT := 0;
+    v_cajas_alerta_techo INT := 0;
+BEGIN
+    -- 1. Validar sesión
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    IF v_empleado IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Sesión no válida o expirada.');
+    END IF;
+
+    SELECT e.id_empresa, e.rol INTO v_empresa, v_rol FROM empleados e WHERE e.id_empleado = v_empleado;
+
+    IF v_rol::TEXT NOT IN ('ADMIN', 'SUPERVISOR') THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Permiso denegado. Solo administradores o supervisores pueden consultar la Torre de Control.');
+    END IF;
+
+    -- 2. Monitoreo multi-sucursal en vivo
+    WITH resumen_sucursales AS (
+        SELECT 
+            s.id_sucursal,
+            s.nombre AS nombre_sucursal,
+            s.direccion,
+            COALESCE(s.limite_efectivo_gaveta, 5000.00)::NUMERIC(12,2) AS limite_efectivo_gaveta,
+            c.id_caja,
+            c.id_empleado,
+            TRIM(e.nombres || ' ' || COALESCE(e.apellidos, '')) AS cajero_nombre,
+            e.numero_documento AS cajero_documento,
+            c.fecha_apertura,
+            c.fecha_cierre,
+            COALESCE(c.saldo_inicial_efectivo, 0.00)::NUMERIC(12,2) AS saldo_inicial_efectivo,
+            COALESCE(c.saldo_final_efectivo, 0.00)::NUMERIC(12,2) AS saldo_final_efectivo,
+            CASE
+                WHEN c.id_caja IS NULL THEN 'SIN_APERTURA'
+                WHEN c.estado = 'ABIERTA' AND c.fecha_apertura::date < CURRENT_DATE THEN 'HUERFANA'
+                WHEN c.estado = 'ABIERTA' THEN 'ABIERTA'
+                WHEN c.estado = 'CERRADA' THEN 'CERRADA'
+                ELSE c.estado::VARCHAR
+            END AS estado_operativo,
+            (c.estado = 'ABIERTA' AND c.fecha_apertura::date < CURRENT_DATE) AS es_huerfana,
+            CASE
+                WHEN c.id_caja IS NULL THEN 0.00
+                WHEN c.estado = 'CERRADA' THEN COALESCE(c.saldo_final_efectivo, 0.00)
+                ELSE ROUND(COALESCE(
+                    (c.saldo_inicial_efectivo + 
+                     COALESCE((SELECT SUM(m.monto_ingreso) FROM movimientos_caja m WHERE m.id_caja = c.id_caja AND m.medio = 'EFECTIVO' AND m.estado = 'ACTIVO'), 0.00) +
+                     COALESCE((SELECT SUM(COALESCE(r.monto, 0) + COALESCE(r.comision, 0) + COALESCE(r.otros_gastos, 0)) 
+                               FROM remesas r 
+                               WHERE r.id_empresa = c.id_empresa 
+                                 AND r.id_sucursal_origen = c.id_sucursal 
+                                 AND r.fecha_creacion::date = c.fecha_apertura::date 
+                                 AND r.estado != 'ANULADA' 
+                                 AND r.moneda = 'PEN'), 0.00) -
+                     COALESCE((SELECT SUM(m.monto_salida) FROM movimientos_caja m WHERE m.id_caja = c.id_caja AND m.medio = 'EFECTIVO' AND m.estado = 'ACTIVO'), 0.00)
+                    ), c.saldo_inicial_efectivo
+                ), 2)::NUMERIC(12,2)
+            END AS saldo_estimado_actual,
+            -- Totales desglosados de la caja
+            COALESCE((
+                SELECT COUNT(*)::INT 
+                FROM remesas r 
+                WHERE r.id_empresa = c.id_empresa 
+                  AND r.id_sucursal_origen = c.id_sucursal 
+                  AND r.fecha_creacion::date = c.fecha_apertura::date 
+                  AND r.estado != 'ANULADA'
+            ), 0) AS total_remesas_count,
+            COALESCE((
+                SELECT SUM(COALESCE(r.monto, 0) + COALESCE(r.comision, 0) + COALESCE(r.otros_gastos, 0))::NUMERIC(12,2)
+                FROM remesas r 
+                WHERE r.id_empresa = c.id_empresa 
+                  AND r.id_sucursal_origen = c.id_sucursal 
+                  AND r.fecha_creacion::date = c.fecha_apertura::date 
+                  AND r.estado != 'ANULADA' 
+                  AND r.moneda = 'PEN'
+            ), 0.00) AS total_remesas_monto,
+            COALESCE((
+                SELECT SUM(m.monto_ingreso)::NUMERIC(12,2)
+                FROM movimientos_caja m 
+                WHERE m.id_caja = c.id_caja AND m.medio = 'EFECTIVO' AND m.estado = 'ACTIVO'
+            ), 0.00) AS total_ingresos_movimientos,
+            COALESCE((
+                SELECT SUM(m.monto_salida)::NUMERIC(12,2)
+                FROM movimientos_caja m 
+                WHERE m.id_caja = c.id_caja AND m.medio = 'EFECTIVO' AND m.estado = 'ACTIVO'
+            ), 0.00) AS total_egresos_movimientos,
+            (
+                SELECT v.imagen_url
+                FROM vouchers v
+                WHERE v.id_caja = c.id_caja AND v.estado = 'ACTIVO'
+                ORDER BY v.created_at DESC
+                LIMIT 1
+            ) AS voucher_url
+        FROM sucursales s
+        LEFT JOIN LATERAL (
+            SELECT c_lat.*
+            FROM cajas c_lat
+            WHERE c_lat.id_sucursal = s.id_sucursal 
+              AND c_lat.id_empresa = s.id_empresa
+              AND (c_lat.estado = 'ABIERTA' OR c_lat.fecha_apertura::date = CURRENT_DATE)
+            ORDER BY (c_lat.estado = 'ABIERTA') DESC, (c_lat.fecha_apertura::date < CURRENT_DATE) DESC, c_lat.fecha_apertura DESC
+            LIMIT 1
+        ) c ON TRUE
+        LEFT JOIN empleados e ON e.id_empleado = c.id_empleado
+        WHERE s.id_empresa = v_empresa AND s.activo = true
+    ),
+    con_semaforo AS (
+        SELECT 
+            rs.*,
+            CASE
+                WHEN rs.limite_efectivo_gaveta > 0 
+                THEN ROUND((rs.saldo_estimado_actual / rs.limite_efectivo_gaveta) * 100, 1)
+                ELSE 0.0
+            END AS porcentaje_ocupacion,
+            CASE
+                WHEN rs.estado_operativo = 'SIN_APERTURA' THEN 'INACTIVO'
+                WHEN rs.saldo_estimado_actual >= rs.limite_efectivo_gaveta THEN 'CRITICO'
+                WHEN rs.saldo_estimado_actual >= (rs.limite_efectivo_gaveta * 0.70) THEN 'ALERTA'
+                ELSE 'NORMAL'
+            END AS semaforo_techo
+        FROM resumen_sucursales rs
+    )
+    SELECT 
+        json_agg(row_to_json(cs) ORDER BY cs.es_huerfana DESC, (cs.semaforo_techo = 'CRITICO') DESC, cs.nombre_sucursal ASC),
+        COUNT(*)::INT,
+        COUNT(*) FILTER (WHERE cs.estado_operativo = 'ABIERTA')::INT,
+        COUNT(*) FILTER (WHERE cs.estado_operativo = 'CERRADA')::INT,
+        COUNT(*) FILTER (WHERE cs.es_huerfana = true)::INT,
+        COUNT(*) FILTER (WHERE cs.semaforo_techo = 'CRITICO' AND cs.estado_operativo IN ('ABIERTA', 'HUERFANA'))::INT,
+        COALESCE(SUM(cs.saldo_estimado_actual), 0.00)::NUMERIC(12,2)
+    INTO 
+        v_cajas,
+        v_total_sucursales,
+        v_cajas_abiertas,
+        v_cajas_cerradas,
+        v_cajas_huerfanas,
+        v_cajas_alerta_techo,
+        v_total_efectivo_red
+    FROM con_semaforo cs;
+
+    -- 3. Traslados recientes de efectivo del día (sucursal a sucursal y a cuentas)
+    SELECT json_agg(t_row) INTO v_traslados
+    FROM (
+        SELECT 
+            m.id_movimiento_caja,
+            m.created_at AS fecha_hora,
+            m.id_concepto,
+            cpt.nombre AS concepto_nombre,
+            s_orig.nombre AS sucursal_origen,
+            m.monto_salida AS monto,
+            m.responsable,
+            m.descripcion,
+            m.estado::VARCHAR AS estado,
+            -- Destino según concepto
+            CASE
+                WHEN m.id_concepto = 7 THEN (
+                    SELECT s_dest.nombre 
+                    FROM movimientos_caja m_ing
+                    JOIN cajas c_dest ON c_dest.id_caja = m_ing.id_caja
+                    JOIN sucursales s_dest ON s_dest.id_sucursal = c_dest.id_sucursal
+                    WHERE m_ing.id_concepto = 22 
+                      AND m_ing.monto_ingreso = m.monto_salida
+                      AND m_ing.created_at::date = m.created_at::date
+                      AND m_ing.id_caja != m.id_caja
+                    ORDER BY m_ing.created_at DESC LIMIT 1
+                )
+                WHEN m.id_concepto = 8 THEN (
+                    SELECT COALESCE(b.abreviatura, b.nombre) || ' - ' || ce.numero_cuenta
+                    FROM transacciones_cuenta_empresa tce
+                    JOIN cuentas_empresa ce ON ce.id_cuenta_empresa = tce.id_cuenta_empresa
+                    JOIN bancos b ON b.id_banco = ce.id_banco
+                    WHERE tce.id_transaccion_cuenta = m.id_transaccion_cuenta
+                )
+                WHEN m.id_concepto = 9 THEN (
+                    SELECT ab.nombre_agente || ' (' || b.abreviatura || ')'
+                    FROM transacciones_agente ta
+                    JOIN agentes_bancarios ab ON ab.id_agente = ta.id_agente
+                    JOIN bancos b ON b.id_banco = ab.id_banco
+                    WHERE ta.id_transaccion_agente = m.id_transaccion_agente
+                )
+                ELSE NULL
+            END AS entidad_destino
+        FROM movimientos_caja m
+        JOIN cajas c ON c.id_caja = m.id_caja
+        JOIN sucursales s_orig ON s_orig.id_sucursal = c.id_sucursal
+        LEFT JOIN conceptos cpt ON cpt.id_concepto = m.id_concepto
+        WHERE c.id_empresa = v_empresa
+          AND m.id_concepto IN (7, 8, 9, 21)
+          AND m.medio = 'EFECTIVO'
+          AND m.monto_salida > 0
+          AND m.created_at::date = CURRENT_DATE
+        ORDER BY m.created_at DESC
+        LIMIT 10
+    ) t_row;
+
+    v_kpis := json_build_object(
+        'total_efectivo_red', COALESCE(v_total_efectivo_red, 0.00),
+        'total_sucursales', COALESCE(v_total_sucursales, 0),
+        'cajas_abiertas', COALESCE(v_cajas_abiertas, 0),
+        'cajas_cerradas', COALESCE(v_cajas_cerradas, 0),
+        'cajas_huerfanas', COALESCE(v_cajas_huerfanas, 0),
+        'cajas_alerta_techo', COALESCE(v_cajas_alerta_techo, 0)
+    );
+
+    RETURN json_build_object(
+        'exito', true,
+        'kpis', v_kpis,
+        'cajas', COALESCE(v_cajas, '[]'::json),
+        'traslados_recientes', COALESCE(v_traslados, '[]'::json)
+    );
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION sp_obtener_torre_control_cajas(UUID) TO anon, authenticated;
+
+

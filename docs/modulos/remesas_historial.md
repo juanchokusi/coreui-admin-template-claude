@@ -1,17 +1,17 @@
 # Módulo: Consola Maestra de Remesas, Liquidez y Búsqueda Histórica
 
 **ID Módulo:** `MOD-05`  
-**Estado:** En desarrollo (Fase 1: Especificación y Reglas de Negocio Completada — 2026-11-03 06:15:00-05:00)  
+**Estado:** Operativo (Fases 1 a 4 Implementadas y Compiladas — 2026-11-04 17:55:00-05:00)  
 **Rutas Frontend:** `/remesas/historial` (Búsqueda e Historial Operativo), `/admin/control-remesas` (Consola de Supervisión)  
 **Vistas y Subcomponentes:**  
-- Contenedor Principal: [`HistorialRemesas.jsx`](file:///d:/Proys/coreui-admin-template-antigravity/src/views/remesas/HistorialRemesas.jsx)
-- Pestaña 1: `src/views/remesas/control/TabRemesasHoySucursales.jsx`
-- Pestaña 2: `src/views/remesas/control/TabRemesasPendientesCobertura.jsx`
-- Pestaña 3: `src/views/remesas/control/TabMatrizRutasRemesas.jsx`
-- Pestaña 4: `src/views/remesas/control/TabBusquedaHistorialRemesas.jsx`  
-**Servicio Principal:** [`src/services/remesasService.js`](file:///d:/Proys/coreui-admin-template-antigravity/src/services/remesasService.js)  
+- Contenedor Principal: [`HistorialRemesas.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/remesas/HistorialRemesas.jsx)
+- Pestaña 1: [`TabRemesasHoySucursales.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/remesas/control/TabRemesasHoySucursales.jsx)
+- Pestaña 2: [`TabRemesasPendientesCobertura.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/remesas/control/TabRemesasPendientesCobertura.jsx)
+- Pestaña 3: [`TabMatrizRutasRemesas.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/remesas/control/TabMatrizRutasRemesas.jsx)
+- Pestaña 4: [`TabBusquedaHistorialRemesas.jsx`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/views/remesas/control/TabBusquedaHistorialRemesas.jsx)  
+**Servicio Principal:** [`src/services/remesasService.js`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/services/remesasService.js)  
 **Tablas BD:** `remesas`, `remesas_fracciones`, `cajas`, `sucursales`, `clientes`, `vouchers`, `comprobantes`  
-**Archivo SQL:** [`src/database/crud_remesas.sql`](file:///d:/Proys/coreui-admin-template-antigravity/src/database/crud_remesas.sql)
+**Archivo SQL:** [`src/database/crud_remesas.sql`](file:///d:/Juancho/proy/coreui/coreui-admin-template-antigravity/src/database/crud_remesas.sql)
 
 ---
 
@@ -112,5 +112,12 @@ flowchart TD
 3. `sp_obtener_remesas_hoy_por_sucursal(p_token)`
 4. `sp_obtener_remesas_pendientes_cobertura(p_token)`
 5. `sp_obtener_matriz_rutas_remesas(p_token, p_fecha_inicio, p_fecha_fin)`
-6. `sp_buscar_remesas_avanzado(p_token, p_filtros JSONB)`
+6. `sp_buscar_remesas_avanzado(p_token, p_filtros JSONB)`:
+   - Alineación de esquema (2026-11-04 18:09): `clientes.telefono_fijo` y `billeteras_digitales.numero_telefono` integrados vía `COALESCE` para remitente y beneficiario.
+   - Alineación de subquery comprobantes: `comp.correlativo`, `comp.monto_total` y `LEFT JOIN tipo_comprobante tc` para el nombre fiscal.
+   - Alineación de vouchers: `v.imagen_url` y `v.nro_cuenta`.
+   - Corrección de renderizado en frontend (2026-11-04 18:25):
+     - Soporte en `remesasService.js` con `safeJsonParse` para respuestas serializadas de Supabase RPC.
+     - Estandarización de columnas de `DataTableGenerico` a `{ name, selector, sortable, cell }` y normalización resiliente en el componente base.
+
 

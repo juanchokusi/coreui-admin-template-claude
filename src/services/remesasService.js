@@ -6,6 +6,18 @@ const parseBigIntOrNull = (val) => {
   return Number.isInteger(num) && num > 0 ? num : null
 }
 
+const safeJsonParse = (data) => {
+  if (typeof data === 'string') {
+    try {
+      return JSON.parse(data)
+    } catch (e) {
+      console.warn('Error parseando respuesta JSON de Supabase RPC:', e)
+      return data
+    }
+  }
+  return data
+}
+
 export const remesasService = {
   guardarRemesa: async (token, datosRemesa, fracciones = []) => {
     // [MODO DESARROLLO] Bypass temporal si no hay token (aunque ya tenemos token global)
@@ -325,5 +337,148 @@ export const remesasService = {
     }
 
     return data
-  }
+  },
+
+  /**
+   * Módulo 4: Marca automáticamente como VENCIDAS las remesas con más de 30 días sin cobrar (RN-REM-07).
+   */
+  marcarRemesasVencidas: async (idEmpresa) => {
+    const { data, error } = await supabase.rpc('sp_marcar_remesas_vencidas_30dias', {
+      p_id_empresa: Number(idEmpresa),
+    })
+    if (error) throw error
+    return data
+  },
+
+  /**
+   * Módulo 4: Reactiva una remesa vencida (Exclusivo Administrador/Supervisor con motivo) (RN-REM-07).
+   */
+  reactivarRemesaVencida: async (token, idRemesa, motivo) => {
+    if (!token) throw new Error('No hay sesión activa.')
+    const { data, error } = await supabase.rpc('sp_reactivar_remesa_vencida', {
+      p_token: token,
+      p_id_remesa: Number(idRemesa),
+      p_motivo: motivo,
+    })
+    if (error) throw error
+    return safeJsonParse(data)
+  },
+
+  /**
+   * Módulo 4 (Pestaña 1): Resumen de captación de hoy agrupado por sucursal origen.
+   */
+  obtenerRemesasHoyPorSucursal: async (token) => {
+    if (!token) throw new Error('No hay sesión activa.')
+    const { data, error } = await supabase.rpc('sp_obtener_remesas_hoy_por_sucursal', {
+      p_token: token,
+    })
+    if (error) throw error
+    return safeJsonParse(data)
+  },
+
+  /**
+   * Módulo 4 (Pestaña 2): Pasivo pendiente de pago vs saldo en efectivo de caja abierta hoy (Semáforo de Liquidez).
+   */
+  obtenerRemesasPendientesCobertura: async (token) => {
+    if (!token) throw new Error('No hay sesión activa.')
+    const { data, error } = await supabase.rpc('sp_obtener_remesas_pendientes_cobertura', {
+      p_token: token,
+    })
+    if (error) throw error
+    return safeJsonParse(data)
+  },
+
+  /**
+   * Módulo 4 (Pestaña 3): Matriz cruzada de rutas (Origen vs Destino) para balanceo inter-sucursal.
+   */
+  obtenerMatrizRutasRemesas: async (token, fechaInicio = null, fechaFin = null) => {
+    if (!token) throw new Error('No hay sesión activa.')
+    const { data, error } = await supabase.rpc('sp_obtener_matriz_rutas_remesas', {
+      p_token: token,
+      p_fecha_inicio: fechaInicio || undefined,
+      p_fecha_fin: fechaFin || undefined,
+    })
+    if (error) throw error
+    return safeJsonParse(data)
+  },
+
+  /**
+   * Módulo 4 (Pestaña 4): Buscador histórico multicriterio con detalle expandible (MOD-05).
+   */
+  buscarRemesasAvanzado: async (token, filtros = {}) => {
+    if (!token) throw new Error('No hay sesión activa.')
+    const { data, error } = await supabase.rpc('sp_buscar_remesas_avanzado', {
+      p_token: token,
+      p_filtros: filtros,
+    })
+    if (error) throw error
+    return safeJsonParse(data)
+  },
+
+  /**
+   * Utilidad de exportación CSV con codificación UTF-8 con BOM (\uFEFF) para compatibilidad con Excel (RN-REM-09).
+   */
+  exportarRemesasCSV: (remesas = [], nombreArchivo = 'historial_remesas.csv') => {
+    if (!remesas || remesas.length === 0) return false
+
+    const headers = [
+      'Código Giro',
+      'Fecha Emisión',
+      'Estado',
+      'Modo Entrega',
+      'Monto',
+      'Moneda',
+      'Comisión',
+      'Otros Gastos',
+      'DNI Remitente',
+      'Remitente',
+      'DNI Beneficiario',
+      'Beneficiario',
+      'Sede Origen',
+      'Sede Destino Prevista',
+      'Sede Entrega Efectiva',
+      'Registrado Por',
+      'Entregado Por',
+      'Observación',
+    ]
+
+    const escapeCsv = (val) => {
+      if (val === null || val === undefined) return '""'
+      const str = String(val).replace(/"/g, '""')
+      return `"${str}"`
+    }
+
+    const rows = remesas.map((r) => [
+      escapeCsv(r.codigo_remesa),
+      escapeCsv(r.fecha_creacion ? new Date(r.fecha_creacion).toLocaleString() : ''),
+      escapeCsv(r.estado),
+      escapeCsv(r.modo_entrega),
+      escapeCsv(Number(r.monto || 0).toFixed(2)),
+      escapeCsv(r.moneda),
+      escapeCsv(Number(r.comision || 0).toFixed(2)),
+      escapeCsv(Number(r.otros_gastos || 0).toFixed(2)),
+      escapeCsv(r.remitente?.numero_documento || ''),
+      escapeCsv(r.remitente?.nombre_completo || ''),
+      escapeCsv(r.beneficiario?.numero_documento || ''),
+      escapeCsv(r.beneficiario?.nombre_completo || ''),
+      escapeCsv(r.sucursal_origen_nombre || ''),
+      escapeCsv(r.sucursal_destino_nombre || ''),
+      escapeCsv(r.sucursal_entrega_nombre || '-'),
+      escapeCsv(r.creado_por_nombre || ''),
+      escapeCsv(r.entregado_por_nombre || '-'),
+      escapeCsv(r.observacion || ''),
+    ])
+
+    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((row) => row.join(','))].join('\r\n')
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.setAttribute('href', url)
+    link.setAttribute('download', nombreArchivo)
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+    return true
+  },
 }

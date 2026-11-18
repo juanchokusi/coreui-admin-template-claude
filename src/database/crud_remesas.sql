@@ -173,6 +173,11 @@ BEGIN
         RAISE EXCEPTION 'Operación rechazada: Uno de los clientes se encuentra BLOQUEADO para operar en esta empresa.';
     END IF;
 
+    -- Validamos moneda nacional para fraccionamiento (RN-REM-10)
+    IF p_moneda <> 'PEN' THEN
+        RAISE EXCEPTION 'Operación rechazada: El fraccionamiento de remesas está reservado exclusivamente para moneda nacional (PEN).';
+    END IF;
+
     -- 1. Crear la remesa
     INSERT INTO remesas (
         id_empresa, id_remitente, id_beneficiario, 
@@ -2155,3 +2160,623 @@ BEGIN
     RETURN v_result;
 -- END;
 $function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- MÓDULO 4: CONSOLA MAESTRA DE REMESAS, LIQUIDEZ Y BÚSQUEDA HISTÓRICA (MOD-05)
+-- Reglas de Negocio: RN-REM-06, RN-REM-07, RN-REM-08, RN-REM-09
+-- ============================================================================
+
+-- 1. Asegurar estado 'VENCIDA' en el ENUM estado_remesa (RN-REM-07)
+DO $$
+BEGIN
+    ALTER TYPE estado_remesa ADD VALUE IF NOT EXISTS 'VENCIDA';
+EXCEPTION
+    WHEN duplicate_object THEN null;
+END $$;
+
+-- ----------------------------------------------------------------------------
+-- 2. sp_marcar_remesas_vencidas_30dias (RN-REM-07)
+-- Marca automáticamente como VENCIDA toda remesa con más de 30 días sin cobrar
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION sp_marcar_remesas_vencidas_30dias(
+    p_id_empresa BIGINT
+) RETURNS INT AS $function$
+DECLARE
+    v_afectadas INT := 0;
+BEGIN
+    UPDATE remesas
+    SET estado = 'VENCIDA',
+        updated_at = now()
+    WHERE id_empresa = p_id_empresa
+      AND estado IN ('REGISTRADA', 'COBRADA_PARCIALMENTE')
+      AND fecha_creacion < (now() - INTERVAL '30 days');
+
+    GET DIAGNOSTICS v_afectadas = ROW_COUNT;
+    RETURN v_afectadas;
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION sp_marcar_remesas_vencidas_30dias(BIGINT) TO anon, authenticated;
+
+-- ----------------------------------------------------------------------------
+-- 3. sp_reactivar_remesa_vencida (RN-REM-07)
+-- Permite exclusivamente al Administrador o Supervisor reactivar una remesa vencida
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION sp_reactivar_remesa_vencida(
+    p_token UUID,
+    p_id_remesa BIGINT,
+    p_motivo TEXT
+) RETURNS JSON AS $function$
+DECLARE
+    v_empleado BIGINT;
+    v_empresa BIGINT;
+    v_rol rol_empleado;
+    v_admin_nombre VARCHAR;
+    v_remesa RECORD;
+    v_nuevo_estado estado_remesa;
+    v_tiene_fracciones_pagadas BOOLEAN := false;
+BEGIN
+    -- 1. Validar sesión
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    IF v_empleado IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Sesión no válida o expirada.');
+    END IF;
+
+    SELECT e.id_empresa, e.rol, TRIM(e.nombres || ' ' || COALESCE(e.apellidos, ''))
+    INTO v_empresa, v_rol, v_admin_nombre
+    FROM empleados e 
+    WHERE e.id_empleado = v_empleado;
+
+    -- 2. Validar rol de supervisor/admin
+    IF v_rol::TEXT NOT IN ('ADMIN', 'SUPERVISOR') THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Permiso denegado. Solo administradores o supervisores pueden reactivar remesas vencidas.');
+    END IF;
+
+    IF TRIM(COALESCE(p_motivo, '')) = '' THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'El motivo de reactivación es obligatorio.');
+    END IF;
+
+    -- 3. Buscar remesa
+    SELECT * INTO v_remesa
+    FROM remesas
+    WHERE id_remesa = p_id_remesa AND id_empresa = v_empresa;
+
+    IF v_remesa.id_remesa IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'La remesa no existe o no pertenece a tu empresa.');
+    END IF;
+
+    IF v_remesa.estado != 'VENCIDA' THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'La remesa no se encuentra en estado VENCIDA (Estado actual: ' || v_remesa.estado || ').');
+    END IF;
+
+    -- 4. Determinar si vuelve a REGISTRADA o a COBRADA_PARCIALMENTE
+    SELECT EXISTS (
+        SELECT 1 FROM remesas_fracciones 
+        WHERE id_remesa = p_id_remesa AND estado = 'PAGADO'
+    ) INTO v_tiene_fracciones_pagadas;
+
+    IF v_tiene_fracciones_pagadas THEN
+        v_nuevo_estado := 'COBRADA_PARCIALMENTE';
+    ELSE
+        v_nuevo_estado := 'REGISTRADA';
+    END IF;
+
+    -- 5. Actualizar remesa
+    UPDATE remesas
+    SET estado = v_nuevo_estado,
+        observacion = COALESCE(observacion, '') || E'\n[Reactivada el ' || to_char(now(), 'DD/MM/YYYY HH24:MI') || ' por ' || v_admin_nombre || '. Motivo: ' || p_motivo || ']',
+        updated_at = now()
+    WHERE id_remesa = p_id_remesa;
+
+    -- 6. Auditoría inmutable
+    INSERT INTO auditoria_sesiones (
+        id_empleado, id_empresa, evento, ip_address, nombre_pc, descripcion
+    ) VALUES (
+        v_empleado, v_empresa, 'REACTIVACION_REMESA_VENCIDA', 'HISTORIAL_REMESAS', 'ADMIN_PANEL',
+        'Reactivación de remesa #' || v_remesa.codigo_remesa || ' a estado ' || v_nuevo_estado || ' por ' || v_admin_nombre || '. Motivo: ' || p_motivo
+    );
+
+    RETURN json_build_object(
+        'exito', true,
+        'mensaje', 'Remesa reactivada exitosamente.',
+        'id_remesa', p_id_remesa,
+        'codigo_remesa', v_remesa.codigo_remesa,
+        'nuevo_estado', v_nuevo_estado
+    );
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION sp_reactivar_remesa_vencida(UUID, BIGINT, TEXT) TO anon, authenticated;
+
+-- ----------------------------------------------------------------------------
+-- 4. sp_obtener_remesas_hoy_por_sucursal (Pestaña 1: Captación de Hoy)
+-- Desempeño de recaudación del día agrupado por sucursal de origen
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION sp_obtener_remesas_hoy_por_sucursal(
+    p_token UUID
+) RETURNS JSON AS $function$
+DECLARE
+    v_empleado BIGINT;
+    v_empresa BIGINT;
+    v_sucursales JSON;
+    v_totales RECORD;
+BEGIN
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    IF v_empleado IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Sesión no válida o expirada.');
+    END IF;
+
+    SELECT e.id_empresa INTO v_empresa FROM empleados e WHERE e.id_empleado = v_empleado;
+
+    -- Agrupado por cada sucursal activa
+    SELECT json_agg(t_row) INTO v_sucursales
+    FROM (
+        SELECT 
+            s.id_sucursal,
+            s.nombre AS nombre_sucursal,
+            s.direccion,
+            s.telefono,
+            COUNT(r.id_remesa)::INT AS cantidad_remesas,
+            COALESCE(SUM(
+                CASE 
+                    WHEN r.moneda = 'USD' THEN ROUND(r.monto * COALESCE(r.tipo_cambio, 1.0000), 2)
+                    ELSE r.monto 
+                END
+            ), 0.00)::NUMERIC(12,2) AS total_monto_pen,
+            COALESCE(SUM(CASE WHEN r.moneda = 'USD' THEN r.monto ELSE 0.00 END), 0.00)::NUMERIC(12,2) AS total_monto_usd,
+            COALESCE(SUM(r.comision), 0.00)::NUMERIC(12,2) AS total_comisiones_pen,
+            COALESCE(SUM(r.otros_gastos), 0.00)::NUMERIC(12,2) AS total_otros_gastos_pen,
+            -- Desglose por modo de entrega
+            COUNT(r.id_remesa) FILTER (WHERE r.modo_entrega = 'EFECTIVO')::INT AS count_efectivo,
+            COUNT(r.id_remesa) FILTER (WHERE r.modo_entrega = 'CUENTA_BANCARIA')::INT AS count_cuenta_bancaria,
+            COUNT(r.id_remesa) FILTER (WHERE r.modo_entrega = 'BILLETERA_DIGITAL')::INT AS count_billetera,
+            COALESCE(SUM(r.monto) FILTER (WHERE r.modo_entrega = 'EFECTIVO'), 0.00)::NUMERIC(12,2) AS monto_efectivo,
+            COALESCE(SUM(r.monto) FILTER (WHERE r.modo_entrega IN ('CUENTA_BANCARIA', 'BILLETERA_DIGITAL')), 0.00)::NUMERIC(12,2) AS monto_bancos_billeteras
+        FROM sucursales s
+        LEFT JOIN remesas r ON r.id_sucursal_origen = s.id_sucursal 
+                           AND r.id_empresa = v_empresa 
+                           AND r.fecha_creacion::date = CURRENT_DATE
+                           AND r.estado != 'ANULADA'
+        WHERE s.id_empresa = v_empresa AND s.activo = true
+        GROUP BY s.id_sucursal, s.nombre, s.direccion, s.telefono
+        ORDER BY total_monto_pen DESC, s.nombre ASC
+    ) t_row;
+
+    -- Totales globales consolidados
+    SELECT 
+        COUNT(r.id_remesa)::INT AS total_remesas_dia,
+        COALESCE(SUM(
+            CASE 
+                WHEN r.moneda = 'USD' THEN ROUND(r.monto * COALESCE(r.tipo_cambio, 1.0000), 2)
+                ELSE r.monto 
+            END
+        ), 0.00)::NUMERIC(12,2) AS total_volumen_pen,
+        COALESCE(SUM(CASE WHEN r.moneda = 'USD' THEN r.monto ELSE 0.00 END), 0.00)::NUMERIC(12,2) AS total_volumen_usd,
+        COALESCE(SUM(r.comision), 0.00)::NUMERIC(12,2) AS total_comisiones,
+        COALESCE(SUM(r.otros_gastos), 0.00)::NUMERIC(12,2) AS total_otros_gastos
+    INTO v_totales
+    FROM remesas r
+    WHERE r.id_empresa = v_empresa 
+      AND r.fecha_creacion::date = CURRENT_DATE
+      AND r.estado != 'ANULADA';
+
+    RETURN json_build_object(
+        'exito', true,
+        'fecha', CURRENT_DATE,
+        'resumen_global', json_build_object(
+            'total_remesas', COALESCE(v_totales.total_remesas_dia, 0),
+            'total_volumen_pen', COALESCE(v_totales.total_volumen_pen, 0.00),
+            'total_volumen_usd', COALESCE(v_totales.total_volumen_usd, 0.00),
+            'total_comisiones', COALESCE(v_totales.total_comisiones, 0.00),
+            'total_otros_gastos', COALESCE(v_totales.total_otros_gastos, 0.00)
+        ),
+        'sucursales', COALESCE(v_sucursales, '[]'::json)
+    );
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION sp_obtener_remesas_hoy_por_sucursal(UUID) TO anon, authenticated;
+
+-- ----------------------------------------------------------------------------
+-- 5. sp_obtener_remesas_pendientes_cobertura (Pestaña 2: Liquidez y Cobertura)
+-- Contrasta compromisos pendientes de pago vs efectivo de caja abierta hoy
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION sp_obtener_remesas_pendientes_cobertura(
+    p_token UUID
+) RETURNS JSON AS $function$
+DECLARE
+    v_empleado BIGINT;
+    v_empresa BIGINT;
+    v_sucursales JSON;
+    v_total_pasivo_red NUMERIC(12,2) := 0.00;
+    v_total_efectivo_disponible NUMERIC(12,2) := 0.00;
+    v_total_remesas_pendientes INT := 0;
+BEGIN
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    IF v_empleado IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Sesión no válida o expirada.');
+    END IF;
+
+    SELECT e.id_empresa INTO v_empresa FROM empleados e WHERE e.id_empleado = v_empleado;
+
+    -- Marcado preventivo de remesas con más de 30 días
+    PERFORM sp_marcar_remesas_vencidas_30dias(v_empresa);
+
+    -- Agrupado por cada sucursal de la empresa
+    WITH pasivo_por_sucursal AS (
+        SELECT 
+            r.id_sucursal_destino AS id_sucursal,
+            COUNT(r.id_remesa)::INT AS cantidad_pendientes,
+            -- Pasivo residual real en Soles (monto - fracciones ya pagadas)
+            COALESCE(SUM(
+                CASE 
+                    WHEN r.moneda = 'USD' THEN 
+                        ROUND((r.monto - COALESCE((SELECT SUM(rf.monto) FROM remesas_fracciones rf WHERE rf.id_remesa = r.id_remesa AND rf.estado = 'PAGADO'), 0.00)) * COALESCE(r.tipo_cambio, 1.0000), 2)
+                    ELSE 
+                        (r.monto - COALESCE((SELECT SUM(rf.monto) FROM remesas_fracciones rf WHERE rf.id_remesa = r.id_remesa AND rf.estado = 'PAGADO'), 0.00))
+                END
+            ), 0.00)::NUMERIC(12,2) AS pasivo_pendiente_pen,
+            -- Aging: antigüedad de compromisos
+            COUNT(r.id_remesa) FILTER (WHERE r.fecha_creacion::date = CURRENT_DATE)::INT AS aging_hoy,
+            COUNT(r.id_remesa) FILTER (WHERE r.fecha_creacion::date < CURRENT_DATE AND r.fecha_creacion >= (CURRENT_DATE - INTERVAL '3 days'))::INT AS aging_1a3dias,
+            COUNT(r.id_remesa) FILTER (WHERE r.fecha_creacion < (CURRENT_DATE - INTERVAL '3 days'))::INT AS aging_mas3dias,
+            COALESCE(SUM(
+                CASE WHEN r.moneda = 'USD' THEN ROUND(r.monto * COALESCE(r.tipo_cambio, 1.0000), 2) ELSE r.monto END
+            ) FILTER (WHERE r.fecha_creacion < (CURRENT_DATE - INTERVAL '3 days')), 0.00)::NUMERIC(12,2) AS monto_aging_mas3dias
+        FROM remesas r
+        WHERE r.id_empresa = v_empresa 
+          AND r.estado IN ('REGISTRADA', 'COBRADA_PARCIALMENTE')
+        GROUP BY r.id_sucursal_destino
+    ),
+    caja_abierta_sucursal AS (
+        SELECT DISTINCT ON (c.id_sucursal)
+            c.id_sucursal,
+            c.id_caja,
+            c.id_empleado,
+            TRIM(e.nombres || ' ' || COALESCE(e.apellidos, '')) AS cajero_nombre,
+            c.estado::VARCHAR AS estado_caja,
+            c.fecha_apertura,
+            -- Saldo estimado de efectivo actual en mano
+            ROUND(COALESCE(
+                (c.saldo_inicial_efectivo + 
+                 COALESCE((SELECT SUM(m.monto_ingreso) FROM movimientos_caja m WHERE m.id_caja = c.id_caja AND m.medio = 'EFECTIVO' AND m.estado = 'ACTIVO'), 0.00) +
+                 COALESCE((SELECT SUM(COALESCE(r.monto, 0) + COALESCE(r.comision, 0) + COALESCE(r.otros_gastos, 0)) 
+                           FROM remesas r 
+                           WHERE r.id_empresa = c.id_empresa 
+                             AND r.id_sucursal_origen = c.id_sucursal 
+                             AND r.fecha_creacion::date = c.fecha_apertura::date 
+                             AND r.estado != 'ANULADA' 
+                             AND r.moneda = 'PEN'), 0.00) -
+                 COALESCE((SELECT SUM(m.monto_salida) FROM movimientos_caja m WHERE m.id_caja = c.id_caja AND m.medio = 'EFECTIVO' AND m.estado = 'ACTIVO'), 0.00)
+                ), c.saldo_inicial_efectivo
+            ), 2)::NUMERIC(12,2) AS saldo_efectivo_caja
+        FROM cajas c
+        JOIN empleados e ON e.id_empleado = c.id_empleado
+        WHERE c.id_empresa = v_empresa 
+          AND c.estado = 'ABIERTA' 
+          AND c.fecha_apertura::date = CURRENT_DATE
+        ORDER BY c.id_sucursal, c.fecha_apertura DESC
+    )
+    SELECT json_agg(t_row) INTO v_sucursales
+    FROM (
+        SELECT 
+            s.id_sucursal,
+            s.nombre AS nombre_sucursal,
+            s.direccion,
+            s.telefono,
+            COALESCE(p.cantidad_pendientes, 0) AS cantidad_pendientes,
+            COALESCE(p.pasivo_pendiente_pen, 0.00) AS pasivo_pendiente_pen,
+            COALESCE(p.aging_hoy, 0) AS aging_hoy,
+            COALESCE(p.aging_1a3dias, 0) AS aging_1a3dias,
+            COALESCE(p.aging_mas3dias, 0) AS aging_mas3dias,
+            COALESCE(p.monto_aging_mas3dias, 0.00) AS monto_aging_mas3dias,
+            -- Datos de la caja abierta
+            cb.id_caja,
+            cb.cajero_nombre,
+            COALESCE(cb.saldo_efectivo_caja, 0.00) AS saldo_efectivo_caja,
+            (cb.id_caja IS NOT NULL) AS tiene_caja_abierta,
+            -- Cobertura de efectivo
+            CASE 
+                WHEN COALESCE(p.pasivo_pendiente_pen, 0.00) = 0 THEN 100.0
+                WHEN cb.id_caja IS NULL THEN 0.0
+                ELSE ROUND((cb.saldo_efectivo_caja / p.pasivo_pendiente_pen) * 100, 1)
+            END AS porcentaje_cobertura,
+            -- Semáforo (RN-REM-08)
+            CASE 
+                WHEN COALESCE(p.pasivo_pendiente_pen, 0.00) = 0 THEN 'CUBIERTO'
+                WHEN cb.id_caja IS NULL THEN 'SIN_CAJA'
+                WHEN cb.saldo_efectivo_caja >= (p.pasivo_pendiente_pen * 1.20) THEN 'CUBIERTO' -- Verde
+                WHEN cb.saldo_efectivo_caja >= p.pasivo_pendiente_pen THEN 'AJUSTADO'         -- Amarillo
+                ELSE 'DEFICIT'                                                                 -- Rojo
+            END AS semaforo_cobertura
+        FROM sucursales s
+        LEFT JOIN pasivo_por_sucursal p ON p.id_sucursal = s.id_sucursal
+        LEFT JOIN caja_abierta_sucursal cb ON cb.id_sucursal = s.id_sucursal
+        WHERE s.id_empresa = v_empresa AND s.activo = true
+        ORDER BY 
+            (COALESCE(p.pasivo_pendiente_pen, 0) > 0 AND (cb.id_caja IS NULL OR cb.saldo_efectivo_caja < p.pasivo_pendiente_pen)) DESC,
+            p.pasivo_pendiente_pen DESC,
+            s.nombre ASC
+    ) t_row;
+
+    -- Consolidado general de la empresa
+    SELECT 
+        COALESCE(SUM(
+            CASE 
+                WHEN r.moneda = 'USD' THEN ROUND((r.monto - COALESCE((SELECT SUM(rf.monto) FROM remesas_fracciones rf WHERE rf.id_remesa = r.id_remesa AND rf.estado = 'PAGADO'), 0.00)) * COALESCE(r.tipo_cambio, 1.0000), 2)
+                ELSE (r.monto - COALESCE((SELECT SUM(rf.monto) FROM remesas_fracciones rf WHERE rf.id_remesa = r.id_remesa AND rf.estado = 'PAGADO'), 0.00))
+            END
+        ), 0.00)::NUMERIC(12,2),
+        COUNT(r.id_remesa)::INT
+    INTO v_total_pasivo_red, v_total_remesas_pendientes
+    FROM remesas r
+    WHERE r.id_empresa = v_empresa 
+      AND r.estado IN ('REGISTRADA', 'COBRADA_PARCIALMENTE');
+
+    RETURN json_build_object(
+        'exito', true,
+        'resumen_red', json_build_object(
+            'total_pasivo_pendiente_pen', v_total_pasivo_red,
+            'total_remesas_pendientes', v_total_remesas_pendientes
+        ),
+        'sucursales', COALESCE(v_sucursales, '[]'::json)
+    );
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION sp_obtener_remesas_pendientes_cobertura(UUID) TO anon, authenticated;
+
+-- ----------------------------------------------------------------------------
+-- 6. sp_obtener_matriz_rutas_remesas (Pestaña 3: Matriz de Rutas)
+-- Matriz de doble entrada (Origen vs Destino) para balanceo y flujos inter-sedes
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION sp_obtener_matriz_rutas_remesas(
+    p_token UUID,
+    p_fecha_inicio DATE DEFAULT (CURRENT_DATE - INTERVAL '30 days')::DATE,
+    p_fecha_fin DATE DEFAULT CURRENT_DATE
+) RETURNS JSON AS $function$
+DECLARE
+    v_empleado BIGINT;
+    v_empresa BIGINT;
+    v_sucursales JSON;
+    v_rutas JSON;
+BEGIN
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    IF v_empleado IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Sesión no válida o expirada.');
+    END IF;
+
+    SELECT e.id_empresa INTO v_empresa FROM empleados e WHERE e.id_empleado = v_empleado;
+
+    -- 1. Lista de sucursales activas de la empresa (cabeceras de filas y columnas)
+    SELECT json_agg(json_build_object('id_sucursal', s.id_sucursal, 'nombre', s.nombre) ORDER BY s.nombre ASC)
+    INTO v_sucursales
+    FROM sucursales s
+    WHERE s.id_empresa = v_empresa AND s.activo = true;
+
+    -- 2. Conteo y volumen por cada par (Origen -> Destino)
+    SELECT json_agg(t_row) INTO v_rutas
+    FROM (
+        SELECT 
+            r.id_sucursal_origen,
+            r.id_sucursal_destino,
+            COUNT(r.id_remesa)::INT AS cantidad_remesas,
+            COALESCE(SUM(
+                CASE 
+                    WHEN r.moneda = 'USD' THEN ROUND(r.monto * COALESCE(r.tipo_cambio, 1.0000), 2)
+                    ELSE r.monto 
+                END
+            ), 0.00)::NUMERIC(12,2) AS total_monto_pen,
+            COALESCE(SUM(r.comision), 0.00)::NUMERIC(12,2) AS total_comisiones_pen
+        FROM remesas r
+        WHERE r.id_empresa = v_empresa 
+          AND r.fecha_creacion::date BETWEEN COALESCE(p_fecha_inicio, (CURRENT_DATE - INTERVAL '30 days')::DATE) AND COALESCE(p_fecha_fin, CURRENT_DATE)
+          AND r.estado != 'ANULADA'
+        GROUP BY r.id_sucursal_origen, r.id_sucursal_destino
+    ) t_row;
+
+    RETURN json_build_object(
+        'exito', true,
+        'fecha_inicio', COALESCE(p_fecha_inicio, (CURRENT_DATE - INTERVAL '30 days')::DATE),
+        'fecha_fin', COALESCE(p_fecha_fin, CURRENT_DATE),
+        'sucursales', COALESCE(v_sucursales, '[]'::json),
+        'rutas', COALESCE(v_rutas, '[]'::json)
+    );
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION sp_obtener_matriz_rutas_remesas(UUID, DATE, DATE) TO anon, authenticated;
+
+-- ----------------------------------------------------------------------------
+-- 7. sp_buscar_remesas_avanzado (Pestaña 4: Buscador Histórico Avanzado, MOD-05)
+-- Búsqueda multicriterio paginada con detalle expandible de fracciones y comprobantes
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION sp_buscar_remesas_avanzado(
+    p_token UUID,
+    p_filtros JSONB DEFAULT '{}'::jsonb
+) RETURNS JSON AS $function$
+DECLARE
+    v_empleado BIGINT;
+    v_empresa BIGINT;
+    v_codigo_remesa TEXT;
+    v_busqueda_cliente TEXT;
+    v_fecha_inicio DATE;
+    v_fecha_fin DATE;
+    v_estado TEXT;
+    v_modo_entrega TEXT;
+    v_id_sucursal_origen BIGINT;
+    v_id_sucursal_destino BIGINT;
+    v_monto_min NUMERIC;
+    v_monto_max NUMERIC;
+    v_limit INT;
+    v_offset INT;
+    v_total INT := 0;
+    v_resultado JSON;
+BEGIN
+    SELECT f.id_empleado INTO v_empleado FROM fn_validar_token(p_token) f;
+    IF v_empleado IS NULL THEN
+        RETURN json_build_object('exito', false, 'mensaje', 'Sesión no válida o expirada.');
+    END IF;
+
+    SELECT e.id_empresa INTO v_empresa FROM empleados e WHERE e.id_empleado = v_empleado;
+
+    -- Auto-marcado preventivo de remesas vencidas
+    PERFORM sp_marcar_remesas_vencidas_30dias(v_empresa);
+
+    -- Extraer parámetros del JSONB
+    v_codigo_remesa := NULLIF(TRIM(p_filtros->>'codigo_remesa'), '');
+    v_busqueda_cliente := NULLIF(TRIM(p_filtros->>'busqueda_cliente'), '');
+    v_fecha_inicio := NULLIF(p_filtros->>'fecha_inicio', '')::DATE;
+    v_fecha_fin := NULLIF(p_filtros->>'fecha_fin', '')::DATE;
+    v_estado := NULLIF(TRIM(p_filtros->>'estado'), '');
+    v_modo_entrega := NULLIF(TRIM(p_filtros->>'modo_entrega'), '');
+    v_id_sucursal_origen := NULLIF(p_filtros->>'id_sucursal_origen', '')::BIGINT;
+    v_id_sucursal_destino := NULLIF(p_filtros->>'id_sucursal_destino', '')::BIGINT;
+    v_monto_min := NULLIF(p_filtros->>'monto_min', '')::NUMERIC;
+    v_monto_max := NULLIF(p_filtros->>'monto_max', '')::NUMERIC;
+    v_limit := COALESCE(NULLIF(p_filtros->>'limit', '')::INT, 50);
+    v_offset := COALESCE(NULLIF(p_filtros->>'offset', '')::INT, 0);
+
+    -- Contar total de registros coincidentes
+    SELECT COUNT(*)::INT INTO v_total
+    FROM remesas r
+    JOIN clientes rem ON rem.id_cliente = r.id_remitente
+    JOIN clientes ben ON ben.id_cliente = r.id_beneficiario
+    WHERE r.id_empresa = v_empresa
+      AND (v_codigo_remesa IS NULL OR r.codigo_remesa ILIKE '%' || v_codigo_remesa || '%')
+      AND (v_busqueda_cliente IS NULL OR (
+          rem.numero_documento ILIKE '%' || v_busqueda_cliente || '%' OR
+          ben.numero_documento ILIKE '%' || v_busqueda_cliente || '%' OR
+          (COALESCE(rem.nombres, '') || ' ' || COALESCE(rem.apellidos, '')) ILIKE '%' || v_busqueda_cliente || '%' OR
+          (COALESCE(ben.nombres, '') || ' ' || COALESCE(ben.apellidos, '')) ILIKE '%' || v_busqueda_cliente || '%'
+      ))
+      AND (v_fecha_inicio IS NULL OR r.fecha_creacion::date >= v_fecha_inicio)
+      AND (v_fecha_fin IS NULL OR r.fecha_creacion::date <= v_fecha_fin)
+      AND (v_estado IS NULL OR v_estado = 'TODOS' OR r.estado::TEXT = v_estado)
+      AND (v_modo_entrega IS NULL OR v_modo_entrega = 'TODOS' OR r.modo_entrega::TEXT = v_modo_entrega)
+      AND (v_id_sucursal_origen IS NULL OR r.id_sucursal_origen = v_id_sucursal_origen)
+      AND (v_id_sucursal_destino IS NULL OR r.id_sucursal_destino = v_id_sucursal_destino)
+      AND (v_monto_min IS NULL OR r.monto >= v_monto_min)
+      AND (v_monto_max IS NULL OR r.monto <= v_monto_max);
+
+    -- Consultar página de registros con detalle completo
+    SELECT json_agg(t_row) INTO v_resultado
+    FROM (
+        SELECT 
+            r.id_remesa,
+            r.codigo_remesa,
+            r.fecha_creacion,
+            r.fecha_entrega,
+            r.monto,
+            r.comision,
+            r.otros_gastos,
+            r.moneda,
+            r.moneda_pago,
+            r.tipo_cambio,
+            r.estado::VARCHAR AS estado,
+            r.modo_entrega::VARCHAR AS modo_entrega,
+            r.origen_pago::VARCHAR AS origen_pago,
+            r.observacion,
+            -- Remitente
+            json_build_object(
+                'id_cliente', rem.id_cliente,
+                'nombre_completo', TRIM(COALESCE(rem.nombres, '') || ' ' || COALESCE(rem.apellidos, '')),
+                'numero_documento', rem.numero_documento,
+                'telefono', COALESCE(rem.telefono_fijo, (SELECT bd.numero_telefono FROM billeteras_digitales bd WHERE bd.id_cliente = rem.id_cliente LIMIT 1), '')
+            ) AS remitente,
+            -- Beneficiario
+            json_build_object(
+                'id_cliente', ben.id_cliente,
+                'nombre_completo', TRIM(COALESCE(ben.nombres, '') || ' ' || COALESCE(ben.apellidos, '')),
+                'numero_documento', ben.numero_documento,
+                'telefono', COALESCE(ben.telefono_fijo, (SELECT bd.numero_telefono FROM billeteras_digitales bd WHERE bd.id_cliente = ben.id_cliente LIMIT 1), '')
+            ) AS beneficiario,
+            -- Sucursales
+            so.nombre AS sucursal_origen_nombre,
+            sd.nombre AS sucursal_destino_nombre,
+            se.nombre AS sucursal_entrega_nombre,
+            -- Empleados
+            TRIM(COALESCE(ec.nombres, '') || ' ' || COALESCE(ec.apellidos, '')) AS creado_por_nombre,
+            TRIM(COALESCE(ee.nombres, '') || ' ' || COALESCE(ee.apellidos, '')) AS entregado_por_nombre,
+            -- Fracciones pagadas o pendientes
+            COALESCE((
+                SELECT json_agg(
+                    json_build_object(
+                        'id_fraccion', rf.id_fraccion,
+                        'numero_parte', rf.numero_parte,
+                        'monto', rf.monto,
+                        'estado', rf.estado::VARCHAR,
+                        'fecha_pago', rf.fecha_pago
+                    ) ORDER BY rf.numero_parte ASC
+                )
+                FROM remesas_fracciones rf 
+                WHERE rf.id_remesa = r.id_remesa
+            ), '[]'::json) AS fracciones,
+            -- Vouchers adjuntos
+            COALESCE((
+                SELECT json_agg(
+                    json_build_object(
+                        'id_voucher', v.id_voucher,
+                        'url', v.imagen_url,
+                        'tipo', COALESCE(v.nro_cuenta, 'Operación'),
+                        'created_at', v.created_at
+                    ) ORDER BY v.created_at DESC
+                )
+                FROM vouchers v 
+                WHERE v.id_remesa = r.id_remesa
+            ), '[]'::json) AS vouchers,
+            -- Comprobantes fiscales vinculados
+            COALESCE((
+                SELECT json_agg(
+                    json_build_object(
+                        'id_comprobante', comp.id_comprobante,
+                        'serie_numero', comp.serie || '-' || comp.correlativo,
+                        'tipo_comprobante', tc.nombre,
+                        'total', comp.monto_total,
+                        'estado', comp.estado::VARCHAR
+                    ) ORDER BY comp.created_at DESC
+                )
+                FROM comprobantes comp
+                LEFT JOIN tipo_comprobante tc ON tc.id_tipo_comprobante = comp.id_tipo_comprobante
+                WHERE comp.id_remesa = r.id_remesa
+            ), '[]'::json) AS comprobantes
+        FROM remesas r
+        JOIN clientes rem ON rem.id_cliente = r.id_remitente
+        JOIN clientes ben ON ben.id_cliente = r.id_beneficiario
+        JOIN sucursales so ON so.id_sucursal = r.id_sucursal_origen
+        JOIN sucursales sd ON sd.id_sucursal = r.id_sucursal_destino
+        LEFT JOIN sucursales se ON se.id_sucursal = r.id_sucursal_entrega
+        LEFT JOIN empleados ec ON ec.id_empleado = r.creado_por
+        LEFT JOIN empleados ee ON ee.id_empleado = r.entregado_por
+        WHERE r.id_empresa = v_empresa
+          AND (v_codigo_remesa IS NULL OR r.codigo_remesa ILIKE '%' || v_codigo_remesa || '%')
+          AND (v_busqueda_cliente IS NULL OR (
+              rem.numero_documento ILIKE '%' || v_busqueda_cliente || '%' OR
+              ben.numero_documento ILIKE '%' || v_busqueda_cliente || '%' OR
+              (COALESCE(rem.nombres, '') || ' ' || COALESCE(rem.apellidos, '')) ILIKE '%' || v_busqueda_cliente || '%' OR
+              (COALESCE(ben.nombres, '') || ' ' || COALESCE(ben.apellidos, '')) ILIKE '%' || v_busqueda_cliente || '%'
+          ))
+          AND (v_fecha_inicio IS NULL OR r.fecha_creacion::date >= v_fecha_inicio)
+          AND (v_fecha_fin IS NULL OR r.fecha_creacion::date <= v_fecha_fin)
+          AND (v_estado IS NULL OR v_estado = 'TODOS' OR r.estado::TEXT = v_estado)
+          AND (v_modo_entrega IS NULL OR v_modo_entrega = 'TODOS' OR r.modo_entrega::TEXT = v_modo_entrega)
+          AND (v_id_sucursal_origen IS NULL OR r.id_sucursal_origen = v_id_sucursal_origen)
+          AND (v_id_sucursal_destino IS NULL OR r.id_sucursal_destino = v_id_sucursal_destino)
+          AND (v_monto_min IS NULL OR r.monto >= v_monto_min)
+          AND (v_monto_max IS NULL OR r.monto <= v_monto_max)
+        ORDER BY r.fecha_creacion DESC
+        LIMIT v_limit OFFSET v_offset
+    ) t_row;
+
+    RETURN json_build_object(
+        'exito', true,
+        'total', v_total,
+        'limit', v_limit,
+        'offset', v_offset,
+        'remesas', COALESCE(v_resultado, '[]'::json)
+    );
+END;
+$function$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION sp_buscar_remesas_avanzado(UUID, JSONB) TO anon, authenticated;
+

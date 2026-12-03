@@ -95,6 +95,17 @@ Prettier: sin punto y coma, comillas simples, indentación de 2 espacios.
 - Registra errores, dudas y tareas pendientes.
 - Si modificas archivos `.sql`, muestra solo el procedimiento afectado para ejecutarlo en Supabase, con el comando adecuado para eliminarlo y/o actualizarlo (`DROP FUNCTION …` / `CREATE OR REPLACE FUNCTION …`).
 
+## Continuidad entre oficina y casa (`docs/sesiones/`)
+
+El usuario trabaja en dos equipos (oficina y casa) y sincroniza por GitHub (remoto `claude`, rama `main`). La memoria local de Claude no viaja entre equipos: la continuidad vive en el repositorio.
+
+- **Al iniciar una sesión:** ejecuta `git pull`, lee `docs/sesiones/ESTADO_ACTUAL.md` y la última entrada de `docs/sesiones/BITACORA.md`, y resume al usuario la última tarea completada, lo que quedó en curso, el SQL pendiente de ejecutar en Supabase y el próximo paso. Espera su confirmación antes de continuar.
+- **Al cerrar una sesión** (cuando el usuario diga que termina en oficina o en casa):
+  1. Reemplaza `ESTADO_ACTUAL.md` (fecha, hora y equipo; última tarea completada; tarea en curso con archivos y punto exacto; SQL pendiente de ejecutar en Supabase; próximo paso; dudas y bloqueos).
+  2. Agrega una entrada al inicio de `BITACORA.md` (cambios, decisiones, SQL ejecutado o pendiente, punto de partida).
+  3. Actualiza los documentos de `docs/` afectados.
+  4. Haz commit de todo (incluido el trabajo a medias) y `git push`, y confirma al usuario que quedó subido.
+
 ## Documentación funcional (`docs/`)
 
 - `ESTADO_PROYECTO.md`: avance real del proyecto.
